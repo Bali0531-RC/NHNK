@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -20,18 +21,30 @@ String _markAsReadLabel() => AppStrings.getCurrentLangCode() == 'hu'
 /// Runs on a background isolate with none of the app's statics populated, so the
 /// stored session has to be loaded before the request can be made.
 @pragma('vm:entry-point')
-void onNotificationBackgroundResponse(NotificationResponse response) {
+Future<void> onNotificationBackgroundResponse(NotificationResponse response) async {
   if (response.actionId != markMailReadAction) return;
   final id = response.payload;
   if (id == null || id.isEmpty) return;
-  () async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await storage.DataCache.loadData();
+    if (await api.MailRequest.setMailRead(id)) {
+      await MailAlerts.markCachedMailRead(id);
+    }
+  } catch (_) {}
+}
+
+void _onForegroundNotificationResponse(NotificationResponse response) {
+  if (response.actionId != markMailReadAction) return;
+  final id = response.payload;
+  if (id == null || id.isEmpty) return;
+  Future(() async {
     try {
-      await storage.DataCache.loadData();
-      if(await api.MailRequest.setMailRead(id)){
+      if (await api.MailRequest.setMailRead(id)) {
         await MailAlerts.markCachedMailRead(id);
       }
     } catch (_) {}
-  }();
+  });
 }
 
 class AppNotifications {
@@ -89,6 +102,7 @@ class AppNotifications {
       settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           linux: LinuxInitializationSettings(defaultActionName: 'Dismiss')),
+      onDidReceiveNotificationResponse: _onForegroundNotificationResponse,
       onDidReceiveBackgroundNotificationResponse:
           onNotificationBackgroundResponse,
     );

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/platform_support.dart';
@@ -18,6 +20,10 @@ void main() {
   // through the story it is meant to tell.
   DevLog.install();
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString('assets/OFL-NotoColorEmoji.txt');
+    yield LicenseEntryWithLineBreaks(['Noto Color Emoji'], license);
+  });
   StartupTrace.mark('binding ready');
   FrameStats.install();
   NetTraceBridge.onClear = NetTrace.clear;
@@ -49,14 +55,19 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
 
   @override
   void didChangePlatformBrightness(){
-    final isDark = MediaQuery.of(navigatorKey.currentContext!).platformBrightness == Brightness.dark;
-    AppColors.setCurrentSystemTheme(!isDark);
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) {
+      super.didChangePlatformBrightness();
+      return;
+    }
+    final isDark = MediaQuery.of(ctx).platformBrightness == Brightness.dark;
+    AppColors.setCurrentSystemTheme(isDark);
     if(!AppColors.followsSystemBrightness(DataCache.getPreferredAppTheme())){
       super.didChangePlatformBrightness();
       return;
     }
-    final preferedTheme = !isDark ? 'Dark' : 'Light';
-    AppColors.setUserThemeByName(preferedTheme, navigatorKey.currentContext!);
+    final preferedTheme = isDark ? 'Dark' : 'Light';
+    AppColors.setUserThemeByName(preferedTheme, ctx);
     DataCache.setPreferredAppTheme(preferedTheme);
     super.didChangePlatformBrightness();
   }
@@ -72,13 +83,16 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
       _themeSetup = true;
       WidgetsBinding.instance.addPostFrameCallback((_)async{
         await AppColors.loadDownloadedPaletteData(context);
-        final isDark = AppColors.getTheme().basedOnDark;
-        AppColors.setCurrentSystemTheme(isDark);
+        final ctx = navigatorKey.currentContext;
+        if (ctx == null) return;
+        final sysDark = MediaQuery.of(ctx).platformBrightness == Brightness.dark;
+        AppColors.setCurrentSystemTheme(sysDark);
         final userTheme = DataCache.getPreferredAppTheme();
         if(AppColors.followsSystemBrightness(userTheme)){
-          AppColors.setUserThemeByName(isDark ? 'Dark' : 'Light', navigatorKey.currentContext!);
+          AppColors.setUserThemeByName(sysDark ? 'Dark' : 'Light', ctx);
+        } else if (userTheme != null) {
+          AppColors.setUserThemeByName(userTheme, ctx);
         }
-        AppColors.setUserThemeByName(userTheme!, navigatorKey.currentContext!);
         AppColors.refreshThemeIndexing();
       });
     }

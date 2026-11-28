@@ -622,17 +622,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
       4: theme.grade4,
       5: theme.grade5,
     };
+    final color = colours[sub.grade] ?? theme.secondary;
     return Container(
       width: 26,
       height: 26,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: colours[sub.grade]!.withValues(alpha: 0.18),
+        color: color.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: Text('${sub.grade}',
           style: TextStyle(
-              color: colours[sub.grade], fontWeight: FontWeight.w900, fontSize: 14)),
+              color: color, fontWeight: FontWeight.w900, fontSize: 14)),
     );
   }
 }

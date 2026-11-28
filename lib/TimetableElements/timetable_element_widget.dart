@@ -1,10 +1,14 @@
+import 'dart:async';
 import '../storage.dart' as storage;
 import 'package:flutter/material.dart';
 import 'package:nhnk/language.dart';
 import '../API/api_coms.dart' as api;
+import '../Misc/cheer.dart';
 import '../Misc/emojirich_text.dart';
 import '../Misc/popup.dart';
 import '../Pages/main_page.dart';
+import '../Pages/manual_exam_page.dart';
+import '../class_end_overrides.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../hidden_classes.dart';
@@ -79,8 +83,9 @@ class TimetableElementWidget extends StatelessWidget {
     var startMinute = startDate.minute.toString().padLeft(2, '0');
     displayStartTime = "$startHour:$startMinute";
 
-    // actual end date calc, not mathing
-    var endDate = DateTime.fromMillisecondsSinceEpoch(entry.endEpoch);
+    // actual end date calc, respecting per-course-type end minute overrides
+    final effectiveEnd = ClassEndOverrides.effectiveEndMs(entry);
+    var endDate = DateTime.fromMillisecondsSinceEpoch(effectiveEnd);
     var endHour = endDate.hour.toString().padLeft(2, '0');
     var endMinute = endDate.minute.toString().padLeft(2, '0');
     displayEndTime = "$endHour:$endMinute";
@@ -101,9 +106,7 @@ class TimetableElementWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-  // --- font upscale ---
-  //double fontScale = storage.DataCache.getFontScale()/* ?? 1.0*/;
-  double fontScale = 1.15;
+  double fontScale = storage.DataCache.getFontScale();
 
   return Semantics(
     button: true,
@@ -115,16 +118,39 @@ class TimetableElementWidget extends StatelessWidget {
         context: context,
         backgroundColor: AppColors.getTheme().rootBackground,
         builder: (sheetContext) => SafeArea(
-          child: ListTile(
-            leading: Icon(Icons.visibility_off_rounded, color: AppColors.getTheme().textColor),
-            title: Text(_tt('"$title" órák elrejtése', 'Hide "$title" classes'),
-                style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
-            subtitle: Text(_tt('Visszaállítás: Beállítások → Elrejtett órák', 'Undo in Settings → Hidden classes'),
-                style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              HiddenClasses.hide([title]);
-            },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.visibility_off_rounded, color: AppColors.getTheme().textColor),
+                title: Text(_tt('"$title" órák elrejtése', 'Hide "$title" classes'),
+                    style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+                subtitle: Text(_tt('Visszaállítás: Beállítások → Elrejtett órák', 'Undo in Settings → Hidden classes'),
+                    style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  HiddenClasses.hide([title]);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.event_note_rounded, color: AppColors.getTheme().secondary),
+                title: Text(_tt('ZH / vizsga hozzáadása', 'Add exam / ZH'),
+                    style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ManualExamPage(
+                        initialSubjectTitle: title,
+                        initialClassInstanceId: entry.classInstanceId,
+                        initialDate: DateTime.fromMillisecondsSinceEpoch(entry.startEpoch),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       );
@@ -228,7 +254,7 @@ class TimetableElementWidget extends StatelessWidget {
     },
     child: Container(
       margin: EdgeInsets.symmetric(horizontal: 15, vertical: currentOverride ? 10 : 25),
-      padding: isExam || currentOverride ? const EdgeInsets.symmetric(vertical: 20, horizontal: 15) : null,
+      padding: (isExam || isTask || currentOverride) ? const EdgeInsets.symmetric(vertical: 20, horizontal: 15) : null,
       decoration: (isExam || isTask) || currentOverride ? BoxDecoration(
         border: Border.all(
           color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .5) :
@@ -290,7 +316,7 @@ class TimetableElementWidget extends StatelessWidget {
                     visible: entry.location.trim().isNotEmpty,
                     child: Text(
                       entry.location == "Nincs megadva" || entry.location.isEmpty || entry.location == "NULL"
-                          ? "Terem betöltése..."
+                          ? _tt("Terem betöltése...", "Loading room...")
                           : entry.location,
                       style: TextStyle(
                           color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .8) : AppColors.getTheme().textColor.withValues(alpha: 0.8),
@@ -320,30 +346,11 @@ class TimetableElementWidget extends StatelessWidget {
 
             Expanded(
               flex: 2,
-              child: currentOverride ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.timelapse_rounded,
-                    color: AppColors.getTheme().currentClassGreen,
-                    size: 20 * fontScale,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      '${(Duration(milliseconds: endDateNormalized.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch)).inHours.remainder(60).toString().padLeft(2, '0')}:${((Duration(milliseconds: endDateNormalized.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch)).inMinutes.remainder(60)).toString().padLeft(2, '0')}',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        color: AppColors.getTheme().currentClassGreen,
-                        fontWeight: FontWeight.w700,
-                        // Alap 14.0-ról 15.0-ra
-                        fontSize: 15.0 * fontScale,
-                      ),
-                    ),
-                  ),
-                ],
+              child: currentOverride ? _LiveClassCountdown(
+                startEpoch: entry.startEpoch,
+                endEpoch: endDateNormalized.millisecondsSinceEpoch,
+                title: title,
+                fontScale: fontScale,
               ) : Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 mainAxisSize: MainAxisSize.max,
@@ -600,6 +607,113 @@ class WeekoffseterElementWidget extends StatelessWidget{
           ),
         ),
       ),
+    );
+  }
+}
+
+class _LiveClassCountdown extends StatefulWidget {
+  final int startEpoch;
+  final int endEpoch;
+  final String title;
+  final double fontScale;
+
+  const _LiveClassCountdown({
+    required this.startEpoch,
+    required this.endEpoch,
+    required this.title,
+    required this.fontScale,
+  });
+
+  @override
+  State<_LiveClassCountdown> createState() => _LiveClassCountdownState();
+}
+
+class _LiveClassCountdownState extends State<_LiveClassCountdown> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final remainingMs = (widget.endEpoch - nowMs).clamp(0, 86400000);
+    final totalMs = (widget.endEpoch - widget.startEpoch).clamp(1, 86400000);
+    final progress = ((nowMs - widget.startEpoch) / totalMs).clamp(0.0, 1.0);
+    final dur = Duration(milliseconds: remainingMs);
+    final minsLeft = dur.inMinutes;
+    final label =
+        '${dur.inHours.toString().padLeft(2, '0')}:${(dur.inMinutes % 60).toString().padLeft(2, '0')}';
+    final cheer = Cheer.lineFor(widget.title, minsLeft);
+    final theme = AppColors.getTheme();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.timelapse_rounded,
+              color: theme.currentClassGreen,
+              size: 18 * widget.fontScale,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: theme.currentClassGreen,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15.0 * widget.fontScale,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        SizedBox(
+          width: 72,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: theme.currentClassGreen.withValues(alpha: 0.18),
+              valueColor: AlwaysStoppedAnimation<Color>(theme.currentClassGreen),
+            ),
+          ),
+        ),
+        if (cheer != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            cheer,
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: theme.currentClassGreen.withValues(alpha: 0.85),
+              fontSize: 10.5 * widget.fontScale,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

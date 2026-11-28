@@ -78,6 +78,7 @@ class PeriodsElementWidget extends StatelessWidget{
 
     final currVal = Duration(milliseconds: endTime - DateTime.now().millisecondsSinceEpoch).inDays + 0.0;
     final maxVal = Duration(milliseconds: endTime-startTime).inDays + 0.0;
+    final progress = maxVal <= 0 ? 1.0 : (1 - (currVal / maxVal)).clamp(0.0, 1.0);
     final now = DateTime.now().millisecondsSinceEpoch;
 
     final cardColor = expired ? AppColors.getTheme().errorRed :
@@ -104,7 +105,7 @@ class PeriodsElementWidget extends StatelessWidget{
               AppColors.getTheme().currentClassGreen.withValues(alpha: 0.15),
               cardColor.withValues(alpha: 0.02)
             ],
-            stops: [1 - (currVal / maxVal), 1 - (currVal / maxVal)]
+            stops: [progress, progress]
         ) : null,
         color: !isActive ? cardColor.withValues(alpha: 0.03) : null,
       ),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/Pages/onboarding/institute_search.dart';
+import 'package:nhnk/Pages/setup_page.dart';
 
 /// Hungarian institution names carry accents that people do not type when
 /// searching, which made the old list look empty for a valid query.
@@ -34,5 +35,22 @@ void main() {
 
   test('a query that matches nothing returns nothing', () {
     expect(search('cambridge'), isEmpty);
+  });
+
+  test('custom Neptun URL validation accepts both legacy and modern institution URLs', () {
+    expect(PageDTO.isValidCustomNeptunUrl('https://neptun-ws01.uni-pannon.hu/hallgato/login.aspx'), isTrue);
+    expect(PageDTO.isValidCustomNeptunUrl('https://neptun.uni-obuda.hu/ujhallgato/login'), isTrue);
+    expect(PageDTO.isValidCustomNeptunUrl('https://neptun.bme.hu/hallgatoi'), isTrue);
+    expect(PageDTO.isValidCustomNeptunUrl('https://neptun.elte.hu'), isFalse);
+    expect(PageDTO.isValidCustomNeptunUrl('not a url'), isFalse);
+
+    expect(
+      PageDTO.normalizeCustomNeptunUrl('https://neptun-ws01.uni-pannon.hu/hallgato/login.aspx'),
+      'https://neptun-ws01.uni-pannon.hu/hallgato/MobileService.svc',
+    );
+    expect(
+      PageDTO.normalizeCustomNeptunUrl('https://neptun.bme.hu/hallgatoi/login/'),
+      'https://neptun.bme.hu/hallgatoi',
+    );
   });
 }

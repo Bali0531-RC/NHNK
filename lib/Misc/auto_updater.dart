@@ -25,7 +25,7 @@ class AppUpdater {
   /// without this. iOS has no way to install one at all.
   static bool get isSupported =>
       AppPlatform.isAndroid &&
-      String.fromEnvironment('NHNK_DISTRIBUTION', defaultValue: 'github') != 'playstore';
+      const String.fromEnvironment('NHNK_DISTRIBUTION', defaultValue: 'github') != 'playstore';
 
   /// Fő belépési pont. Ezt hívd meg a main_page initState-jében!
   static Future<void> checkAndInstallUpdate(BuildContext context) async {
@@ -34,7 +34,7 @@ class AppUpdater {
     }
 
     // 1. Internet ellenőrzés
-    if (await Connectivity().checkConnectivity() == ConnectivityResult.none) {
+    if (!DataCache.isOnline(await Connectivity().checkConnectivity())) {
       return;
     }
 
@@ -59,12 +59,12 @@ class AppUpdater {
       // Elmentjük a sikeres ellenőrzés idejét
       await saveInt('ObsoleteAppVerUpdateCacheTime', DateTime.now().millisecondsSinceEpoch);
 
-      if (_isNewerVersion(currentVersion, latestVersionClean)) {
+      if (isNewerVersion(currentVersion, latestVersionClean)) {
         if (!context.mounted) return;
 
         bool shouldUpdate = await _showUpdateDialog(context, latestVersionClean);
-        if (shouldUpdate) {
-          await _downloadAndInstall(context, data['assets']);
+        if (shouldUpdate && context.mounted) {
+          await _downloadAndInstall(context, data['assets'] as List? ?? const []);
         }
       }
     } catch (e) {
@@ -102,24 +102,79 @@ class AppUpdater {
     ) ?? false;
   }
 
+  /// Selects the best matching APK asset from a GitHub release `assets` list.
+  /// Supports both CI release naming (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `universal`)
+  /// and local Gradle output naming (`ARM8`, `ARM7`).
+  static Map<String, dynamic>? selectApkAsset(
+    List<dynamic> assets, {
+    required bool isArm64,
+    List<String> supportedAbis = const [],
+  }) {
+    final apkAssets = <Map<String, dynamic>>[];
+    for (final raw in assets) {
+      if (raw is Map) {
+        final map = Map<String, dynamic>.from(raw);
+        final name = (map['name'] ?? '').toString();
+        if (name.toLowerCase().endsWith('.apk')) {
+          apkAssets.add(map);
+        }
+      }
+    }
+    if (apkAssets.isEmpty) return null;
+
+    final candidateTokens = <String>[];
+    for (final abi in supportedAbis) {
+      final lower = abi.toLowerCase();
+      if (lower == 'arm64-v8a') {
+        candidateTokens.addAll(['arm64-v8a', 'arm8']);
+      } else if (lower == 'armeabi-v7a') {
+        candidateTokens.addAll(['armeabi-v7a', 'arm7']);
+      } else if (lower.isNotEmpty) {
+        candidateTokens.add(lower);
+      }
+    }
+    if (candidateTokens.isEmpty) {
+      candidateTokens.addAll(isArm64 ? ['arm64-v8a', 'arm8'] : ['armeabi-v7a', 'arm7']);
+    }
+
+    for (final token in candidateTokens) {
+      for (final asset in apkAssets) {
+        final name = asset['name'].toString().toLowerCase();
+        if (name.contains(token)) return asset;
+      }
+    }
+
+    for (final asset in apkAssets) {
+      final name = asset['name'].toString().toLowerCase();
+      if (name.contains('universal')) return asset;
+    }
+
+    return null;
+  }
+
   /// Letöltés sávval és automatikus megnyitás
   static Future<void> _downloadAndInstall(BuildContext context, List assets) async {
     // 1. Architektúra detektálása (ARM7 vs ARM8)
     final deviceInfo = DeviceInfoPlugin();
     final androidInfo = await deviceInfo.androidInfo;
-    bool isArm64 = androidInfo.supported64BitAbis.isNotEmpty;
-    String archKeyword = isArm64 ? "ARM8" : "ARM7";
+    final bool isArm64 = androidInfo.supported64BitAbis.isNotEmpty;
 
     // 2. Megfelelő APK kiválasztása a GitHub assets listából
-    var asset;
-    try {
-      asset = assets.firstWhere((a) => a['name'].toString().contains(archKeyword) && a['name'].toString().endsWith('.apk'));
-    } catch (e) {
-      debugPrint("Nem található megfelelő APK ehhez az architektúrához: $archKeyword");
+    final asset = selectApkAsset(
+      assets,
+      isArm64: isArm64,
+      supportedAbis: androidInfo.supportedAbis,
+    );
+    if (asset == null) {
+      debugPrint("Nem található megfelelő APK ehhez az architektúrához: ${androidInfo.supportedAbis}");
       return;
     }
 
-    final downloadUrl = asset['browser_download_url'];
+    final downloadUrl = asset['browser_download_url']?.toString();
+    if (downloadUrl == null || downloadUrl.isEmpty) {
+      debugPrint("Hiányzó letöltési URL az APK eszközhöz: ${asset['name']}");
+      return;
+    }
     final tempDir = await getTemporaryDirectory();
     final savePath = "${tempDir.path}/Neptun_Update.apk";
 
@@ -145,18 +200,32 @@ class AppUpdater {
       Navigator.pop(context); // Töltés ablak bezárása
 
       // 4. Telepítés indítása
-      final result = await OpenFilex.open(savePath);
+      var result = await OpenFilex.open(
+        savePath,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (result.type != ResultType.done) {
+        result = await OpenFilex.open(savePath);
+      }
       if (result.type != ResultType.done) {
         debugPrint("Hiba az APK megnyitásakor: ${result.message}");
       }
     } catch (e) {
+      debugPrint("Hálózati hiba a letöltés során: $e");
       if (!context.mounted) return;
       Navigator.pop(context);
-      debugPrint("Hálózati hiba a letöltés során: $e");
+      final isHu = AppStrings.getCurrentLangCode() == 'hu';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            isHu ? 'A frissítés letöltése sikertelen.' : 'Failed to download the update.',
+          ),
+        ),
+      );
     }
   }
   /// Darabjaira szedi a verziószámokat (pl. 1.0.2) és megnézi, hogy a latest tényleg nagyobb-e.
-  static bool _isNewerVersion(String current, String latest) {
+  static bool isNewerVersion(String current, String latest) {
     List<int> currParts = current.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     List<int> latestParts = latest.split('.').map((e) => int.tryParse(e) ?? 0).toList();
 

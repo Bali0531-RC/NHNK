@@ -59,4 +59,31 @@ void main() {
     final restored = _restore('123\n456');
     expect(restored.title, 'NULL');
   });
+
+  test('newlines in calendar, subject, cashin, or period fields do not corrupt cache serialization', () {
+    final cal = CalendarEntry.fromModern(
+      startEpoch: 1735689600000,
+      endEpoch: 1735693200000,
+      location: 'B-201\n2. emelet',
+      title: 'Analízis I.\r\nElőadás',
+      eventType: 1,
+      subjectCode: 'IPM-ANAL1',
+      teacher: 'Dr. Teszt\nElek',
+      classInstanceId: 'abc-123',
+      taskId: 'task-1',
+    );
+    final restoredCal = _restore(cal.toString());
+    expect(restoredCal.location, 'B-201 2. emelet');
+    expect(restoredCal.title, 'Analízis I. Előadás');
+    expect(restoredCal.teacher, 'Dr. Teszt Elek');
+    expect(restoredCal.classInstanceId, 'abc-123');
+    expect(restoredCal.taskId, 'task-1');
+
+    final cashin = CashinEntry(5000, 1735689600000, 'Első sor\nMásodik sor', 'id-1', 'aktív');
+    final restoredCashin = CashinEntry(0, 0, '', '', '').fillWithExisting(cashin.toString());
+    expect(restoredCashin.ammount, 5000);
+    expect(restoredCashin.comment, 'Első sor Második sor');
+    expect(restoredCashin.ID, 'id-1');
+    expect(restoredCashin.status, 'aktív');
+  });
 }

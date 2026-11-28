@@ -94,15 +94,18 @@ class BiometricLockGate extends StatefulWidget {
   State<BiometricLockGate> createState() => _BiometricLockGateState();
 }
 
-class _BiometricLockGateState extends State<BiometricLockGate> {
+class _BiometricLockGateState extends State<BiometricLockGate> with WidgetsBindingObserver {
+  static const Duration _relockAfter = Duration(minutes: 15);
   bool _unlocked = false;
   bool _authenticating = false;
+  DateTime? _pausedAt;
 
   String _t(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     FlutterNativeSplash.remove();
     if (!BiometricLock.shouldRequireLock() || BiometricLock.isSessionUnlocked) {
       _unlocked = true;
@@ -110,6 +113,31 @@ class _BiometricLockGateState extends State<BiometricLockGate> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _unlock();
       });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt != null &&
+          DateTime.now().difference(pausedAt) >= _relockAfter &&
+          BiometricLock.shouldRequireLock()) {
+        BiometricLock.resetSession();
+        if (mounted) {
+          setState(() => _unlocked = false);
+          _unlock();
+        }
+      }
     }
   }
 

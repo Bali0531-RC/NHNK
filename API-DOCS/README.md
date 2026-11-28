@@ -3,8 +3,7 @@
 What we know about the Neptun student API, written down so the next person does not
 have to guess, and so nobody repeats the mistake described at the bottom of this file.
 
-Everything here was observed from a real institution's live system. Nothing came from
-official documentation, because there is none available to us.
+Observed client-side interoperability notes for the modern Neptun web API.
 
 | file | contents |
 | --- | --- |
@@ -27,7 +26,7 @@ current Neptun web client talks to, and it is where all the findings below apply
 ## Modern API basics
 
 Base URL is the institution's Neptun host plus `/hallgato/api/`, for example
-`https://neptun-ws01.uni-pannon.hu/hallgato/api/`.
+`https://<institution-neptun-host>/hallgato/api/`.
 
 ### Authentication
 
@@ -37,9 +36,8 @@ Base URL is the institution's Neptun host plus `/hallgato/api/`, for example
 Returns **202** when two-factor is required and the code was not supplied, **200** with
 `data.accessToken` once it is. `data.isTwoFactorRequired` marks the first case.
 
-Tokens are short lived. On the account we tested, five minutes: `nbf` and `exp` in the
-JWT were 300 seconds apart. Refresh with `POST Account/GetNewTokens` rather than
-re-authenticating, which is what the web client does.
+Tokens are short-lived. Refresh with `POST Account/GetNewTokens` rather than
+re-authenticating, which matches the standard web-client flow.
 
 ### Response envelope
 
@@ -54,8 +52,8 @@ capability check described below.
 ### Capability, not availability
 
 **Institutions run different Neptun builds.** An endpoint that exists on one
-university's server may 404 on another's, and the version string in the web footer
-(`2026.2.13` where we looked) differs between them.
+university's server may 404 on another's, and the deployed Neptun version differs
+between institutions.
 
 `ModernApi` in `lib/API/api_coms.dart` handles this: it tries an endpoint once, caches
 the answer per institution in `ModernSupport_<path>`, and returns null forever after if
@@ -69,7 +67,7 @@ network moment would permanently disable a feature.
 
 Everything documented here comes from **one institution, one Neptun build, one student
 account**. That is not enough to conclude anything is universal, and several fields
-that look mandatory came back null on the very account we probed.
+that look mandatory came back null on the account we observed.
 
 Treat every shape in [schemas.md](schemas.md) as "seen once", not "guaranteed".
 

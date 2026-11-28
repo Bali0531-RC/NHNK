@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 import 'package:nhnk/Misc/custom_snackbar.dart';
+import 'package:nhnk/Misc/html_message_view.dart';
 import 'package:nhnk/Pages/main_page.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/haptics.dart';
@@ -201,13 +202,18 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
     PopupWidgetHandler._instance!.widgetAnimController = popupController;
     popupController.forward(from: 0);
 
-    final l_idx = DataCache.getUserSelectedLanguage()!;
+    final names = AppStrings.getLanguageNamesWithFlag();
+    final codes = AppStrings.getAllLangCodes();
+    final l_idx = DataCache.getUserSelectedLanguage() ?? -1;
     if(l_idx <= -1){
-      final langCodeIdx = AppStrings.getAllLangCodes().indexOf(AppPlatform.localeName.split('_')[0].toLowerCase());
-      _languageCurrSelect = AppStrings.getLanguageNamesWithFlag()[langCodeIdx];
+      final deviceLang = AppPlatform.localeName.split('_')[0].toLowerCase();
+      var langCodeIdx = codes.indexOf(deviceLang);
+      if (langCodeIdx < 0) langCodeIdx = codes.indexOf('en');
+      if (langCodeIdx < 0) langCodeIdx = 0;
+      _languageCurrSelect = names[langCodeIdx];
     }
     else{
-      _languageCurrSelect = AppStrings.getLanguageNamesWithFlag()[l_idx];
+      _languageCurrSelect = names[l_idx.clamp(0, names.length - 1)];
     }
 
     _themesCurrSelect = AppColors.getTheme().paletteName;
@@ -1444,20 +1450,32 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
               return Text("Hiba: ${snapshot.error}", style: TextStyle(color: AppColors.getTheme().errorRed));
             }
 
+            final html = snapshot.data?.html;
+            final hasHtml = html != null && RegExp(r'<[a-zA-Z][^>]*>').hasMatch(html);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SelectableText.rich(
-              TextSpan(
-                children: api.Generic.textToInlineSpan(snapshot.data?.text ?? "Üres üzenet."),
-                style: TextStyle(
-                    color: AppColors.getTheme().textColor,
-                    fontWeight: FontWeight.w400,
-                    fontSize: 14
-                ),
-              ),
-              textAlign: TextAlign.start,
-                ),
+                if (hasHtml)
+                  HtmlMessageView(
+                    html: html,
+                    baseStyle: TextStyle(
+                      color: AppColors.getTheme().textColor,
+                      fontWeight: FontWeight.w400,
+                      fontSize: 14,
+                    ),
+                  )
+                else
+                  SelectableText.rich(
+                    TextSpan(
+                      children: api.Generic.textToInlineSpan(snapshot.data?.text ?? "Üres üzenet."),
+                      style: TextStyle(
+                          color: AppColors.getTheme().textColor,
+                          fontWeight: FontWeight.w400,
+                          fontSize: 14
+                      ),
+                    ),
+                    textAlign: TextAlign.start,
+                  ),
                 if(snapshot.data?.markedRead == false) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -1987,9 +2005,16 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
         ));
         return list;
       case 9: // 2FA Mód
-        list.add(Text(AppStrings.getCurrentLangCode() == 'hu' ? "Kétlépcsős azonosítás" : "Two-factor authentication", style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 22, fontWeight: FontWeight.bold)));
+        final hu2fa = AppStrings.getCurrentLangCode() == 'hu';
+        list.add(Text(hu2fa ? "Kétlépcsős azonosítás" : "Two-factor authentication", style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 22, fontWeight: FontWeight.bold)));
         list.add(const SizedBox(height: 10));
-        list.add(Text("Add meg a(z) Hitelesítő alkalmazásban generált 6 jegyű kódot!", textAlign: TextAlign.center, style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7))));
+        list.add(Text(
+          hu2fa
+              ? "Add meg a hitelesítő alkalmazásban generált 6 jegyű kódot!"
+              : "Enter the 6-digit code generated in your authenticator app.",
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7)),
+        ));
         list.add(const SizedBox(height: 25));
         list.add(TextField(
           autofocus: true,
@@ -2016,14 +2041,20 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
         list.add(const SizedBox(height: 10));
         list.add(Text(
           DataCache.hasTotpSecret()
-              ? "A titkos kulcs el van mentve, az app magától jelentkezik be."
-              : "Nem akarsz többet kódot begépelni? Mentsd el a 2FA titkos kulcsot (az a hosszú kód vagy QR, amit a hitelesítő alkalmazás beállításakor kaptál).",
+              ? (hu2fa
+                  ? "A titkos kulcs el van mentve, az app magától jelentkezik be."
+                  : "Secret key saved; the app will sign in automatically.")
+              : (hu2fa
+                  ? "Nem akarsz többet kódot begépelni? Mentsd el a 2FA titkos kulcsot (az a hosszú kód vagy QR, amit a hitelesítő alkalmazás beállításakor kaptál)."
+                  : "Tired of typing codes? Save your 2FA secret key (the setup key from your authenticator app)."),
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7), fontSize: 12),
         ));
         list.add(const SizedBox(height: 4));
         list.add(Text(
-          "Figyelem: a kulcs a készüléken tárolva a kétlépcsős védelmet egylépcsőssé teszi.",
+          hu2fa
+              ? "Figyelem: a kulcs a készüléken tárolva a kétlépcsős védelmet egylépcsőssé teszi."
+              : "Note: storing the secret on this device reduces two-factor login to one factor.",
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.getTheme().errorRed.withValues(alpha: 0.8), fontSize: 11),
         ));
@@ -2032,7 +2063,9 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 13),
           decoration: InputDecoration(
-            hintText: DataCache.hasTotpSecret() ? "Elmentve - ide írj újat a cseréhez" : "2FA titkos kulcs (nem kötelező)",
+            hintText: DataCache.hasTotpSecret()
+                ? (hu2fa ? "Elmentve - ide írj újat a cseréhez" : "Saved - paste a new key to replace")
+                : (hu2fa ? "2FA titkos kulcs (nem kötelező)" : "2FA secret key (optional)"),
             hintStyle: TextStyle(color: AppColors.mutedText(0.35), fontSize: 12),
             filled: true,
             fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
@@ -2126,17 +2159,18 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
 
 
   Widget getPopup(BuildContext context){
+    final canDismiss = widget.mode != 9;
     return Material(
       type: MaterialType.transparency,
       child: GestureDetector(
-        onTap: (){
+        onTap: canDismiss ? (){
           PopupWidgetHandler.closePopup(context);
-        },
+        } : null,
         behavior: HitTestBehavior.deferToChild,
         child: PopScope(
           canPop: false,
           onPopInvokedWithResult: (bool didPop, dynamic result) { // <-- DYNAMIC RESULT
-            if (didPop) return;
+            if (didPop || !canDismiss) return;
             PopupWidgetHandler.closePopup(context);
           },
           child: Stack(

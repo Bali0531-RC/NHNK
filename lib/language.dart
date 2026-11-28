@@ -1489,7 +1489,7 @@ class LanguageManager{
   static Future<void> suggestLang(BuildContext context, VoidCallback? blur, VoidCallback? closeBlur)async{
     final cacheTime = await getInt('SuggestLangUpdateCacheTime') ?? -1;
     final nudgeAmount = await getInt('SuggestLangNudgeTime') ?? 0;
-    if((DateTime.now().millisecondsSinceEpoch - cacheTime) > const Duration(hours: 24).inMilliseconds ||
+    if((DateTime.now().millisecondsSinceEpoch - cacheTime) < const Duration(hours: 24).inMilliseconds ||
       nudgeAmount >= 3){
       return;
     }
@@ -1521,7 +1521,7 @@ class LanguageManager{
 
   static Future<void> refreshAllDownloadedLangs()async{
     final cacheTime = await getInt('RefreshLangCacheTime') ?? -1;
-    if((DateTime.now().millisecondsSinceEpoch - cacheTime) > const Duration(hours: 24).inMilliseconds || !DataCache.getHasNetwork()){
+    if((DateTime.now().millisecondsSinceEpoch - cacheTime) < const Duration(hours: 24).inMilliseconds || !DataCache.getHasNetwork()){
       // not enough time passed, or no network
       return;
     }

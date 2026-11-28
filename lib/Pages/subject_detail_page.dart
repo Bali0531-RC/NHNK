@@ -5,6 +5,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart' as path;
 
 import '../API/api_coms.dart' as api;
+import '../class_end_overrides.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../hidden_classes.dart';
@@ -60,6 +61,8 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   List<api.CalendarEntry> _dated = [];
   bool _loading = true;
   bool _classesHidden = false;
+  CourseKind _selectedCourseKind = CourseKind.all;
+  int? _endMinuteOverride;
   api.SubjectDetails? _details;
   bool _detailsLoading = true;
   bool _downloading = false;
@@ -131,11 +134,13 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   Future<void> _load() async {
     _loadDetails();
     await HiddenClasses.load();
+    await ClassEndOverrides.load();
     final week = await _thisWeek();
     final upcoming = await api.CalendarRequest.fetchUpcoming();
     if (!mounted) return;
     setState(() {
       _classesHidden = HiddenClasses.isTitleHidden(widget.subject.name);
+      _endMinuteOverride = ClassEndOverrides.getExactMinute(widget.subject.name, _selectedCourseKind);
       _classes = week.where((e) => _matches(e) && !e.isExam && !e.isTask).toList()
         ..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
       _dated = upcoming.where(_matches).toList();
@@ -219,6 +224,8 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               value ? await HiddenClasses.hide([s.name]) : await HiddenClasses.unhide(s.name);
             },
           ),
+          const SizedBox(height: 10),
+          _buildClassEndCard(theme, s.name),
           const SizedBox(height: 14),
           if (_loading)
             Padding(
@@ -243,6 +250,90 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
             else
               ..._classes.map((e) => _classRow(theme, e)),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClassEndCard(AppPalette theme, String subjectName) {
+    final kinds = <(CourseKind, String)>[
+      (CourseKind.all, _t('Mind', 'All')),
+      (CourseKind.theory, _t('Előadás', 'Lecture')),
+      (CourseKind.practice, _t('Gyakorlat', 'Practice')),
+      (CourseKind.lab, _t('Labor', 'Lab')),
+    ];
+    final currentMinute = _endMinuteOverride;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.textColor.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(AppRadius.medium),
+        border: Border.all(color: theme.textColor.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.timer_outlined, color: theme.secondary, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                _t('Óra vége (perc)', 'Class end minute'),
+                style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (kind, label) in kinds)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _selectedCourseKind == kind,
+                  selectedColor: theme.secondary.withValues(alpha: 0.28),
+                  onSelected: (_) {
+                    AppHaptics.lightImpact();
+                    setState(() {
+                      _selectedCourseKind = kind;
+                      _endMinuteOverride = ClassEndOverrides.getExactMinute(subjectName, kind);
+                    });
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: Text(_t('Alap', 'Default')),
+                selected: currentMinute == null,
+                selectedColor: theme.secondary.withValues(alpha: 0.28),
+                onSelected: (_) async {
+                  AppHaptics.lightImpact();
+                  await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, null);
+                  if (!mounted) return;
+                  setState(() => _endMinuteOverride = null);
+                },
+              ),
+              for (final min in const [30, 40, 45, 50, 55])
+                ChoiceChip(
+                  label: Text(':$min'),
+                  selected: currentMinute == min,
+                  selectedColor: theme.secondary.withValues(alpha: 0.28),
+                  onSelected: (_) async {
+                    AppHaptics.lightImpact();
+                    await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, min);
+                    if (!mounted) return;
+                    setState(() => _endMinuteOverride = min);
+                  },
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -375,9 +466,13 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
         ),
         child: Column(
           children: [
-            Text(value,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colour, fontWeight: FontWeight.w900, fontSize: 20)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colour, fontWeight: FontWeight.w900, fontSize: 20)),
+            ),
             const SizedBox(height: 4),
             Text(label,
                 style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 11.5)),
@@ -422,8 +517,9 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
 
   Widget _datedRow(AppPalette theme, api.CalendarEntry e) {
     final when = DateTime.fromMillisecondsSinceEpoch(e.startEpoch);
-    final days = DateTime(when.year, when.month, when.day)
-        .difference(DateTime.now().copyWith(hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0))
+    final now = DateTime.now();
+    final days = DateTime.utc(when.year, when.month, when.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
         .inDays;
     final colour = days <= 1 ? theme.errorRed : days <= 3 ? Colors.amber.shade600 : theme.secondary;
 

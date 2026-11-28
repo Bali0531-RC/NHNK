@@ -76,9 +76,11 @@ class _SetupPageInstituteSelectionState extends State<SetupPageInstituteSelectio
     FlutterNativeSplash.remove();
 
     Future.delayed(Duration.zero,()async{
-      final hasNetwork = await Connectivity().checkConnectivity() == ConnectivityResult.none;
+      final results = await Connectivity().checkConnectivity();
+      final hasNoNetwork = results.isEmpty || results.every((r) => r == ConnectivityResult.none);
+      if (!mounted) return;
       setState(() {
-        _drawNoInternet = hasNetwork;
+        _drawNoInternet = hasNoNetwork;
       });
     });
 
@@ -561,7 +563,7 @@ class _SetupPageURLInputState extends State<SetupPageURLInput>{
       return;
     }
 
-    PageDTO.customURL = _rawNeptunURL;
+    PageDTO.customURL = PageDTO.normalizeCustomNeptunUrl(_rawNeptunURL);
 
     Navigator.push(context, MaterialPageRoute(builder: (context) => const SetupPageLogin()));
   }
@@ -606,6 +608,12 @@ class _SetupPageURLInputState extends State<SetupPageURLInput>{
   bool _dragDebounce = false;
   String _rawNeptunURL = "";
   Timer? _warnTimer;
+
+  @override
+  void dispose() {
+    _warnTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -709,19 +717,15 @@ class _SetupPageURLInputState extends State<SetupPageURLInput>{
                             if(_warnTimer != null){
                               _warnTimer!.cancel();
                             }
-                            RegExp oldRegex = RegExp(r'/hallgato/login\.aspx',caseSensitive: false);
-                            RegExp modernRegex = RegExp(r'uni-obuda\.hu/ujhallgato', caseSensitive: false);
+                            final isValid = PageDTO.isValidCustomNeptunUrl(_rawNeptunURL);
 
-                            bool isOld = _rawNeptunURL.toLowerCase().contains(oldRegex);
-                            bool isModern = _rawNeptunURL.toLowerCase().contains(modernRegex);
-
-                            PageDTO.validatedURL = isOld || isModern;
+                            PageDTO.validatedURL = isValid;
 
                             if(_rawNeptunURL.isEmpty){
                               return;
                             }
 
-                            if(isOld || isModern){
+                            if(isValid){
                               setState(() {
                                 _canProceed = true;
                               });
@@ -900,6 +904,35 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
   bool _paintRed = false;
 
   Timer? _loadingTimer;
+  DateTime? _cooldownUntil;
+  Timer? _cooldownTimer;
+
+  int get _cooldownRemaining {
+    if (_cooldownUntil == null) return 0;
+    final diff = _cooldownUntil!.difference(DateTime.now()).inSeconds;
+    return diff > 0 ? diff : 0;
+  }
+
+  void _startCooldown(int seconds) {
+    _cooldownTimer?.cancel();
+    if (seconds <= 0) {
+      _cooldownUntil = null;
+      return;
+    }
+    _cooldownUntil = DateTime.now().add(Duration(seconds: seconds));
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_cooldownRemaining <= 0) {
+        t.cancel();
+        setState(() => _cooldownUntil = null);
+      } else {
+        setState(() {});
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -924,8 +957,8 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
     _username = PageDTO.username ?? "";
     _password = PageDTO.password ?? "";
 
-    _usernameController = TextEditingController(text: _username);
-    _passwordController = TextEditingController(text: _password);
+    _usernameController.text = _username;
+    _passwordController.text = _password;
 
     _canProceed = _password.isNotEmpty && _username.isNotEmpty;
   }
@@ -1036,6 +1069,16 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
       }
     }
 
+    if (_cooldownRemaining > 0) {
+      _showSnackbar(
+        AppStrings.getCurrentLangCode() == 'hu'
+            ? 'Várj $_cooldownRemaining mp-et a következő próbálkozás előtt.'
+            : 'Wait ${_cooldownRemaining}s before trying again.',
+        4,
+      );
+      return;
+    }
+
     setState(() {
       _canProceed = false;
       //_canGoBack = false;
@@ -1072,6 +1115,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
         return;
       }
       else if(value == 2){ // 2: 2FA SZÜKSÉGES
+        if (!mounted) return;
         setState(() {
           _isLoading = false; // Kikapcsoljuk a töltőképernyőt a 2FA-hoz!
         });
@@ -1113,6 +1157,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                   textColor: AppColors.getTheme().textColor,
                 );
                 // Rossz 2FA kód esetén pirosra festjük a beviteli mezőket
+                if (!mounted) return;
                 setState(() {
                   _paintRed = true;
                   _canProceed = true;
@@ -1128,6 +1173,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
       else { // 0: HIBÁS JELSZÓ VAGY NEPTUN KÓD
         AppHaptics.attentionLightImpact();
         _failedAttempts++;
+        final cooldownSec = PageDTO.loginCooldownSeconds(_failedAttempts);
+        if (cooldownSec > 0 && !api.InstitutesRequest.lastLoginWasNetworkFailure) {
+          _startCooldown(cooldownSec);
+        }
 
         // Neptun suspends an account after enough failed attempts, and the app used to
         // show every failure as a wrong password, so the obvious response was to try
@@ -1179,6 +1228,8 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
 
   @override
   void dispose() {
+    _loadingTimer?.cancel();
+    _cooldownTimer?.cancel();
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -1437,15 +1488,24 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                                 ),
                                 SizedBox(width: MediaQuery.of(context).size.width / 11),
                                 ElevatedButton(
-                                    onPressed: _canProceed ? (){
+                                    onPressed: (_canProceed && _cooldownRemaining == 0) ? (){
                                       AppHaptics.lightImpact();
                                       finishLogin();
                                     } : (){
-                                      _showSnackbar(AppStrings.getLanguagePack().loginPage_setupPage_InvalidCredentials, 5);
+                                      if (_cooldownRemaining > 0) {
+                                        _showSnackbar(
+                                          AppStrings.getCurrentLangCode() == 'hu'
+                                              ? 'Várj $_cooldownRemaining mp-et a következő próbálkozás előtt.'
+                                              : 'Wait ${_cooldownRemaining}s before trying again.',
+                                          4,
+                                        );
+                                      } else {
+                                        _showSnackbar(AppStrings.getLanguagePack().loginPage_setupPage_InvalidCredentials, 5);
+                                      }
                                       AppHaptics.attentionLightImpact();
                                     },
                                     style: ButtonStyle(
-                                        backgroundColor: _canProceed ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
+                                        backgroundColor: (_canProceed && _cooldownRemaining == 0) ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
                                         padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
                                     ),
                                     child: Row(
@@ -1454,7 +1514,9 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          AppStrings.getLanguagePack().loginPage_setupPage_LogInButton,
+                                          _cooldownRemaining > 0
+                                              ? '${_cooldownRemaining}s'
+                                              : AppStrings.getLanguagePack().loginPage_setupPage_LogInButton,
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                               fontWeight: FontWeight.w400,
@@ -1928,4 +1990,40 @@ class PageDTO{
   static String? password;
   static String? customURL;
   static bool validatedURL = false;
+
+  static final RegExp _legacyPath = RegExp(r'/hallgato/login\.aspx$', caseSensitive: false);
+  static final RegExp _trailingLogin = RegExp(r'/login/?$', caseSensitive: false);
+
+  static bool isValidCustomNeptunUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return false;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return false;
+    if (uri.host.isEmpty || !uri.host.contains('.')) return false;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    return segments.isNotEmpty;
+  }
+
+  static String normalizeCustomNeptunUrl(String raw) {
+    var trimmed = raw.trim();
+    if (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    if (_legacyPath.hasMatch(trimmed)) {
+      return trimmed.replaceFirst(RegExp(r'/login\.aspx$', caseSensitive: false), '/MobileService.svc');
+    }
+    trimmed = trimmed.replaceFirst(_trailingLogin, '');
+    if (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
+
+  static int loginCooldownSeconds(int failedAttempts) {
+    if (failedAttempts < 3) return 0;
+    final exp = failedAttempts - 3;
+    final raw = 15 * (1 << (exp > 10 ? 10 : exp));
+    return raw > 300 ? 300 : raw;
+  }
 }

@@ -17,7 +17,10 @@ import 'package:nhnk/notifications.dart';
 import 'package:nhnk/Misc/emojirich_text.dart';
 import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
+import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
+import '../class_end_overrides.dart';
+import 'top_up_page.dart';
 import '../background_worker.dart';
 import '../grade_alerts.dart';
 import '../haptics.dart';
@@ -201,6 +204,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     ));
 
     api.Generic.setupDaylightSavingsTime();
+    Future.microtask(() => NeptunExtrasApi.setServerLanguage(AppStrings.getCurrentLangCode()));
 
     if(storage.DataCache.getHasICSFile() ?? false){
       ICSCalendar.initialize();
@@ -248,8 +252,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
           return;
         }
 
-        if((DateTime.now().millisecondsSinceEpoch - cacheTime) > const Duration(hours: 24).inMilliseconds || // once a day update check
-        await Connectivity().checkConnectivity() == ConnectivityResult.none) // only check for updates, if there is internet
+        final results = await Connectivity().checkConnectivity();
+        final isOffline = results.isEmpty || results.every((r) => r == ConnectivityResult.none);
+        if((DateTime.now().millisecondsSinceEpoch - cacheTime) < const Duration(hours: 24).inMilliseconds || // once a day update check
+        isOffline) // only check for updates, if there is internet
         {return;}
 
         final appupdateInfo = await InAppUpdate.checkForUpdate();
@@ -360,6 +366,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         StartupTrace.mark('fetchCalendar');
       }).then((value) async {
         await HiddenClasses.load();
+        await ClassEndOverrides.load();
         if(storage.DataCache.getNeedExamNotifications()!){
           Future.delayed(Duration.zero,() async{
             if(!storage.DataCache.getHasNetwork()){
@@ -736,14 +743,18 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // Calendar days, not elapsed 24h blocks, so an exam later today still counts as today.
     final daysTillExam = DateTime.utc(examDay.year, examDay.month, examDay.day)
         .difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-    for(int daysBefore = 0; daysBefore <= daysTillExam; daysBefore++){
-      final text = daysBefore == 0 ? 'MA!' : daysBefore == 1 ? 'HOLNAP!' : '$daysBefore nap múlva!';
-      await AppNotifications.scheduleNotification(
-        'Vizsga emlékeztető!',
-        '"${item.title}" tárgyból vizsgád lesz $text',
-        DateTime(examDay.year, examDay.month, examDay.day - daysBefore, daysBefore == 0 ? 06 : 09, 00),
-        0,
-      );
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final title = hu ? 'Vizsga emlékeztető!' : 'Exam reminder';
+    for(final daysBefore in const [7, 3, 1, 0]){
+      if(daysBefore > daysTillExam) continue;
+      final when = DateTime(examDay.year, examDay.month, examDay.day - daysBefore, daysBefore == 0 ? 6 : 9, 0);
+      if(!when.isAfter(now)) continue;
+      final body = switch (daysBefore) {
+        0 => hu ? '"${item.title}" tárgyból vizsgád lesz MA!' : 'Exam for "${item.title}" is TODAY!',
+        1 => hu ? '"${item.title}" tárgyból vizsgád lesz HOLNAP!' : 'Exam for "${item.title}" is TOMORROW!',
+        _ => hu ? '"${item.title}" tárgyból vizsgád lesz $daysBefore nap múlva!' : 'Exam for "${item.title}" in $daysBefore days!',
+      };
+      await AppNotifications.scheduleNotification(title, body, when, 0);
     }
   }
 
@@ -793,17 +804,32 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       return;
     }
     final now = DateTime.now();
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final title = hu ? 'Befizetés' : 'Payment due';
     for(var item in items){
       if(item.dueDateMs == 0){
-        for(int i = 0; i <= 31; i++){
-          await AppNotifications.scheduleNotification('Befizetés', '${item.ammount}Ft-al lógsz. Fizesd be! (Nincs határidő)', DateTime(now.year, now.month, now.day + i, 11, 00),2 );
-        }
+        final tomorrow = DateTime(now.year, now.month, now.day + 1, 11, 0);
+        final body = hu
+            ? '${item.ammount} Ft-al lógsz. Fizesd be! (Nincs határidő)'
+            : 'You owe ${item.ammount} Ft. Please pay it! (No deadline)';
+        await AppNotifications.scheduleNotification(title, body, tomorrow, 2);
         continue;
       }
-      final daysRemaining = (Duration(milliseconds: item.dueDateMs) - Duration(milliseconds: now.millisecondsSinceEpoch)).inDays;
       final time = DateTime.fromMillisecondsSinceEpoch(item.dueDateMs);
-      for(int i = 0; i <= daysRemaining; i++){
-        await AppNotifications.scheduleNotification('Befizetés', '${item.ammount}Ft-al lógsz. Fizesd be: ${daysRemaining > 61 ? "(${time.year})" : ""} ${api.Generic.monthToText(time.month)}. ${time.day}.-ig!', DateTime(now.year, now.month, now.day + i, 11, 00), 2);
+      final dueDay = DateTime(time.year, time.month, time.day);
+      final daysRemaining = DateTime.utc(dueDay.year, dueDay.month, dueDay.day)
+          .difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+      for(final daysBefore in const [7, 3, 1, 0]){
+        if(daysBefore > daysRemaining) continue;
+        final when = DateTime(dueDay.year, dueDay.month, dueDay.day - daysBefore, 11, 0);
+        if(!when.isAfter(now)) continue;
+        final dateStr = hu
+            ? '${daysRemaining > 61 ? "(${time.year}) " : ""}${api.Generic.monthToText(time.month)}. ${time.day}.-ig'
+            : '${daysRemaining > 61 ? "(${time.year}) " : ""}${api.Generic.monthToText(time.month)} ${time.day}';
+        final body = hu
+            ? '${item.ammount} Ft-al lógsz. Fizesd be: $dateStr!'
+            : 'You owe ${item.ammount} Ft. Due by: $dateStr!';
+        await AppNotifications.scheduleNotification(title, body, when, 2);
       }
     }
   }
@@ -832,10 +858,23 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       return;
     }
 
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final title = hu ? 'Időszak' : 'Period';
     for(var item in items){
       final time = DateTime.fromMillisecondsSinceEpoch(item.startEpoch);
-      await AppNotifications.scheduleNotification('Időszak', '"${api.Generic.capitalizePeriodText(item.name)}" időszak lesz HOLNAP!', DateTime(time.year, time.month, time.day - 1, 11, 00), 3);
-      await AppNotifications.scheduleNotification('Időszak', '"${api.Generic.capitalizePeriodText(item.name)}" időszak van MA!', DateTime(time.year, time.month, time.day, 06, 00), 3);
+      final name = api.Generic.capitalizePeriodText(item.name);
+      await AppNotifications.scheduleNotification(
+        title,
+        hu ? '"$name" időszak lesz HOLNAP!' : '"$name" period starts TOMORROW!',
+        DateTime(time.year, time.month, time.day - 1, 11, 0),
+        3,
+      );
+      await AppNotifications.scheduleNotification(
+        title,
+        hu ? '"$name" időszak van MA!' : '"$name" period starts TODAY!',
+        DateTime(time.year, time.month, time.day, 6, 0),
+        3,
+      );
     }
   }
 
@@ -856,6 +895,38 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       _setupCalendar(currentWeekOffset == 1);
       setupCalendarController(false, false);
     });
+  }
+
+  Widget _buildBreakPill(int gapMinutes) {
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final hours = gapMinutes ~/ 60;
+    final mins = gapMinutes % 60;
+    final text = hours > 0
+        ? (mins > 0
+            ? (hu ? '$hours óra $mins perc szünet' : '${hours}h ${mins}m break')
+            : (hu ? '$hours óra szünet' : '${hours}h break'))
+        : (hu ? '$mins perc szünet' : '${mins}m break');
+    final theme = AppColors.getTheme();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: theme.textColor.withValues(alpha: 0.1))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: AppColors.mutedText(0.55),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(child: Divider(color: theme.textColor.withValues(alpha: 0.1))),
+        ],
+      ),
+    );
   }
 
   void _setupCalendar(bool thisweekCalendar){
@@ -930,6 +1001,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
 
     final now = DateTime.now();
+    final Map<int, int> lastClassEndByDay = {};
     for(var item in calendarEntries){
       if(item.isExam || HiddenClasses.isHidden(item)){
         continue;
@@ -946,57 +1018,34 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       if(idx == 2 && item.startEpoch == prevEntry!.startEpoch){
         idx--;
       }
-      final isCurrent = now.millisecondsSinceEpoch >= item.startEpoch && now.millisecondsSinceEpoch <= item.endEpoch && wkday == currWeekday && currentWeekOffset == 1; // if we are on the homepage, and the day is the same as today, and the event is not expired => it is currently active
-      switch(wkday){
-        case 1:
-          mondayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 2:
-          tuesdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 3:
-          wednessdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 4:
-          thursdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 5:
-          fridayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 6:
-          saturdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
-        case 7:
-          sundayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: isCurrent,
-          ));
-          break;
+      final effectiveEnd = ClassEndOverrides.effectiveEndMs(item);
+      final isCurrent = now.millisecondsSinceEpoch >= item.startEpoch && now.millisecondsSinceEpoch <= effectiveEnd && wkday == currWeekday && currentWeekOffset == 1;
+      final List<Widget>? dayList = switch (wkday) {
+        1 => mondayCalendar,
+        2 => tuesdayCalendar,
+        3 => wednessdayCalendar,
+        4 => thursdayCalendar,
+        5 => fridayCalendar,
+        6 => saturdayCalendar,
+        7 => sundayCalendar,
+        _ => null,
+      };
+      if (dayList != null) {
+        if (!item.isTask && lastClassEndByDay.containsKey(wkday)) {
+          final gapMinutes = (item.startEpoch - lastClassEndByDay[wkday]!) ~/ 60000;
+          if (gapMinutes >= 15) {
+            dayList.add(_buildBreakPill(gapMinutes));
+          }
+        }
+        dayList.add(t_table.TimetableElementWidget(
+          entry: item,
+          position: idx,
+          isCurrent: isCurrent,
+        ));
+        if (!item.isTask) {
+          final prevEnd = lastClassEndByDay[wkday] ?? 0;
+          if (effectiveEnd > prevEnd) lastClassEndByDay[wkday] = effectiveEnd;
+        }
       }
       if(idx == 1 || prevEntry == null || item.startEpoch != prevEntry.startEpoch){
         prevEntry = item;
@@ -1503,6 +1552,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void _setupMails({bool clearLoader = false}){
+    mailList.clear();
+    allLoadedMailCount = mailEntries.length;
+
     if(mailEntries.isEmpty){
       mailList.add(Container(
         margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
@@ -1523,10 +1575,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
           ),
         ),
       ));
-    }
-
-    if(clearLoader && mailList.isNotEmpty){
-      mailList.removeAt(mailList.length-1);
+      return;
     }
 
     int idx = 0;
@@ -1534,17 +1583,47 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     mailList.add(
         const Padding(padding: EdgeInsets.only(top: 10))
     );
-    for(var item in mailEntries){
-      allLoadedMailCount++;
-      if(mailSearchQuery.isNotEmpty){
-        final q = mailSearchQuery.toLowerCase();
-        if(!item.subject.toLowerCase().contains(q) && !item.senderName.toLowerCase().contains(q)){
-          continue;
-        }
+    final q = mailSearchQuery.trim().toLowerCase();
+    final cutoffMs = mailDateDays > 0
+        ? DateTime.now().subtract(Duration(days: mailDateDays)).millisecondsSinceEpoch
+        : 0;
+    final filtered = mailEntries.where((item) {
+      if (q.isNotEmpty &&
+          !item.subject.toLowerCase().contains(q) &&
+          !item.senderName.toLowerCase().contains(q)) {
+        return false;
       }
+      if (mailReadFilter == 1 && item.isRead) return false;
+      if (mailReadFilter == 2 && !item.isRead) return false;
+      if (cutoffMs > 0 && item.sendDateMs < cutoffMs) return false;
+      return true;
+    }).toList();
+    if (mailSortOldest) {
+      filtered.sort((a, b) => a.sendDateMs.compareTo(b.sendDateMs));
+    } else {
+      filtered.sort((a, b) => b.sendDateMs.compareTo(a.sendDateMs));
+    }
+
+    if (filtered.isEmpty) {
+      mailList.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+        child: Center(
+          child: Text(
+            AppStrings.getCurrentLangCode() == 'hu'
+                ? 'Nincs a szűrésnek megfelelő üzenet.'
+                : 'No messages match the current filter.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.mutedText(0.55), fontSize: 14),
+          ),
+        ),
+      ));
+      return;
+    }
+
+    for(var item in filtered){
       final date = DateTime.fromMillisecondsSinceEpoch(item.sendDateMs);
       final currDate = DateTime(date.year, date.month, date.day);
-      if(mailEntries.length != ++idx && prevDate != currDate){
+      if(filtered.length != ++idx && prevDate != currDate){
         prevDate = currDate;
         mailList.add(_getSeparatorLine('${currDate.year}. ${api.Generic.monthToText(date.month)}. ${date.day}.'));
       }
@@ -1556,11 +1635,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
             return;
           }
           item.isRead = true;
-          final indx = mailList.indexOf(element);
-          if(indx < 0) return;
-          mailList.insert(indx, MailElementWidget(subject: element.subject, details: element.details, sender: element.sender, sendTime: element.sendTime, isRead: true, mailID: element.mailID, callback: (_){}));
-          mailList.remove(element);
           if(unreadMailCount > 0) unreadMailCount--;
+          _setupMails();
         });
       },));
     }
@@ -1751,14 +1827,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
     paymentsEntries = request;
 
-    storage.saveInt('CachedPaymentsLength', paymentsEntries.length);
+    await storage.saveInt('CachedPaymentsLength', paymentsEntries.length);
     //cache calendar
     for (int i = 0; i < paymentsEntries.length; i++) {
-      storage.saveString('CachedPayments_$i', paymentsEntries[i].toString());
+      await storage.saveString('CachedPayments_$i', paymentsEntries[i].toString());
     }
-    storage.saveString('PaymentsCacheTime', DateTime.now().toString());
+    await storage.saveString('PaymentsCacheTime', DateTime.now().toString());
 
-    storage.DataCache.setHasCachedPayments(1);
+    await storage.DataCache.setHasCachedPayments(1);
   }
 
   Future<void> _loadPeriodsFromCache() async{
@@ -1793,18 +1869,21 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
     periodEntries = request;
 
-    storage.saveInt('CachedPeriodsLength', periodEntries.length);
+    await storage.saveInt('CachedPeriodsLength', periodEntries.length);
     //cache calendar
     for (int i = 0; i < periodEntries.length; i++) {
-      storage.saveString('CachedPeriods_$i', periodEntries[i].toString());
+      await storage.saveString('CachedPeriods_$i', periodEntries[i].toString());
     }
-    storage.saveString('PeriodsCacheTime', DateTime.now().toString());
+    await storage.saveString('PeriodsCacheTime', DateTime.now().toString());
 
-    storage.DataCache.setHasCachedPeriods(1);
+    await storage.DataCache.setHasCachedPeriods(1);
   }
 
   int currentMailPage = 1;
   String mailSearchQuery = '';
+  int mailReadFilter = 0; // 0 = all, 1 = unread, 2 = read
+  int mailDateDays = 0; // 0 = any, 7, 30, 90
+  bool mailSortOldest = false;
   bool currentMailLoadingDebounce = false;
   late ScrollController currentMailPageController;
   Future<void> _loadMailsFromCache() async{
@@ -1858,7 +1937,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         ? await MailAlerts.readCachedMailIds()
         : <String>{};
 
-    mailEntries = request;
+    if (currentMailPage == 1) {
+      mailEntries = request;
+    } else {
+      final existingIds = mailEntries.map((m) => m.ID).toSet();
+      for (final m in request) {
+        if (existingIds.add(m.ID)) {
+          mailEntries.add(m);
+        }
+      }
+    }
     //debug.log(request!.toString());
 
     if(currentMailPage != 1){
@@ -2032,6 +2120,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   void dispose() {
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
+    api.InstitutesRequest.onCorruptedSessionDetected = null;
+    _calendarTimer?.cancel();
+    _calendarTimer = null;
     calendarEntries.clear();
     mondayCalendar.clear();
     tuesdayCalendar.clear();
@@ -2050,8 +2141,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     mailList.clear();
     mailEntries.clear();
     _connectivitySub?.cancel();
+    settingsUserWeekOffset.dispose();
     currentMailPageController.dispose();
     blurController.dispose();
+    _confettiController.dispose();
   }
 
   static Container getSeparatorLine(BuildContext context){
@@ -2539,6 +2632,55 @@ class PaymentsPageWidget extends StatelessWidget{
             children: <Widget>[
               topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Payments, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_payments_TotalMoneySpent, [totalMoney]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
               HomePageState.getSeparatorLine(context),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.medium),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const TopUpPage()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: AppColors.getTheme().secondary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppRadius.medium),
+                      border: Border.all(
+                        color: AppColors.getTheme().secondary.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.account_balance_wallet_rounded,
+                          color: AppColors.getTheme().secondary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            AppStrings.getCurrentLangCode() == 'hu'
+                                ? 'Utalási adatok és gyűjtőszámla'
+                                : 'Top up & bank transfer details',
+                            style: TextStyle(
+                              color: AppColors.getTheme().textColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.getTheme().secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                   child: RefreshIndicator(
                       onRefresh: onRefresh,
@@ -2713,6 +2855,73 @@ class MailsPageWidget extends StatelessWidget{
                     },
                   ),
                 ),
+                SizedBox(
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    children: [
+                      for (final (val, labelHu, labelEn) in const [
+                        (0, 'Mind', 'All'),
+                        (1, 'Olvasatlan', 'Unread'),
+                        (2, 'Olvasott', 'Read'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
+                                style: const TextStyle(fontSize: 12)),
+                            selected: homePage.mailReadFilter == val,
+                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) {
+                              AppHaptics.lightImpact();
+                              homePage.mailReadFilter = val;
+                              homePage.setupMails();
+                            },
+                          ),
+                        ),
+                      for (final (days, labelHu, labelEn) in const [
+                        (0, 'Bármikor', 'Any date'),
+                        (7, '7 nap', '7d'),
+                        (30, '30 nap', '30d'),
+                        (90, '90 nap', '90d'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
+                                style: const TextStyle(fontSize: 12)),
+                            selected: homePage.mailDateDays == days,
+                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) {
+                              AppHaptics.lightImpact();
+                              homePage.mailDateDays = days;
+                              homePage.setupMails();
+                            },
+                          ),
+                        ),
+                      ChoiceChip(
+                        label: Text(
+                          homePage.mailSortOldest
+                              ? (AppStrings.getCurrentLangCode() == 'hu' ? 'Legrégebbi elöl' : 'Oldest first')
+                              : (AppStrings.getCurrentLangCode() == 'hu' ? 'Legújabb elöl' : 'Newest first'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        selected: homePage.mailSortOldest,
+                        selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (on) {
+                          AppHaptics.lightImpact();
+                          homePage.mailSortOldest = on;
+                          homePage.setupMails();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
                 Expanded(
                     child: RefreshIndicator(
                         onRefresh: onRefresh,

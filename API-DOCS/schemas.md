@@ -39,7 +39,7 @@ One integer. Replaces counting a 200-record message list by hand.
 full progress page use one each.
 
 **Only `completedCredit` and `requiredCredit` are dependable.** Four of the breakdown
-totals were null on the account we probed, and Neptun's own web UI renders them as
+totals were null on the account we observed, and Neptun's own web UI renders them as
 "-", which is the precedent NHNK follows.
 
 **Used by** `ProgressRequest.getRequiredCredits()`, which reads `requiredCredit` only.
@@ -79,8 +79,7 @@ Two things worth knowing:
 
 ## Messages/{messageId}/Posts/Processed
 
-Verified in Pannon's public web-client bundle on 2026-09-25
-(`chunk-RXUH5EFX.js`, `markMessagePostsAsRead`). No authenticated read-state
+Observed in the modern web client's message-read flow. No authenticated read-state
 changes were performed during this investigation.
 
     GET  Messages/{messageId}/Posts
@@ -152,12 +151,12 @@ Not yet used by NHNK.
     data.requiredCredit   null
     notification          []
 
-Both numbers were null on the probed account, so there is nothing to build on yet.
-Worth re-probing on another institution before relying on it.
+Both numbers were null on the observed account, so there is nothing to build on yet.
+Worth checking again on another institution before relying on it.
 
 ---
 
-## Empty on the probed account
+## Empty on the observed account
 
 These returned HTTP 200 with an empty payload, so their shape is **unknown**. They may
 be perfectly useful on an account that has the relevant data; we simply cannot say.
@@ -167,5 +166,5 @@ be perfectly useful on an account that has the relevant data; we simply cannot s
     RegistrySheet/GetStudentAverages   data[]  empty
     OfferedGrades/GetOfferedGrades     data[]  empty
 
-Do not implement against these without probing an account that has grades, offered
+Do not implement against these without verifying on an account that has grades, offered
 grades and a computed average.

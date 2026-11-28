@@ -35,7 +35,9 @@ class ICSCalendar{
     await IcsImportHelper.streamIcsFileContent((stream){
       icsStream(stream, firstLine: true);
     }).whenComplete((){
-      _cachedFirstMs = ICSStreamConverter.calendarEntries[0].startEpoch;
+      if(ICSStreamConverter.calendarEntries.isNotEmpty){
+        _cachedFirstMs = ICSStreamConverter.calendarEntries[0].startEpoch;
+      }
     });
     ICSStreamConverter.calendarEntries.clear();
     return _cachedFirstMs;
@@ -49,16 +51,7 @@ class ICSCalendar{
       }
       list.add(item);
     }
-    //sort
-    for(int i = 0; i < list.length; i++){
-      for(int j = i; j < list.length -1; j++){
-        if(list[i].startEpoch > list[j].startEpoch){
-          final tmp = list[j];
-          list[j] = list[i];
-          list[i] = tmp;
-        }
-      }
-    }
+    list.sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
     return list;
   }
 }

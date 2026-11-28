@@ -31,7 +31,6 @@ Future<http.Response?> _tryGet(Uri url) async {
 }
   
   class URLs{
-    static const String INSTITUTIONS_URL = "https://mobilecloudservice.cloudapp.net/MobileServiceLib/MobileCloudService.svc/GetAllNeptunMobileUrls";
     static const String TRAININGS_URL = "/api/GetTrainings";
     static const String CALENDAR_URL = "/api/GetCalendarData";
     static const String PERIODTERMS_URL = "/api/GetPeriodTerms";
@@ -257,7 +256,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
     }
 
-    static void _extractAndSaveCookiesAndTokens(http.Response response, String username) {
+    static Future<void> _extractAndSaveCookiesAndTokens(http.Response response, String username) async {
       final setCookie = response.headers['set-cookie'];
       if (setCookie == null || setCookie.isEmpty) return;
 
@@ -266,15 +265,15 @@ Future<http.Response?> _tryGet(Uri url) async {
       final deviceCookieMatch = deviceCookieRegExp.firstMatch(setCookie);
       if (deviceCookieMatch != null) {
         final cookieValue = deviceCookieMatch.group(1);
-        storage.DataCache.setDeviceCookie(username, cookieValue);
+        await storage.DataCache.setDeviceCookie(username, cookieValue);
       }
 
       // Session cookie: <GUID>=<JWT>. GetNewTokens needs the whole pair, so the name is kept too.
       final refreshTokenRegExp = RegExp(r'([^=;\s,]+)=(eyJ[a-zA-Z0-9\-_\.]+)');
       final refreshTokenMatch = refreshTokenRegExp.firstMatch(setCookie);
       if (refreshTokenMatch != null) {
-        storage.DataCache.setRefreshToken(refreshTokenMatch.group(2));
-        storage.DataCache.setSessionCookie(refreshTokenMatch.group(0));
+        await storage.DataCache.setRefreshToken(refreshTokenMatch.group(2));
+        await storage.DataCache.setSessionCookie(refreshTokenMatch.group(0));
       }
     }
 
@@ -317,7 +316,7 @@ Future<http.Response?> _tryGet(Uri url) async {
             CalendarRequest.invalidateTrainingId();
 
             if (username != null) {
-              _extractAndSaveCookiesAndTokens(response, username);
+              await _extractAndSaveCookiesAndTokens(response, username);
             }
             return true;
           }
@@ -399,7 +398,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
     }
 
-    static Future<String> getRequest(Uri url, {required String bearerToken, bool isRetry = false}) async {
+    static Future<({int statusCode, String body})> getRequestWithStatus(Uri url, {required String bearerToken, bool isRetry = false}) async {
       // dart:io has no web implementation; the demo build never makes these calls anyway.
       if(!AppPlatform.isWeb) HttpOverrides.global = NeptunCerts.getCerts();
       final client = http.Client();
@@ -416,37 +415,41 @@ Future<http.Response?> _tryGet(Uri url) async {
             method: 'GET', status: response.statusCode, bytes: response.bodyBytes.length);
 
         // Ha a token lejárt:
-        if ((response.statusCode == 401 || response.body.contains('"statusCode": 401') || response.body.contains('Authorization has been denied')) && !isRetry) {
+        if (InstitutesRequest.isTopLevelAuthFailure(response.statusCode, response.body) && !isRetry) {
 
           await _renewSession();
 
           // Mindenki megkapja az új tokent, és újra próbálkozik
           final newToken = await storage.DataCache.getAccessToken();
           if (newToken != null && newToken.isNotEmpty) {
-            return await getRequest(url, bearerToken: newToken, isRetry: true);
+            return await getRequestWithStatus(url, bearerToken: newToken, isRetry: true);
           }
         }
 
-        return response.body;
+        return (statusCode: response.statusCode, body: response.body);
       } catch (e) {
         client.close();
         if(!isRetry && await InstituteFailover.trySwitch()){
           final rebuilt = InstituteFailover.rebuild(url);
           final refreshed = await storage.DataCache.getAccessToken();
           if(rebuilt != null && refreshed != null){
-            return await getRequest(rebuilt, bearerToken: refreshed, isRetry: true);
+            return await getRequestWithStatus(rebuilt, bearerToken: refreshed, isRetry: true);
           }
         }
-        return '{"ErrorMessage": "$e"}';
+        return (statusCode: 0, body: conv.json.encode({'ErrorMessage': '$e'}));
       }
     }
 
+    static Future<String> getRequest(Uri url, {required String bearerToken, bool isRetry = false}) async {
+      final res = await getRequestWithStatus(url, bearerToken: bearerToken, isRetry: isRetry);
+      return res.body;
+    }
+
     static String getGenericPostData(String username, String password){
-      return
-        '{'
-          '"UserLogin":"$username",'
-          '"Password":"$password"'
-        '}';
+      return conv.json.encode({
+        'UserLogin': username,
+        'Password': password,
+      });
     }
   
     static Future<List<Term>> _getTermIDs() async{
@@ -482,7 +485,6 @@ Future<http.Response?> _tryGet(Uri url) async {
   
   class InstitutesRequest{
     static Future<List<dynamic>?> fetchInstitutesJSON() async{
-      //return _APIRequest.postRequest(Uri.parse(URLs.INSTITUTIONS_URL), '{}');
       var json;
       try{
         json = await getRawJsonWithNameUrlPairs();
@@ -561,6 +563,25 @@ Future<http.Response?> _tryGet(Uri url) async {
       return messages.isEmpty ? null : messages.join(' ');
     }
 
+    static bool isTopLevelAuthFailure(int statusCode, String body) {
+      if (statusCode == 401) return true;
+      if (body.trim().isEmpty) return false;
+      try {
+        final decoded = conv.json.decode(body);
+        if (decoded is Map) {
+          final code = decoded['statusCode'] ?? decoded['StatusCode'];
+          if (code == 401 || code == 410 || code == '401' || code == '410') {
+            return true;
+          }
+          final msg = decoded['Message'] ?? decoded['message'];
+          if (msg is String && msg.startsWith('Authorization has been denied')) {
+            return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    }
+
     static Future<int> validateLoginCredentials(Institute institute, String username, String password) async{      // Stores the primary too, so a switch away from it can later switch back.
       await storage.DataCache.setInstituteFallbackUrls(
         institute.Fallbacks.isEmpty ? [] : [institute.URL, ...institute.Fallbacks],
@@ -619,7 +640,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         lastLoginMessage = serverMessageFrom(response);
 
         // Extract and save cookies/tokens
-        _APIRequest._extractAndSaveCookiesAndTokens(responseRaw, username);
+        await _APIRequest._extractAndSaveCookiesAndTokens(responseRaw, username);
 
         final is2fa = response["data"] != null && (response["data"]["isTwoFactorRequired"] == true || response["data"]["requiresTwoFactor"] == true);
 
@@ -686,7 +707,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         final response = conv.jsonDecode(responseRaw.body);
 
         // Extract and save cookies/tokens
-        _APIRequest._extractAndSaveCookiesAndTokens(responseRaw, username);
+        await _APIRequest._extractAndSaveCookiesAndTokens(responseRaw, username);
 
         if (response["data"] != null && response["data"]["accessToken"] != null) {
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
@@ -731,7 +752,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       int neededExtraWeeks = 0;
       for (var item in periods){
         if(item.name.toLowerCase().contains('végleges tárgyjelentkezés')){
-          if(item.startEpoch <= now || period != null && item.startEpoch <= now && item.startEpoch > period.startEpoch){
+          if(item.startEpoch <= now && (period == null || item.startEpoch > period.startEpoch)){
             period = item;
             neededExtraWeeks = 0;
           }
@@ -740,7 +761,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       if(period == null){
         for (var item in periods){
           if(item.name.toLowerCase().contains('bejelentkezési időszak')){
-            if(item.startEpoch <= now || period != null && item.startEpoch <= now && item.startEpoch > period.startEpoch){
+            if(item.startEpoch <= now && (period == null || item.startEpoch > period.startEpoch)){
               period = item;
               neededExtraWeeks = 1;
             }
@@ -783,9 +804,10 @@ class CalendarRequest {
     try {
       final token = await storage.DataCache.getAccessToken();
       String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+      if (token == null || token.isEmpty || baseUrl.isEmpty) return null;
       final url = Uri.parse("$baseUrl/api/Calendar/GetStudentTrainings");
 
-      final responseRaw = await _APIRequest.getRequest(url, bearerToken: token!);
+      final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
       final decoded = conv.json.decode(responseRaw);
 
       if (decoded['data'] != null && decoded['data'].isNotEmpty) {
@@ -1157,18 +1179,34 @@ class CalendarRequest {
           final generationBefore = sessionGeneration;
           final trainingId = await getStudentTrainingId(forceRefresh: false);
           if (trainingId != null) {
-            final token = await storage.DataCache.getAccessToken();
+            var token = await storage.DataCache.getAccessToken();
+            if (token == null || token.isEmpty) {
+              await _APIRequest._renewSession();
+              token = await storage.DataCache.getAccessToken();
+            }
+            if (token == null || token.isEmpty) {
+              return await fromIcsOnly();
+            }
 
             final url = Uri.parse(buildEventsUrl(trainingId));
 
-            responseRaw = await _APIRequest.getRequest(url, bearerToken: token!);
+            responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
 
-            if (responseRaw.contains('"statusCode":410') || responseRaw.contains('Authorization has been denied') || responseRaw.contains('"statusCode": 401')) {
+            if (InstitutesRequest.isTopLevelAuthFailure(200, responseRaw)) {
               needsReAuth = true;
-            }
-            // A refresh mid-request rotates the session, which retires the training ID we just used.
-            if (sessionGeneration != generationBefore) {
-              needsReAuth = true;
+            } else if (sessionGeneration != generationBefore) {
+              // Session was already renewed by _APIRequest.getRequest; only the training ID needs refreshing.
+              final freshTrainingId = await getStudentTrainingId(forceRefresh: true);
+              final freshToken = await storage.DataCache.getAccessToken();
+              if (freshTrainingId != null && freshToken != null && freshToken.isNotEmpty) {
+                responseRaw = await _APIRequest.getRequest(
+                  Uri.parse(buildEventsUrl(freshTrainingId)),
+                  bearerToken: freshToken,
+                  isRetry: true,
+                );
+              } else {
+                needsReAuth = true;
+              }
             }
           } else {
             needsReAuth = true;
@@ -1179,25 +1217,19 @@ class CalendarRequest {
 
         if (needsReAuth) {
           debug.log("Naptár: Lejárt token/ID érzékelve. Újra-azonosítás indul...");
-          // Refresh first: a full re-login re-triggers the 2FA prompt.
-          bool reauthed = await _APIRequest.tryTokenRefresh();
-          if (!reauthed) {
-            final username = storage.DataCache.getUsername();
-            final password = await storage.DataCache.getPassword();
-            if (username == null || username.isEmpty || password == null || password.isEmpty) {
-              InstitutesRequest.onCorruptedSessionDetected?.call();
-              return await fromIcsOnly();
-            }
-            await InstitutesRequest.validateLoginCredentialsUrl(baseUrl, username, password);
-          }
+          // Serialize renewal through _APIRequest._renewSession() so parallel
+          // fetchUpcoming() calls never stampede Account/Authenticate.
+          await _APIRequest._renewSession();
 
           final newTrainingId = await getStudentTrainingId(forceRefresh: true);
-          if (newTrainingId == null) return await fromIcsOnly();
-
           final newToken = await storage.DataCache.getAccessToken();
+          if (newTrainingId == null || newToken == null || newToken.isEmpty) {
+            return await fromIcsOnly();
+          }
+
           final retryUrl = Uri.parse(buildEventsUrl(newTrainingId));
 
-          responseRaw = await _APIRequest.getRequest(retryUrl, bearerToken: newToken!);
+          responseRaw = await _APIRequest.getRequest(retryUrl, bearerToken: newToken, isRetry: true);
         }
 
         final newApiData = conv.json.decode(responseRaw);
@@ -1273,9 +1305,12 @@ class CalendarRequest {
     try {
       final token = await storage.DataCache.getAccessToken();
       String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+      if (token == null || token.isEmpty || baseUrl.isEmpty) {
+        return {"room": "Hiba a betöltésnél", "teacher": "Hiba a betöltésnél"};
+      }
 
       final url = Uri.parse("$baseUrl/api/Calendar/GetCourseDetails?classInstanceId=$classInstanceId&webexMeetingId=null");
-      final responseRaw = await _APIRequest.getRequest(url, bearerToken: token!);
+      final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
       final decoded = conv.json.decode(responseRaw);
 
       if (decoded['data'] != null) {
@@ -1474,16 +1509,15 @@ class CalendarRequest {
       final epochStart = weekStartFor(weekOffset).millisecondsSinceEpoch;
       final epochEnd = weekEndFor(weekOffset).millisecondsSinceEpoch;
 
-      return
-        '{'
-          '"UserLogin":"$username",'
-          '"Password":"$password",'
-          '"Time":true,'
-          '"Exam":true,'
-          '"startDate":"/Date($epochStart)/",'
-          '"endDate":"/Date($epochEnd)/",'
-          '"TotalRowCount":-1'
-        '}';
+      return conv.json.encode({
+        'UserLogin': username,
+        'Password': password,
+        'Time': true,
+        'Exam': true,
+        'startDate': '/Date($epochStart)/',
+        'endDate': '/Date($epochEnd)/',
+        'TotalRowCount': -1,
+      });
     }
   }
 
@@ -1834,7 +1868,7 @@ class MarkbookRequest{
         else if (decoded['data']['subjectStatus'] != null) {
           if (decoded['data']['subjectStatus']['statusText'] == 'Teljesített') {
             isCompleted = true;
-            grade = 5; // Pipa fog megjelenni
+            grade = 0; // Pass/fail completion: checkmark without inflating numeric GPA
           }
         }
 
@@ -1851,7 +1885,13 @@ class MarkbookRequest{
     final username = storage.DataCache.getUsername();
     final password = await storage.DataCache.getPassword();
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + URLs.MARKBOOK_URL);
-    final json = '{"UserLogin":"$username","Password":"$password","CurrentPage":1,"filter":{"TermID": 0},"TotalRowCount":-1}';
+    final json = conv.json.encode({
+      'UserLogin': username,
+      'Password': password,
+      'CurrentPage': 1,
+      'filter': {'TermID': 0},
+      'TotalRowCount': -1,
+    });
     return await _APIRequest.postRequest(url, json);
   }
 
@@ -1893,7 +1933,7 @@ class MarkbookRequest{
         case 'közepes': latest = 3; break;
         case 'elégséges': latest = 2; break;
         case 'elégtelen': latest = 1; break;
-        case 'megfelelt': latest = 5; break; // Pipa megjelenítéséhez
+        case 'megfelelt': latest = 0; break; // Pass/fail completion: checkmark only
       }
     }
     return latest;
@@ -1919,10 +1959,13 @@ class CashinRequest{
       try {
         final token = await storage.DataCache.getAccessToken();
         String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+        if (token == null || token.isEmpty || baseUrl.isEmpty) {
+          return [];
+        }
 
         final url = Uri.parse("$baseUrl/api/Transactions/GetStudentPreviousTransactions?sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.transferDate=desc");
 
-        final responseRaw = await _APIRequest.getRequest(url, bearerToken: token!);
+        final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
         final decoded = conv.json.decode(responseRaw);
 
         List<CashinEntry> modernCashins = [];
@@ -1954,7 +1997,11 @@ class CashinRequest{
 
     final username = storage.DataCache.getUsername();
     final password = await storage.DataCache.getPassword();
-    final json = '{"UserLogin":"$username","Password":"$password","TotalRowCount":-1}';
+    final json = conv.json.encode({
+      'UserLogin': username,
+      'Password': password,
+      'TotalRowCount': -1,
+    });
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + URLs.GETCASHIN_URL);
 
     List<CashinEntry> entries = _jsonToCashinEntry(await _APIRequest.postRequest(url, json));
@@ -2063,7 +2110,12 @@ class PeriodsRequest{
     final username = storage.DataCache.getUsername();
     final password = await storage.DataCache.getPassword();
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + URLs.PERIODS_URL);
-    final json = '{"UserLogin":"$username","Password":"$password","PeriodTermID":$termID,"TotalRowCount":-1}';
+    final json = conv.json.encode({
+      'UserLogin': username,
+      'Password': password,
+      'PeriodTermID': termID,
+      'TotalRowCount': -1,
+    });
     return await _APIRequest.postRequest(url, json);
   }
 
@@ -2122,24 +2174,30 @@ class ModernApi{
     final baseUrl = storage.DataCache.getInstituteUrl() ?? '';
     if(token == null || token.isEmpty || baseUrl.isEmpty) return null;
 
-    final body = await _APIRequest.getRequest(Uri.parse('$baseUrl/api/$path'), bearerToken: token);
+    final res = await _APIRequest.getRequestWithStatus(Uri.parse('$baseUrl/api/$path'), bearerToken: token);
 
-    // getRequest reports transport failures in-band. Those say nothing about whether
-    // the institution has the endpoint, so they must not be cached as a miss.
-    if(body.contains('"ErrorMessage"')) return null;
+    // Only definitive unsupported HTTP responses should blacklist an endpoint.
+    // Transient 401/410/5xx or transport errors must not permanently disable capabilities.
+    if (res.statusCode == 403 || res.statusCode == 404 || res.statusCode == 405) {
+      await _remember(path, false);
+      return null;
+    }
+    if (res.statusCode == 0 ||
+        res.statusCode >= 500 ||
+        InstitutesRequest.isTopLevelAuthFailure(res.statusCode, res.body) ||
+        res.body.contains('"ErrorMessage"')) {
+      return null;
+    }
 
     try{
-      final decoded = conv.json.decode(body);
+      final decoded = conv.json.decode(res.body);
       if(decoded is Map && decoded['data'] != null){
         await _remember(path, true);
         return decoded['data'];
       }
-      await _remember(path, false);
       return null;
     }
     catch(_){
-      // An HTML error page rather than JSON: this build does not serve the route.
-      await _remember(path, false);
       return null;
     }
   }
@@ -2149,6 +2207,71 @@ class ModernApi{
     for(final path in [unreadMessageCount, creditProgress]){
       _known.remove(path);
       await storage.saveInt(_prefKey(path), 0);
+    }
+  }
+}
+
+/// Shared modern-API JSON helpers for new Neptun endpoints (`Profile`, `Top-Up`,
+/// `Requests`, `Documents`, `Questionnaires`, `SetLanguage`).
+class NeptunModernClient {
+  static Future<dynamic> getData(String path) async {
+    if (!storage.DataCache.getIsModernApi()) return null;
+    if (storage.DataCache.getIsDemoAccount() ?? false) return null;
+
+    var token = await storage.DataCache.getAccessToken();
+    final baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+    if (baseUrl.isEmpty) return null;
+    if (token == null || token.isEmpty) {
+      await _APIRequest._renewSession();
+      token = await storage.DataCache.getAccessToken();
+      if (token == null || token.isEmpty) return null;
+    }
+
+    final res = await _APIRequest.getRequestWithStatus(
+      Uri.parse('$baseUrl/api/$path'),
+      bearerToken: token,
+    );
+    if (res.statusCode == 0 ||
+        res.statusCode == 403 ||
+        res.statusCode == 404 ||
+        res.statusCode == 405 ||
+        res.statusCode >= 500 ||
+        InstitutesRequest.isTopLevelAuthFailure(res.statusCode, res.body) ||
+        res.body.contains('"ErrorMessage"')) {
+      return null;
+    }
+    try {
+      final decoded = conv.json.decode(res.body);
+      if (decoded is Map) {
+        return decoded['data'];
+      }
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> postJson(String path, Map<String, dynamic> body) async {
+    if (!storage.DataCache.getIsModernApi()) return false;
+    if (storage.DataCache.getIsDemoAccount() ?? false) return false;
+
+    final token = await storage.DataCache.getAccessToken();
+    final baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+    if (token == null || token.isEmpty || baseUrl.isEmpty) return false;
+
+    final url = Uri.parse('$baseUrl/api/$path');
+    final encoded = conv.json.encode(body);
+    try {
+      var res = await _APIRequest.postRequestRaw(url, encoded, bearerToken: token, isRetry: false);
+      if (InstitutesRequest.isTopLevelAuthFailure(res.statusCode, res.body)) {
+        await _APIRequest._renewSession();
+        final fresh = await storage.DataCache.getAccessToken();
+        if (fresh == null || fresh.isEmpty) return false;
+        res = await _APIRequest.postRequestRaw(url, encoded, bearerToken: fresh, isRetry: true);
+      }
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
     }
   }
 }
@@ -2174,7 +2297,8 @@ class ProgressRequest{
 class MailContent{
   final String text;
   final bool markedRead;
-  const MailContent(this.text, this.markedRead);
+  final String? html;
+  const MailContent(this.text, this.markedRead, {this.html});
 }
 
 class MailRequest{
@@ -2249,13 +2373,16 @@ class MailRequest{
       try {
         final token = await storage.DataCache.getAccessToken();
         String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+        if (token == null || token.isEmpty || baseUrl.isEmpty) {
+          return [];
+        }
 
         int actualPage = page > 0 ? page - 1 : 0;
         int firstRow = actualPage * 20;
         int lastRow = firstRow + 20;
 
         final url = Uri.parse("$baseUrl/api/Message/GetReceivedMessages?firstRow=$firstRow&lastRow=$lastRow&filterType=0");
-        final responseRaw = await _APIRequest.getRequest(url, bearerToken: token!);
+        final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
         final decoded = conv.json.decode(responseRaw);
 
         List<MailEntry> modernMails = [];
@@ -2287,7 +2414,14 @@ class MailRequest{
     final username = storage.DataCache.getUsername();
     final password = await storage.DataCache.getPassword();
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + URLs.MESSAGES_URL);
-    final json = '{"UserLogin":"$username","Password":"$password","CurrentPage":$page,"TotalRowCount":-1,"MessageID":0,"MessageSortEnum":0}';
+    final json = conv.json.encode({
+      'UserLogin': username,
+      'Password': password,
+      'CurrentPage': page,
+      'TotalRowCount': -1,
+      'MessageID': 0,
+      'MessageSortEnum': 0,
+    });
     return await _APIRequest.postRequest(url, json);
   }
 
@@ -2340,7 +2474,8 @@ class MailRequest{
     final url = Uri.parse('$baseUrl/api/Messages/${Uri.encodeComponent(id)}/Posts/Processed');
     final body = conv.jsonEncode({'postIds': postIds.toSet().toList()});
     var response = await _APIRequest.postRequestRaw(url, body, bearerToken: token, isRetry: true);
-    if(response.statusCode == 401 && await _APIRequest.tryTokenRefresh()){
+    if(response.statusCode == 401){
+      await _APIRequest._renewSession();
       final refreshed = await storage.DataCache.getAccessToken();
       if(refreshed == null || refreshed.isEmpty) return false;
       response = await _APIRequest.postRequestRaw(url, body, bearerToken: refreshed, isRetry: true);
@@ -2392,6 +2527,10 @@ class MailRequest{
     try{
       final posts = await _getPosts(messageId);
       if(posts.isEmpty) throw StateError('Empty message');
+      final rawHtml = posts
+          .map((post) => (post['htmlText'] as String? ?? '').trim())
+          .where((h) => h.isNotEmpty)
+          .join('<hr>');
       final text = posts.map((post) => (post['htmlText'] as String? ?? '')
           .replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), '')
           .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
@@ -2402,7 +2541,7 @@ class MailRequest{
       try{
         markedRead = await _markPostsRead(messageId, posts);
       } catch(_) {}
-      return MailContent(text, markedRead);
+      return MailContent(text, markedRead, html: rawHtml.isEmpty ? null : rawHtml);
     } catch(_){
       throw StateError(_demoText('Az üzenet nem tölthető le. Próbáld újra később.',
           'Could not load the message. Try again later.'));
@@ -2479,6 +2618,9 @@ class MailRequest{
     );
   }
   
+  String _sanitizeCacheField(String value) =>
+      value.replaceAll(RegExp(r'[\r\n]+'), ' ');
+
   class Subject{
     bool completed;
     int credit;
@@ -2498,7 +2640,7 @@ class MailRequest{
   
     @override
     String toString() {
-      return '$completed\n$credit\n$id\n$name\n$grade\n$failState\n${subjectId ?? ""}\n${termId ?? ""}\n$requirementType\n$code';
+      return '$completed\n$credit\n$id\n${_sanitizeCacheField(name)}\n$grade\n$failState\n${_sanitizeCacheField(subjectId ?? "")}\n${_sanitizeCacheField(termId ?? "")}\n${_sanitizeCacheField(requirementType)}\n${_sanitizeCacheField(code)}';
     }
   
     Subject fillWithExisting(String existing){
@@ -2512,12 +2654,12 @@ class MailRequest{
         failState = 1;
         return this;
       }
-      completed = bool.parse(data[0]);
-      credit = int.parse(data[1]);
-      id = int.parse(data[2]);
+      completed = bool.tryParse(data[0]) ?? false;
+      credit = int.tryParse(data[1]) ?? 0;
+      id = int.tryParse(data[2]) ?? 0;
       name = data[3];
-      grade = int.parse(data[4]);
-      failState = int.parse(data[5]);
+      grade = int.tryParse(data[4]) ?? 0;
+      failState = int.tryParse(data[5]) ?? 0;
       if(data.length >= 10){
         subjectId = data[6].isEmpty ? null : data[6];
         termId = data[7].isEmpty ? null : data[7];
@@ -2800,21 +2942,21 @@ class CalendarEntry {
 
   @override
   String toString() {
-    return '$startEpoch\n$endEpoch\n$location\n$title\n$eventType\n$teacher\n$subjectCode\n${classInstanceId ?? ""}\n${taskId ?? ""}';
+    return '$startEpoch\n$endEpoch\n${_sanitizeCacheField(location)}\n${_sanitizeCacheField(title)}\n$eventType\n${_sanitizeCacheField(teacher)}\n${_sanitizeCacheField(subjectCode)}\n${_sanitizeCacheField(classInstanceId ?? "")}\n${_sanitizeCacheField(taskId ?? "")}';
   }
 
   CalendarEntry fillWithExisting(String existing) {
     var data = existing.split('\n');
     if (data.isEmpty || data.length < 7) return this;
 
-    startEpoch = int.parse(data[0]);
-    endEpoch = int.parse(data[1]);
+    startEpoch = int.tryParse(data[0]) ?? 0;
+    endEpoch = int.tryParse(data[1]) ?? 0;
     location = data[2];
     title = data[3];
 
     if (data[4] == 'true') eventType = 1;
     else if (data[4] == 'false') eventType = 0;
-    else eventType = int.parse(data[4]);
+    else eventType = int.tryParse(data[4]) ?? 0;
 
     teacher = data[5];
     subjectCode = data[6];
@@ -2878,7 +3020,7 @@ class CashinEntry{
 
   @override
   String toString() {
-    return '$ammount\n$dueDateMs\n$comment\n$completed\n$ID\n$status';
+    return '$ammount\n$dueDateMs\n${_sanitizeCacheField(comment)}\n$completed\n${_sanitizeCacheField(ID)}\n${_sanitizeCacheField(status)}';
   }
 
   CashinEntry fillWithExisting(String existing){
@@ -2886,10 +3028,10 @@ class CashinEntry{
     if(data.isEmpty || data.length < 5){
       return this;
     }
-    ammount = int.parse(data[0]);
-    dueDateMs = int.parse(data[1]);
+    ammount = int.tryParse(data[0]) ?? 0;
+    dueDateMs = int.tryParse(data[1]) ?? 0;
     comment = data[2];
-    completed = bool.parse(data[3]);
+    completed = bool.tryParse(data[3]) ?? false;
     ID = data[4];
     // Caches written before the status was kept only have five fields.
     status = data.length > 5 ? data[5] : (completed ? 'Teljesített' : '');
@@ -2939,7 +3081,7 @@ class CashinEntry{
   
     @override
     String toString() {
-      return '$name\n$startEpoch\n$endEpoch\n$partofSemester';
+      return '${_sanitizeCacheField(name)}\n$startEpoch\n$endEpoch\n$partofSemester';
     }
   
     String getValue(){
@@ -2953,8 +3095,8 @@ class CashinEntry{
       }
       name = data[0];
       startEpoch = int.tryParse(data[1]) ?? 0;
-      endEpoch = int.parse(data[2]);
-      partofSemester = int.parse(data[3]);
+      endEpoch = int.tryParse(data[2]) ?? 0;
+      partofSemester = int.tryParse(data[3]) ?? 0;
       fillIsActiveStatus();
       return this;
     }
@@ -3248,11 +3390,12 @@ class CashinEntry{
             }
             String newText = match.group(1)!;
 
-            if(!newText.contains('@') || !newText.contains('https://') || !newText.contains('http://')){
+            if(!newText.contains('@') && !newText.contains('https://') && !newText.contains('http://')){
               final htmlLink3 = RegExp(r'href="(.*?)"');
               final match = htmlLink3.firstMatch(matches[i]);
               if (match == null) {
-                break;
+                spans.add(TextSpan(text: newText));
+                continue;
               }
               final url = match.group(1)!;
               spans.add(ClickableTextSpan.getNewClickableSpan(

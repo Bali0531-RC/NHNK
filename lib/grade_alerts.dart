@@ -21,6 +21,13 @@ class GradeAlerts{
     return 'GradeAlert_notified_${sha256.convert(utf8.encode(account))}';
   }
 
+  /// Host-independent key so server failover does not reset announced grades.
+  static String? _userLedgerKey(){
+    final user = (storage.DataCache.getUsername() ?? '').trim().toUpperCase();
+    if (user.isEmpty) return null;
+    return 'GradeAlertUser_notified_${sha256.convert(utf8.encode(user))}';
+  }
+
   /// Must be read before the markbook cache is rewritten, otherwise the comparison
   /// is against the values that just arrived.
   static Future<Map<String, int>> readCachedGrades() async{
@@ -80,7 +87,11 @@ class GradeAlerts{
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final key = _ledgerKey();
-    final notified = (prefs.getStringList(key) ?? []).toSet();
+    final userKey = _userLedgerKey();
+    final notified = <String>{
+      ...(prefs.getStringList(key) ?? const <String>[]),
+      if (userKey != null) ...(prefs.getStringList(userKey) ?? const <String>[]),
+    };
 
     // A grade that flickers to 0 and back must not alert twice, so the ledger
     // remembers every subject+grade pair permanently.
@@ -100,8 +111,16 @@ class GradeAlerts{
     }
 
     await prefs.reload();
-    notified.addAll(prefs.getStringList(key) ?? []);
+    notified.addAll(prefs.getStringList(key) ?? const <String>[]);
+    if (userKey != null) {
+      notified.addAll(prefs.getStringList(userKey) ?? const <String>[]);
+    }
     notified.addAll(pending.keys);
-    await prefs.setStringList(key, notified.toList());
+    final updated = notified.toList();
+    if (userKey != null) {
+      await prefs.setStringList(userKey, updated);
+    } else {
+      await prefs.setStringList(key, updated);
+    }
   }
 }

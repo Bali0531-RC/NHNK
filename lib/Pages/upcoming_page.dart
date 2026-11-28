@@ -4,6 +4,8 @@ import '../API/api_coms.dart' as api;
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
+import '../manual_exams.dart';
+import 'manual_exam_page.dart';
 
 /// Everything with a date attached, in one place.
 ///
@@ -24,8 +26,9 @@ class _Item {
   final String title;
   final String subtitle;
   final _Kind kind;
+  final ManualExam? manualExam;
 
-  _Item(this.when, this.until, this.title, this.subtitle, this.kind);
+  _Item(this.when, this.until, this.title, this.subtitle, this.kind, {this.manualExam});
 }
 
 enum _Kind { exam, task, period }
@@ -65,6 +68,21 @@ class _UpcomingPageState extends State<UpcomingPage> {
       ));
     }
 
+    final manualExams = await ManualExams.load();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    for (final exam in manualExams) {
+      final when = DateTime.fromMillisecondsSinceEpoch(exam.dateMs);
+      if (when.isBefore(todayStart)) continue;
+      items.add(_Item(
+        when,
+        null,
+        exam.title,
+        exam.notes.isNotEmpty ? exam.notes : _t('Saját ZH', 'Personal exam'),
+        _Kind.exam,
+        manualExam: exam,
+      ));
+    }
+
     final periods = await api.PeriodsRequest.getPeriods() ?? [];
     for (final p in periods) {
       final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch);
@@ -92,6 +110,17 @@ class _UpcomingPageState extends State<UpcomingPage> {
     });
   }
 
+  Future<void> _openManualExam([ManualExam? existing]) async {
+    AppHaptics.lightImpact();
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => ManualExamPage(existing: existing)),
+    );
+    if (changed == true) {
+      _load(force: false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppColors.getTheme();
@@ -115,6 +144,11 @@ class _UpcomingPageState extends State<UpcomingPage> {
           style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 20),
         ),
         actions: [
+          IconButton(
+            icon: Icon(Icons.add_rounded, color: theme.textColor),
+            tooltip: _t('Új ZH / vizsga', 'Add exam / ZH'),
+            onPressed: () => _openManualExam(),
+          ),
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: theme.textColor),
             tooltip: _t('Frissítés', 'Refresh'),
@@ -164,11 +198,11 @@ class _UpcomingPageState extends State<UpcomingPage> {
 
   Widget _buildList(AppPalette theme) {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
     final groups = <String, List<_Item>>{};
 
     for (final item in _items) {
-      final days = DateTime(item.when.year, item.when.month, item.when.day).difference(today).inDays;
+      final days = DateTime.utc(item.when.year, item.when.month, item.when.day).difference(today).inDays;
       final key = days <= 7
           ? _t('Ezen a héten', 'This week')
           : days <= 30
@@ -197,7 +231,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
   }
 
   Widget _buildCard(AppPalette theme, _Item item, DateTime today) {
-    final days = DateTime(item.when.year, item.when.month, item.when.day).difference(today).inDays;
+    final days = DateTime.utc(item.when.year, item.when.month, item.when.day).difference(today).inDays;
     final colour = _colourFor(item, days, theme);
     final count = _countdown(item.when, days);
 
@@ -206,59 +240,63 @@ class _UpcomingPageState extends State<UpcomingPage> {
       child: Semantics(
         label: '${_kindLabel(item.kind)}, ${item.title}',
         value: '$count, ${_dateLabel(item.when)}',
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: colour.withValues(alpha: 0.06),
-            border: Border.all(color: colour.withValues(alpha: 0.4), width: 1),
-            borderRadius: BorderRadius.circular(AppRadius.medium),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colour.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.medium),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.medium),
+          onTap: item.manualExam == null ? null : () => _openManualExam(item.manualExam),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: colour.withValues(alpha: 0.06),
+              border: Border.all(color: colour.withValues(alpha: 0.4), width: 1),
+              borderRadius: BorderRadius.circular(AppRadius.medium),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colour.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadius.medium),
+                  ),
+                  child: Icon(_iconFor(item.kind), color: colour, size: 22),
                 ),
-                child: Icon(_iconFor(item.kind), color: colour, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.title,
-                        maxLines: 2,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: theme.textColor,
+                              fontWeight: FontWeight.w700, fontSize: 15)),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.subtitle.isEmpty
+                            ? _dateLabel(item.when)
+                            : '${_dateLabel(item.when)} · ${item.subtitle}',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: theme.textColor,
-                            fontWeight: FontWeight.w700, fontSize: 15)),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.subtitle.isEmpty
-                          ? _dateLabel(item.when)
-                          : '${_dateLabel(item.when)} · ${item.subtitle}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
-                    ),
+                        style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(count,
+                        style: TextStyle(color: colour, fontWeight: FontWeight.w900, fontSize: 15)),
+                    Text(_kindLabel(item.kind),
+                        style: TextStyle(color: AppColors.mutedText(0.35), fontSize: 10.5)),
                   ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(count,
-                      style: TextStyle(color: colour, fontWeight: FontWeight.w900, fontSize: 15)),
-                  Text(_kindLabel(item.kind),
-                      style: TextStyle(color: AppColors.mutedText(0.35), fontSize: 10.5)),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -1,0 +1,89 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nhnk/API/api_coms.dart' as api;
+import 'package:nhnk/colors.dart';
+import 'package:nhnk/storage.dart' as storage;
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('isTopLevelAuthFailure only treats HTTP 401 or top-level auth errors as logout', () {
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(401, ''), isTrue);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '{"statusCode": 401}'), isTrue);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '{"StatusCode": 410}'), isTrue);
+    expect(
+      api.InstitutesRequest.isTopLevelAuthFailure(
+        200,
+        '{"Message": "Authorization has been denied for this request."}',
+      ),
+      isTrue,
+    );
+
+    // A message body quoting an auth error must NOT trigger session expiry.
+    expect(
+      api.InstitutesRequest.isTopLevelAuthFailure(
+        200,
+        '{"data": {"posts": [{"body": "\\"statusCode\\": 401 Authorization has been denied"}]}}',
+      ),
+      isFalse,
+    );
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '{"data": []}'), isFalse);
+  });
+
+  test('DataCache.setHasICSFile(false) stores 0 instead of 1', () async {
+    SharedPreferences.setMockInitialValues({});
+    await storage.DataCache.setHasICSFile(false);
+    expect(await storage.getInt('ICS_HasIcsUpload'), 0);
+
+    await storage.DataCache.setHasICSFile(true);
+    expect(await storage.getInt('ICS_HasIcsUpload'), 1);
+  });
+
+  test('pass/fail subjects parse to grade 0 and do not inflate SemesterResult GPA', () {
+    expect(api.MarkbookRequest.parseTextToGrade('Megfelelt'), 0);
+    expect(api.MarkbookRequest.parseTextToGrade('Jeles (5)'), 5);
+
+    final term = api.SemesterResult('1', '2026/27/1', [
+      api.Subject(true, 4, 'Testnevelés', 0, api.MarkbookRequest.parseTextToGrade('Megfelelt'), 0),
+      api.Subject(true, 5, 'Analízis I.', 0, 3, 0),
+    ]);
+
+    expect(term.completedCredits, 9);
+    expect(term.gradedCredits, 5);
+    expect(term.average, 3.0);
+    expect(term.gradeDistribution[5], 0);
+  });
+
+  test('AppPalette.fromJson reads onSecondary distinctly from secondary', () {
+    final jsonPayload = jsonEncode({
+      'paletteName': 'Custom Test',
+      'primary': 0xFF112233,
+      'onPrimary': 0xFFFFFFFF,
+      'onPrimaryContainer': 0xFFCCDDEE,
+      'secondary': 0xFF224466,
+      'onSecondary': 0xFFEEEEEE,
+      'onSecondaryContainer': 0xFF111111,
+      'grade1': 0xFFFF0000,
+      'grade2': 0xFFFF6600,
+      'grade3': 0xFFFFFF00,
+      'grade4': 0xFF99FF00,
+      'grade5': 0xFF00FF00,
+      'navbarNavibarColor': 0xFF000000,
+      'navbarStatusBarColor': 0xFF000000,
+      'rootBackground': 0xFF121212,
+      'textColor': 0xFFFFFFFF,
+      'buttonDisabled': 0xFF333333,
+      'buttonEnabled': 0xFF444444,
+      'errorRed': 0xFFFF4444,
+      'currentClassGreen': 0xFF44FF44,
+      'basedOnDark': true,
+    });
+
+    final palette = AppPalette.fromJson(jsonPayload, () {});
+    expect(palette.secondary, const Color(0xFF224466));
+    expect(palette.onSecondary, const Color(0xFFEEEEEE));
+  });
+}

@@ -54,7 +54,7 @@ class DataCache{
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     await prefs.reload();
-    _instance._localWipe();
+    await _instance._localWipe();
     await _clearWidget();
   }
 
@@ -90,7 +90,7 @@ class DataCache{
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     await prefs.reload();
-    _instance._localWipe();
+    await _instance._localWipe();
     _instance._hasLogin = false;
     _instance._hasAcceptedTerms = false;
     await _clearWidget();
@@ -117,7 +117,7 @@ class DataCache{
     await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.TodayWidgetProvider');
   }
 
-  void _localWipe(){
+  Future<void> _localWipe() async{
     _username = '';
     _password = '';
     _instituteUrl = '';
@@ -134,29 +134,31 @@ class DataCache{
     _hasCachedPayments = false;
     _hasCachedFirstWeekEpoch = false;
     _hasCachedPeriods = false;
+    _hasCachedMail = false;
+    _isModernApi = false;
     _firstweekOfSemesterEpoch = 0;
     _isDemoAccount = false;
     _icsLocationPath = '';
     _icsIsUploaded = false;
-    setNeedFamilyFriendlyComments(_persistentSetting_familyFriendlyLoadingComments! ? 1 : 0);
-    setNeedExamNotifications(_persistentSetting_showExamNotifications! ? 1 : 0);
-    setNeedClassNotifications(_persistentSetting_showClassNotifications! ? 1 : 0);
-    setNeedPaymentsNotifications(_persistentSetting_showPaymentsNotifications! ? 1 : 0);
-    setNeedPeriodsNotifications(_persistentSetting_showPeriodsNotifications! ? 1 : 0);
-    setClassReminderMinutes(_persistentSetting_classReminderMinutes);
-    setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
-    setBiometricLockEnabled(_persistentSetting_biometricLock);
+    await setNeedFamilyFriendlyComments(_persistentSetting_familyFriendlyLoadingComments! ? 1 : 0);
+    await setNeedExamNotifications(_persistentSetting_showExamNotifications! ? 1 : 0);
+    await setNeedClassNotifications(_persistentSetting_showClassNotifications! ? 1 : 0);
+    await setNeedPaymentsNotifications(_persistentSetting_showPaymentsNotifications! ? 1 : 0);
+    await setNeedPeriodsNotifications(_persistentSetting_showPeriodsNotifications! ? 1 : 0);
+    await setClassReminderMinutes(_persistentSetting_classReminderMinutes);
+    await setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
+    await setBiometricLockEnabled(_persistentSetting_biometricLock);
     _financialStatus = '';
-    setUserWeekOffset(_persistentSetting_weekOffset!);
-    setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
-    setNeedsHaptics(_persistentSetting_needBetterHaptics! ? 1 : 0);
-    setIsInstalledFromGPlay(_permanentConfiguration_isInstalledFromGooglePlay!);
-    setFirstUsedEpoch(_permanentConfiguration_firstUsedEpoch);
-    setHasShownRatePrompt(_permanentConfiguration_hasShownRatePrompt);
-    setDownloadedSupportedLanguages(_languageJsonSupportedLangs);
-    setDownloadedSupportedLanguagesData(_languageJsonBatch);
-    setPreferredAppTheme(_themePreference!);
-    setAllDownloadedAppThemes(_themesJsonBatch);
+    await setUserWeekOffset(_persistentSetting_weekOffset!);
+    await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
+    await setNeedsHaptics(_persistentSetting_needBetterHaptics! ? 1 : 0);
+    await setIsInstalledFromGPlay(_permanentConfiguration_isInstalledFromGooglePlay!);
+    await setFirstUsedEpoch(_permanentConfiguration_firstUsedEpoch);
+    await setHasShownRatePrompt(_permanentConfiguration_hasShownRatePrompt);
+    await setDownloadedSupportedLanguages(_languageJsonSupportedLangs);
+    await setDownloadedSupportedLanguagesData(_languageJsonBatch);
+    await setPreferredAppTheme(_themePreference!);
+    await setAllDownloadedAppThemes(_themesJsonBatch);
   }
 
   static final DataCache _instance = DataCache();
@@ -453,12 +455,20 @@ class DataCache{
         _instance._password = legacy;
         await _secureStorage.write(key: 'neptun_password', value: legacy);
       }
+      if (legacy != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('Password');
+      }
     }
     if(_instance._accessToken == null){
       final legacy = await getString('AccessToken');
       if(legacy != null && legacy.isNotEmpty){
         _instance._accessToken = legacy;
         await _secureStorage.write(key: 'neptun_jwt_token', value: legacy);
+      }
+      if (legacy != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('AccessToken');
       }
     }
 
@@ -932,7 +942,7 @@ class DataCache{
   static bool? getHasICSFile(){return _instance._icsIsUploaded;}
   static Future<void> setHasICSFile(bool? value)async{
     _instance._icsIsUploaded = value ?? false;
-    await saveInt('ICS_HasIcsUpload', value != null && value != 0 ? 1 : 0);
+    await saveInt('ICS_HasIcsUpload', (value ?? false) ? 1 : 0);
   }
   // Saját memóriaváltozók, hogy ne kelljen a _prefs-re támaszkodni
   static bool? _displayClasses = true;

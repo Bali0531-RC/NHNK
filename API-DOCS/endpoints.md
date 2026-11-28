@@ -1,8 +1,7 @@
 # Neptun modern web API, observed routes
 
-Captured 2026-09-09 by driving the real web client with an interceptor. See
-[discovery.md](discovery.md) for the method.
-Host neptun-ws01.uni-pannon.hu (Pannon), Neptun build 2026.2.13, one student account.
+Observed routes from a modern Neptun web-client session. See
+[discovery.md](discovery.md) for guidelines.
 
 Method, path and status only. No response bodies, no query strings: the bodies hold
 grades, messages and personal data.
@@ -289,11 +288,11 @@ provide. Judged not worth the risk for the gain.
 
 **Curriculum data exists**, contradicting the earlier write-off:
 `Curriculum/GetOptionalSubjectsSummary`, `Advancement/GetStudentCurriculumTemplates`
-and `SubjectApplication/Curriculum`. The first returned nulls on the probed account,
+and `SubjectApplication/Curriculum`. The first returned nulls on the observed account,
 so it needs a second sample before anything is built on it.
 
 **Averages from the server**, `RegistrySheet/GetStudentAverages` and
-`Dashboard/GetAverages`, both empty on the probed account.
+`Dashboard/GetAverages`, both empty on the observed account.
 
 **Whole features the app does not have:** offered grades, exams end to end,
 scholarships and payments due, questionnaires, e-learning material, thesis and

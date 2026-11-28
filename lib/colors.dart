@@ -294,7 +294,7 @@ class AppColors{
     if(name == _appColors[0].paletteName){
       return Colors.white;
     }
-    if(name == _appColors[1].paletteName){
+    if(name == _appColors[1].paletteName || (_appColors.length > 2 && name == _appColors[2].paletteName)){
       return Colors.black;
     }
     final onlineThemes = Coloring.getAllThemesCache();
@@ -351,7 +351,7 @@ class AppPalette{
         onPrimary: Color(color['onPrimary']),
         onPrimaryContainer: Color(color['onPrimaryContainer']),
         secondary: Color(color['secondary']),
-        onSecondary: Color(color['secondary']),
+        onSecondary: Color(color['onSecondary'] ?? color['secondary']),
         onSecondaryContainer: Color(color['onSecondaryContainer']),
         grade1: Color(color['grade1']),
         grade2: Color(color['grade2']),

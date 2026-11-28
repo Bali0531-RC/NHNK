@@ -4,6 +4,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:nhnk/Pages/main_page.dart';
 import 'package:open_filex/open_filex.dart';
 import '../API/api_coms.dart';
+import '../API/neptun_extras_api.dart';
 import '../API/totp.dart';
 import '../background_worker.dart';
 import '../biometric_lock.dart';
@@ -68,12 +69,17 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       if(mounted) setState(() => _hasWidgets = value);
     });
 
-    final lIdx = DataCache.getUserSelectedLanguage()!;
+    final names = AppStrings.getLanguageNamesWithFlag();
+    final codes = AppStrings.getAllLangCodes();
+    final lIdx = DataCache.getUserSelectedLanguage() ?? -1;
     if (lIdx <= -1) {
-      final langCodeIdx = AppStrings.getAllLangCodes().indexOf(AppPlatform.localeName.split('_')[0].toLowerCase());
-      _languageCurrSelect = AppStrings.getLanguageNamesWithFlag()[langCodeIdx];
+      final deviceLang = AppPlatform.localeName.split('_')[0].toLowerCase();
+      var langCodeIdx = codes.indexOf(deviceLang);
+      if (langCodeIdx < 0) langCodeIdx = codes.indexOf('en');
+      if (langCodeIdx < 0) langCodeIdx = 0;
+      _languageCurrSelect = names[langCodeIdx];
     } else {
-      _languageCurrSelect = AppStrings.getLanguageNamesWithFlag()[lIdx];
+      _languageCurrSelect = names[lIdx.clamp(0, names.length - 1)];
     }
   }
 
@@ -401,7 +407,12 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     // language logic from old popup
                     final flagWeLookFor = value.split(' ')[0];
                     final languageIdx = AppStrings.getAllLangFlags().indexOf(flagWeLookFor);
-                    DataCache.setUserSelectedLanguage(languageIdx <= -1 ? AppStrings.getAllLangFlags().length : languageIdx);
+                    final resolvedIdx = languageIdx <= -1 ? AppStrings.getAllLangFlags().length : languageIdx;
+                    DataCache.setUserSelectedLanguage(resolvedIdx);
+                    final codes = AppStrings.getAllLangCodes();
+                    if (languageIdx >= 0 && languageIdx < codes.length) {
+                      NeptunExtrasApi.setServerLanguage(codes[languageIdx]);
+                    }
 
                     Navigator.popUntil(context, (route) => route.isFirst);
                     Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const Splitter()));

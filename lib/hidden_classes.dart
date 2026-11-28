@@ -23,6 +23,13 @@ class HiddenClasses {
     return 'HiddenClasses_${sha256.convert(utf8.encode(account))}';
   }
 
+  /// Host-independent key so automatic server failover does not wipe hidden classes.
+  static String? _userListKey() {
+    final user = (storage.DataCache.getUsername() ?? '').trim().toUpperCase();
+    if (user.isEmpty) return null;
+    return 'HiddenClassesUser_${sha256.convert(utf8.encode(user))}';
+  }
+
   /// Timetable titles carry suffixes the markbook does not, so both sides are compared stripped.
   static String keyOf(String title) {
     var out = title.toLowerCase().trim();
@@ -34,8 +41,12 @@ class HiddenClasses {
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    final userKey = _userListKey();
+    final raw = (userKey != null ? prefs.getStringList(userKey) : null) ??
+        prefs.getStringList(_listKey()) ??
+        const <String>[];
     _titles = {
-      for (final title in prefs.getStringList(_listKey()) ?? const <String>[])
+      for (final title in raw)
         if (keyOf(title).isNotEmpty) keyOf(title): title,
     };
     _showInWidget = prefs.getBool(_widgetKey) ?? false;
@@ -54,7 +65,12 @@ class HiddenClasses {
 
   static Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_listKey(), _titles.values.toList());
+    final values = _titles.values.toList();
+    final userKey = _userListKey();
+    if (userKey != null) {
+      await prefs.setStringList(userKey, values);
+    }
+    await prefs.setStringList(_listKey(), values);
   }
 
   /// Persists the change and brings the widget, reminders and timetable in line with it.
