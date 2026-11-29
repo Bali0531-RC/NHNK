@@ -20,6 +20,7 @@ import '../API/api_coms.dart' as api;
 import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
 import '../class_end_overrides.dart';
+import 'timetable_share_page.dart';
 import 'top_up_page.dart';
 import '../background_worker.dart';
 import '../grade_alerts.dart';
@@ -2305,7 +2306,37 @@ class CalendarPageWidget extends StatelessWidget{
           Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: <Widget>[
-              topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Calendar, smallHintText: greetText, loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
+              topnav.TopNavigatorWidget(
+                homePage: homePage,
+                displayString: AppStrings.getLanguagePack().view_header_Calendar,
+                smallHintText: greetText,
+                loggedInUsername: storage.DataCache.getUsername()!,
+                loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", ''),
+                trailingAction: storage.DataCache.getShowTimetableShareButton()
+                    ? IconButton(
+                        tooltip: AppStrings.getCurrentLangCode() == 'hu'
+                            ? 'Órarend megosztása'
+                            : 'Share timetable',
+                        icon: Icon(
+                          Icons.share_rounded,
+                          color: AppColors.getTheme().onPrimaryContainer,
+                          size: 22,
+                        ),
+                        onPressed: () {
+                          AppHaptics.lightImpact();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => TimetableSharePage(
+                                entries: homePage.calendarEntries,
+                                weekStart: api.CalendarRequest.weekStartFor(homePage.currentWeekOffset),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : null,
+              ),
               Container(
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 6),
                 color: AppColors.getTheme().rootBackground,

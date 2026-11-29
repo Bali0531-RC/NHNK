@@ -19,6 +19,7 @@ import '../timetable_sync.dart';
 import '../Misc/emojirich_text.dart';
 import '../Pages/startup_page.dart';
 import 'hidden_classes_page.dart';
+import 'timetable_share_page.dart';
 
 
 class SettingsPage extends StatefulWidget {
@@ -747,6 +748,55 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             onTap: () {
               AppHaptics.lightImpact();
               _exportCalendar();
+            },
+          ),
+          SwitchListTile(
+            title: Text(
+              _t('Órarend megosztás gomb', 'Timetable share button'),
+              style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _t(
+                'PNG-export és közös lyukasóra QR-gomb megjelenítése az órarend tetején.',
+                'Show the PNG export and common free-slot QR button on the timetable header.',
+              ),
+              style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+            ),
+            activeThumbColor: AppColors.getTheme().secondary,
+            value: DataCache.getShowTimetableShareButton(),
+            onChanged: (b) async {
+              AppHaptics.lightImpact();
+              await DataCache.setShowTimetableShareButton(b);
+              HomePageState.refreshTabs();
+              if (mounted) setState(() {});
+            },
+          ),
+          ListTile(
+            title: Text(
+              _t('Órarend megosztása / Közös lyukasóra', 'Share timetable / Common free slots'),
+              style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _t(
+                'Kép mentése vagy ütközés-összehasonlítás ismerősök kódjával.',
+                'Export a clean weekly PNG card or compare free gaps offline.',
+              ),
+              style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+            ),
+            trailing: Icon(Icons.qr_code_2_rounded, color: AppColors.getTheme().textColor.withValues(alpha: 0.6)),
+            onTap: () async {
+              AppHaptics.lightImpact();
+              final nav = Navigator.of(context);
+              final entries = await TimetableSync.readCurrentWeek();
+              if (!mounted) return;
+              nav.push(
+                MaterialPageRoute(
+                  builder: (_) => TimetableSharePage(
+                    entries: entries,
+                    weekStart: CalendarRequest.weekStartFor(0),
+                  ),
+                ),
+              );
             },
           ),
 

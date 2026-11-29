@@ -148,6 +148,7 @@ class DataCache{
     await setClassReminderMinutes(_persistentSetting_classReminderMinutes);
     await setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
     await setBiometricLockEnabled(_persistentSetting_biometricLock);
+    await setShowTimetableShareButton(_persistentSetting_showTimetableShareButton);
     _financialStatus = '';
     await setUserWeekOffset(_persistentSetting_weekOffset!);
     await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
@@ -242,6 +243,7 @@ class DataCache{
   late String _financialStatus = '';
   late bool _persistentSetting_alwaysShowPayments = false;
   late bool _persistentSetting_biometricLock = true;
+  late bool _persistentSetting_showTimetableShareButton = true;
   /// Minutes before a class that get a reminder; 0 is the start itself.
   late List<int> _persistentSetting_classReminderMinutes = [10, 0];
   late bool? _persistentSetting_showPaymentsNotifications = true;
@@ -364,6 +366,8 @@ class DataCache{
     _financialStatus = await getString('FinancialStatus') ?? '';
     _persistentSetting_alwaysShowPayments = (await getInt('SETTING_AlwaysShowPayments') ?? 0) != 0;
     _persistentSetting_biometricLock = (await getInt('SETTING_BiometricLock') ?? 1) != 0;
+    _persistentSetting_showTimetableShareButton =
+        (await getInt('SETTING_ShowTimetableShareButton') ?? 1) != 0;
 
     final reminders = await getString('SETTING_ClassReminderMinutes');
     if(reminders != null){
@@ -852,6 +856,12 @@ class DataCache{
   static Future<void> setBiometricLockEnabled(bool value) async{
     _instance._persistentSetting_biometricLock = value;
     await saveInt('SETTING_BiometricLock', value ? 1 : 0);
+  }
+
+  static bool getShowTimetableShareButton(){return _instance._persistentSetting_showTimetableShareButton;}
+  static Future<void> setShowTimetableShareButton(bool value) async{
+    _instance._persistentSetting_showTimetableShareButton = value;
+    await saveInt('SETTING_ShowTimetableShareButton', value ? 1 : 0);
   }
 
   static List<int> getClassReminderMinutes(){return List.of(_instance._persistentSetting_classReminderMinutes);}

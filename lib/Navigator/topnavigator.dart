@@ -11,7 +11,8 @@ class TopNavigatorWidget extends StatelessWidget{
 
   final String loggedInUsername;
   final String loggedInURL;
-  const TopNavigatorWidget({super.key, required this.homePage, required this.displayString, required this.smallHintText, required this.loggedInUsername, required this.loggedInURL});
+  final Widget? trailingAction;
+  const TopNavigatorWidget({super.key, required this.homePage, required this.displayString, required this.smallHintText, required this.loggedInUsername, required this.loggedInURL, this.trailingAction});
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +113,11 @@ class TopNavigatorWidget extends StatelessWidget{
                     ],
                   ),
                 ),
+                if (trailingAction != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: trailingAction!,
+                  ),
               ],
             ),
           ),
