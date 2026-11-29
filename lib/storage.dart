@@ -151,6 +151,8 @@ class DataCache{
     await setShowTimetableShareButton(_persistentSetting_showTimetableShareButton);
     await setClassSilenceEnabled(_persistentSetting_classSilenceEnabled);
     await setClassSilenceMode(_persistentSetting_classSilenceMode);
+    await setNativeCalendarSyncEnabled(_persistentSetting_nativeCalendarSyncEnabled);
+    await setNativeCalendarLastSyncAt(0);
     _financialStatus = '';
     await setUserWeekOffset(_persistentSetting_weekOffset!);
     await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
@@ -248,6 +250,8 @@ class DataCache{
   late bool _persistentSetting_showTimetableShareButton = true;
   late bool _persistentSetting_classSilenceEnabled = false;
   late String _persistentSetting_classSilenceMode = 'vibrate';
+  late bool _persistentSetting_nativeCalendarSyncEnabled = false;
+  late int _nativeCalendarLastSyncAt = 0;
   /// Minutes before a class that get a reminder; 0 is the start itself.
   late List<int> _persistentSetting_classReminderMinutes = [10, 0];
   late bool? _persistentSetting_showPaymentsNotifications = true;
@@ -376,6 +380,9 @@ class DataCache{
         (await getInt('SETTING_ClassSilenceEnabled') ?? 0) != 0;
     _persistentSetting_classSilenceMode =
         await getString('SETTING_ClassSilenceMode') ?? 'vibrate';
+    _persistentSetting_nativeCalendarSyncEnabled =
+        (await getInt('SETTING_NativeCalendarSyncEnabled') ?? 0) != 0;
+    _nativeCalendarLastSyncAt = await getInt('NativeCalendarLastSyncAt') ?? 0;
 
     final reminders = await getString('SETTING_ClassReminderMinutes');
     if(reminders != null){
@@ -883,6 +890,18 @@ class DataCache{
     final normalized = value == 'dnd' ? 'dnd' : 'vibrate';
     _instance._persistentSetting_classSilenceMode = normalized;
     await saveString('SETTING_ClassSilenceMode', normalized);
+  }
+
+  static bool getNativeCalendarSyncEnabled(){return _instance._persistentSetting_nativeCalendarSyncEnabled;}
+  static Future<void> setNativeCalendarSyncEnabled(bool value) async{
+    _instance._persistentSetting_nativeCalendarSyncEnabled = value;
+    await saveInt('SETTING_NativeCalendarSyncEnabled', value ? 1 : 0);
+  }
+
+  static int getNativeCalendarLastSyncAt(){return _instance._nativeCalendarLastSyncAt;}
+  static Future<void> setNativeCalendarLastSyncAt(int epochMs) async{
+    _instance._nativeCalendarLastSyncAt = epochMs;
+    await saveInt('NativeCalendarLastSyncAt', epochMs);
   }
 
   static List<int> getClassReminderMinutes(){return List.of(_instance._persistentSetting_classReminderMinutes);}

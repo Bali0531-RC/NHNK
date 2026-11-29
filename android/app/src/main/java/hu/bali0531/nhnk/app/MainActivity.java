@@ -1,5 +1,6 @@
 package hu.bali0531.nhnk.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
@@ -42,9 +43,12 @@ public class MainActivity extends FlutterActivity {
     private static final String CHANNEL = "hu.bali0531.nhnk/power";
     private static final String BIOMETRIC_CHANNEL = "hu.bali0531.nhnk/biometrics";
     private static final String CLASS_SILENCE_CHANNEL = "hu.bali0531.nhnk/class_silence";
+    private static final String CALENDAR_SYNC_CHANNEL = "hu.bali0531.nhnk/calendar_sync";
     private static final int REQ_CONFIRM_CREDENTIAL = 4102;
+    private static final int REQ_CALENDAR_PERMS = 4103;
 
     private MethodChannel.Result pendingAuthResult;
+    private MethodChannel.Result pendingCalendarPermissionResult;
 
     /**
      * Vendor "protected apps" screens. These sit outside Android's own battery
@@ -177,6 +181,57 @@ public class MainActivity extends FlutterActivity {
                         }
                         case "isCurrentlySilenced":
                             result.success(ClassSilenceReceiver.isCurrentlySilenced(getApplicationContext()));
+                            break;
+                        default:
+                            result.notImplemented();
+                    }
+                });
+
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CALENDAR_SYNC_CHANNEL)
+                .setMethodCallHandler((call, result) -> {
+                    switch (call.method) {
+                        case "hasPermission":
+                            result.success(CalendarSyncManager.hasPermission(this));
+                            break;
+                        case "requestPermission":
+                            if (CalendarSyncManager.hasPermission(this)) {
+                                result.success(true);
+                                break;
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                if (pendingCalendarPermissionResult != null) {
+                                    result.error("IN_PROGRESS", "Calendar permission request already in progress", null);
+                                    break;
+                                }
+                                pendingCalendarPermissionResult = result;
+                                requestPermissions(
+                                        new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR},
+                                        REQ_CALENDAR_PERMS
+                                );
+                            } else {
+                                result.success(true);
+                            }
+                            break;
+                        case "syncEvents": {
+                            String displayName = call.argument("displayName");
+                            Number startObj = call.argument("windowStartMs");
+                            Number endObj = call.argument("windowEndMs");
+                            @SuppressWarnings("unchecked")
+                            List<Map<String, Object>> events = call.argument("events");
+                            long startMs = startObj != null ? startObj.longValue() : 0L;
+                            long endMs = endObj != null ? endObj.longValue() : 0L;
+                            Map<String, Integer> stats = CalendarSyncManager.syncEvents(
+                                    getApplicationContext(),
+                                    displayName != null ? displayName : "NHNK",
+                                    startMs,
+                                    endMs,
+                                    events
+                            );
+                            result.success(stats);
+                            break;
+                        }
+                        case "clearCalendar":
+                            result.success(CalendarSyncManager.clearCalendar(getApplicationContext()));
                             break;
                         default:
                             result.notImplemented();
@@ -479,6 +534,16 @@ public class MainActivity extends FlutterActivity {
             MethodChannel.Result res = pendingAuthResult;
             pendingAuthResult = null;
             res.success(resultCode == Activity.RESULT_OK);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CALENDAR_PERMS && pendingCalendarPermissionResult != null) {
+            MethodChannel.Result res = pendingCalendarPermissionResult;
+            pendingCalendarPermissionResult = null;
+            res.success(CalendarSyncManager.hasPermission(this));
         }
     }
 

@@ -14,6 +14,7 @@ import '../haptics.dart';
 import '../language.dart';
 import '../local_backup.dart';
 import '../local_file_actions.dart';
+import '../native_calendar_sync.dart';
 import '../notifications.dart';
 import '../power_settings.dart';
 import '../storage.dart';
@@ -880,6 +881,83 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               _exportCalendar();
             },
           ),
+          if (NativeCalendarSync.isSupported) ...[
+            SwitchListTile(
+              title: Text(
+                _t('Automatikus Android naptár szinkron', 'Auto-sync to Android Calendar'),
+                style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _t(
+                  'Dedikált NHNK naptárban tartja az órákat, duplikálás nélkül cserélve a változásokat.',
+                  'Maintains a dedicated NHNK calendar, updating changed or cancelled classes without duplicates.',
+                ),
+                style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+              ),
+              activeThumbColor: AppColors.getTheme().secondary,
+              value: DataCache.getNativeCalendarSyncEnabled(),
+              onChanged: (b) async {
+                AppHaptics.lightImpact();
+                if (b) {
+                  final granted = await NativeCalendarSync.requestPermission();
+                  if (!granted) {
+                    Fluttertoast.showToast(
+                      msg: _t('Naptár jogosultság nélkül nem szinkronizálható.',
+                          'Calendar permission is required for auto-sync.'),
+                    );
+                    return;
+                  }
+                  await DataCache.setNativeCalendarSyncEnabled(true);
+                  final entries = await TimetableSync.readCurrentWeek();
+                  final stats = await NativeCalendarSync.sync(entries);
+                  if (stats != null) {
+                    Fluttertoast.showToast(
+                      msg: _t(
+                        'Szinkronizálva (+${stats.inserted}, ~${stats.updated}, -${stats.deleted})',
+                        'Synced (+${stats.inserted}, ~${stats.updated}, -${stats.deleted})',
+                      ),
+                    );
+                  }
+                } else {
+                  await DataCache.setNativeCalendarSyncEnabled(false);
+                  await NativeCalendarSync.clear();
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+            if (DataCache.getNativeCalendarSyncEnabled())
+              ListTile(
+                title: Text(
+                  _t('Szinkronizálás most', 'Sync calendar now'),
+                  style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                subtitle: Text(
+                  DataCache.getNativeCalendarLastSyncAt() > 0
+                      ? _t(
+                          'Utolsó szinkron: ${DateTime.fromMillisecondsSinceEpoch(DataCache.getNativeCalendarLastSyncAt()).toLocal().toString().substring(0, 16)}',
+                          'Last sync: ${DateTime.fromMillisecondsSinceEpoch(DataCache.getNativeCalendarLastSyncAt()).toLocal().toString().substring(0, 16)}',
+                        )
+                      : _t('Még nem szinkronizálva.', 'Not synced yet.'),
+                  style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+                ),
+                trailing: Icon(Icons.sync_rounded, color: AppColors.getTheme().secondary),
+                onTap: () async {
+                  AppHaptics.lightImpact();
+                  final entries = await TimetableSync.readCurrentWeek();
+                  final stats = await NativeCalendarSync.sync(entries);
+                  if (!mounted) return;
+                  setState(() {});
+                  if (stats != null) {
+                    Fluttertoast.showToast(
+                      msg: _t(
+                        'Szinkron kész (+${stats.inserted}, ~${stats.updated}, -${stats.deleted})',
+                        'Sync complete (+${stats.inserted}, ~${stats.updated}, -${stats.deleted})',
+                      ),
+                    );
+                  }
+                },
+              ),
+          ],
           SwitchListTile(
             title: Text(
               _t('Órarend megosztás gomb', 'Timetable share button'),

@@ -1,0 +1,281 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+
+import 'API/api_coms.dart' as api;
+import 'class_end_overrides.dart';
+import 'hidden_classes.dart';
+import 'language.dart';
+import 'platform_support.dart';
+import 'storage.dart' as storage;
+
+class SyncableCalendarEvent {
+  final String syncKey;
+  final String contentHash;
+  final String title;
+  final String location;
+  final String description;
+  final int startEpoch;
+  final int endEpoch;
+
+  const SyncableCalendarEvent({
+    required this.syncKey,
+    required this.contentHash,
+    required this.title,
+    required this.location,
+    required this.description,
+    required this.startEpoch,
+    required this.endEpoch,
+  });
+
+  Map<String, Object> toMap() => {
+        'syncKey': syncKey,
+        'contentHash': contentHash,
+        'title': title,
+        'location': location,
+        'description': description,
+        'startEpoch': startEpoch,
+        'endEpoch': endEpoch,
+      };
+}
+
+class ExistingSyncEvent {
+  final String id;
+  final String syncKey;
+  final String contentHash;
+  final int startEpoch;
+
+  const ExistingSyncEvent({
+    required this.id,
+    required this.syncKey,
+    required this.contentHash,
+    required this.startEpoch,
+  });
+}
+
+class ReconcilePlan {
+  final List<SyncableCalendarEvent> toInsert;
+  final List<({String existingId, SyncableCalendarEvent desired})> toUpdate;
+  final List<String> toDeleteIds;
+  final int unchangedCount;
+
+  const ReconcilePlan({
+    required this.toInsert,
+    required this.toUpdate,
+    required this.toDeleteIds,
+    required this.unchangedCount,
+  });
+}
+
+class CalendarSyncStats {
+  final int inserted;
+  final int updated;
+  final int deleted;
+  final int unchanged;
+
+  const CalendarSyncStats({
+    this.inserted = 0,
+    this.updated = 0,
+    this.deleted = 0,
+    this.unchanged = 0,
+  });
+
+  factory CalendarSyncStats.fromMap(Map<Object?, Object?>? raw) {
+    if (raw == null) return const CalendarSyncStats();
+    int readInt(String k) => (raw[k] as num?)?.toInt() ?? 0;
+    return CalendarSyncStats(
+      inserted: readInt('inserted'),
+      updated: readInt('updated'),
+      deleted: readInt('deleted'),
+      unchanged: readInt('unchanged'),
+    );
+  }
+}
+
+class NativeCalendarSync {
+  static const MethodChannel _channel = MethodChannel('hu.bali0531.nhnk/calendar_sync');
+
+  static bool get isSupported => AppPlatform.isAndroid;
+
+  static String syncKeyFor(api.CalendarEntry entry) {
+    final instanceId = (entry.classInstanceId ?? '').trim();
+    if (instanceId.isNotEmpty) {
+      return 'nhnk:inst:$instanceId';
+    }
+    final digest = sha256
+        .convert(utf8.encode('${entry.eventType}|${entry.title}|${entry.startEpoch}'))
+        .toString()
+        .substring(0, 32);
+    return 'nhnk:slot:$digest';
+  }
+
+  static String contentHashFor({
+    required String title,
+    required String location,
+    required String description,
+    required int startEpoch,
+    required int endEpoch,
+  }) {
+    return sha256
+        .convert(utf8.encode('$title|$location|$description|$startEpoch|$endEpoch'))
+        .toString();
+  }
+
+  static List<SyncableCalendarEvent> buildDesiredEvents(
+    List<api.CalendarEntry> entries, {
+    bool Function(api.CalendarEntry)? isHidden,
+    int Function(api.CalendarEntry)? effectiveEndMs,
+  }) {
+    final hiddenFn = isHidden ?? HiddenClasses.isHidden;
+    final endFn = effectiveEndMs ?? ClassEndOverrides.effectiveEndMs;
+
+    final byKey = <String, SyncableCalendarEvent>{};
+    for (final entry in entries) {
+      if (hiddenFn(entry)) continue;
+      final endEpoch = endFn(entry);
+      if (endEpoch <= entry.startEpoch) continue;
+
+      final syncKey = syncKeyFor(entry);
+      final location = entry.location == 'Nincs terem' ? '' : entry.location;
+      final teacher = entry.teacher == '-' ? '' : entry.teacher;
+      final description = teacher.isNotEmpty
+          ? (entry.subjectCode.isNotEmpty && entry.subjectCode != '-'
+              ? '$teacher (${entry.subjectCode})'
+              : teacher)
+          : (entry.subjectCode != '-' ? entry.subjectCode : '');
+
+      final hash = contentHashFor(
+        title: entry.title,
+        location: location,
+        description: description,
+        startEpoch: entry.startEpoch,
+        endEpoch: endEpoch,
+      );
+
+      byKey[syncKey] = SyncableCalendarEvent(
+        syncKey: syncKey,
+        contentHash: hash,
+        title: entry.title,
+        location: location,
+        description: description,
+        startEpoch: entry.startEpoch,
+        endEpoch: endEpoch,
+      );
+    }
+
+    return byKey.values.toList()..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
+  }
+
+  static ReconcilePlan planReconcile(
+    List<ExistingSyncEvent> existing,
+    List<SyncableCalendarEvent> desired,
+    int windowStartMs,
+    int windowEndMs,
+  ) {
+    final byKey = <String, ExistingSyncEvent>{};
+    final toDeleteIds = <String>[];
+
+    for (final row in existing) {
+      if (row.syncKey.isEmpty || byKey.containsKey(row.syncKey)) {
+        toDeleteIds.add(row.id);
+      } else {
+        byKey[row.syncKey] = row;
+      }
+    }
+
+    final toInsert = <SyncableCalendarEvent>[];
+    final toUpdate = <({String existingId, SyncableCalendarEvent desired})>[];
+    var unchangedCount = 0;
+
+    for (final item in desired) {
+      final prev = byKey.remove(item.syncKey);
+      if (prev == null) {
+        toInsert.add(item);
+      } else if (prev.contentHash == item.contentHash) {
+        unchangedCount++;
+      } else {
+        toUpdate.add((existingId: prev.id, desired: item));
+      }
+    }
+
+    for (final stale in byKey.values) {
+      if (stale.startEpoch >= windowStartMs && stale.startEpoch <= windowEndMs) {
+        toDeleteIds.add(stale.id);
+      }
+    }
+
+    return ReconcilePlan(
+      toInsert: toInsert,
+      toUpdate: toUpdate,
+      toDeleteIds: toDeleteIds,
+      unchangedCount: unchangedCount,
+    );
+  }
+
+  static Future<bool> hasPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('requestPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<CalendarSyncStats?> sync(List<api.CalendarEntry> entries) async {
+    if (!isSupported || !storage.DataCache.getNativeCalendarSyncEnabled()) {
+      return null;
+    }
+    if (!await hasPermission()) return null;
+
+    await HiddenClasses.load();
+    await ClassEndOverrides.load();
+    final desired = buildDesiredEvents(entries);
+    if (desired.isEmpty && entries.isEmpty) return const CalendarSyncStats();
+
+    int windowStartMs;
+    int windowEndMs;
+    if (desired.isNotEmpty) {
+      windowStartMs = desired.first.startEpoch;
+      windowEndMs = desired.last.endEpoch;
+      for (final item in desired) {
+        if (item.startEpoch < windowStartMs) windowStartMs = item.startEpoch;
+        if (item.endEpoch > windowEndMs) windowEndMs = item.endEpoch;
+      }
+    } else {
+      windowStartMs = api.CalendarRequest.weekStartFor(0).millisecondsSinceEpoch;
+      windowEndMs = api.CalendarRequest.weekEndFor(2).millisecondsSinceEpoch;
+    }
+
+    final displayName = AppStrings.getCurrentLangCode() == 'hu' ? 'NHNK Órarend' : 'NHNK Timetable';
+    try {
+      final res = await _channel.invokeMapMethod<Object?, Object?>('syncEvents', {
+        'displayName': displayName,
+        'windowStartMs': windowStartMs,
+        'windowEndMs': windowEndMs,
+        'events': [for (final d in desired) d.toMap()],
+      });
+      await storage.DataCache.setNativeCalendarLastSyncAt(DateTime.now().millisecondsSinceEpoch);
+      return CalendarSyncStats.fromMap(res);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clear() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('clearCalendar');
+      await storage.DataCache.setNativeCalendarLastSyncAt(0);
+    } catch (_) {}
+  }
+}
