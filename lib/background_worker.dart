@@ -10,6 +10,7 @@ import 'API/api_coms.dart' as api;
 import 'grade_alerts.dart';
 import 'language.dart';
 import 'mail_alerts.dart';
+import 'neptun_outage_watch.dart';
 import 'storage.dart' as storage;
 import 'timetable_sync.dart';
 
@@ -17,6 +18,8 @@ const String _gradeCheckTask = 'hu.bali0531.nhnk.gradecheck';
 const String _gradeCheckUniqueName = 'nhnk-grade-check';
 const String _timetableTask = 'hu.bali0531.nhnk.timetable';
 const String _timetableUniqueName = 'nhnk-timetable-sync';
+const String _outageWatchTask = 'hu.bali0531.nhnk.outagewatch';
+const String _outageWatchUniqueName = 'nhnk-outage-watch';
 
 @pragma('vm:entry-point')
 Future<void> onWidgetRefresh(Uri? uri) async {
@@ -32,7 +35,9 @@ Future<void> onWidgetRefresh(Uri? uri) async {
 @pragma('vm:entry-point')
 void backgroundCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    if (task != _gradeCheckTask && task != _timetableTask) {
+    if (task != _gradeCheckTask &&
+        task != _timetableTask &&
+        task != _outageWatchTask) {
       return true;
     }
     try {
@@ -40,6 +45,16 @@ void backgroundCallbackDispatcher() {
       AppStrings.initialize();
       await (await SharedPreferences.getInstance()).reload();
       await storage.DataCache.loadData();
+
+      if (task == _outageWatchTask) {
+        final prefs = await SharedPreferences.getInstance();
+        if (!(prefs.getBool('NeptunOutageWatchActive') ?? false)) return true;
+        final recovered = await NeptunOutageWatch.probeOnce();
+        if (recovered) {
+          await Workmanager().cancelByUniqueName(_outageWatchUniqueName);
+        }
+        return true;
+      }
 
       if (!(storage.DataCache.getHasLogin() ?? false)) return true;
       if (storage.DataCache.getIsDemoAccount() ?? false) return true;
@@ -135,6 +150,7 @@ class BackgroundWorker {
 
   static Future<void> sync() async {
     if (!isSupported) return;
+    await NeptunOutageWatch.loadState();
     await _ensureInitialised();
     await HomeWidget.registerInteractivityCallback(onWidgetRefresh);
     final signedIn = (storage.DataCache.getHasLogin() ?? false) &&
@@ -206,6 +222,26 @@ class BackgroundWorker {
     }
   }
 
+  static Future<void> syncOutageWatch(bool active) async {
+    if (!isSupported) return;
+    try {
+      await _ensureInitialised();
+      if (active) {
+        await Workmanager().registerPeriodicTask(
+          _outageWatchUniqueName,
+          _outageWatchTask,
+          frequency: const Duration(minutes: 15),
+          existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+          constraints: Constraints(networkType: NetworkType.connected),
+        );
+      } else {
+        await Workmanager().cancelByUniqueName(_outageWatchUniqueName);
+      }
+    } catch (e) {
+      debug.log('Could not sync outage watch task: $e');
+    }
+  }
+
   static Future<void> cancel() async {
     if (!isSupported) return;
     try {
@@ -213,6 +249,7 @@ class BackgroundWorker {
       await Workmanager().cancelByUniqueName(_gradeCheckUniqueName);
       await Workmanager().cancelByUniqueName(_timetableUniqueName);
       await Workmanager().cancelByUniqueName('$_timetableUniqueName-manual');
+      await Workmanager().cancelByUniqueName(_outageWatchUniqueName);
     } catch (e) {
       debug.log('Could not cancel the background grade check: $e');
     }

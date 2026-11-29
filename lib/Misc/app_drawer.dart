@@ -22,6 +22,7 @@ import '../Pages/upcoming_page.dart';
 import '../biometric_lock.dart';
 import '../class_silence.dart';
 import '../native_calendar_sync.dart';
+import '../neptun_outage_watch.dart';
 import 'package:nhnk/platform_support.dart';
 
 class AppDrawer extends StatelessWidget {
@@ -258,6 +259,7 @@ class AppDrawer extends StatelessWidget {
                 await BackgroundWorker.cancel();
                 await ClassSilence.cancelAll(restoreIfActive: true);
                 await NativeCalendarSync.clear();
+                await NeptunOutageWatch.stopWatch();
                 NetTrace.clear();
                 nav.pushAndRemoveUntil(
                   MaterialPageRoute(builder: (context) => const root_page.Splitter()),

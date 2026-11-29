@@ -10,6 +10,7 @@ import 'package:nhnk/API/totp.dart';
 import 'package:nhnk/Misc/clickable_text_span.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
+import '../neptun_outage_watch.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
 import 'dart:developer' as debug;
@@ -187,6 +188,7 @@ Future<http.Response?> _tryGet(Uri url) async {
             client.close();
             return '{"ErrorMessage": "Hibás URL vagy a Neptun szervere weboldalt küldött válaszként"}';
           }
+          NeptunOutageWatch.reportSuccess();
         }
       }
       catch(error){
@@ -200,6 +202,7 @@ Future<http.Response?> _tryGet(Uri url) async {
             return postRequest(rebuilt, requestBody, bearerToken: refreshed, isRetry: true);
           }
         }
+        NeptunOutageWatch.reportOutage();
         return '{"ErrorMessage": "Hálózati hiba: $error"}';
       }
 
@@ -233,6 +236,11 @@ Future<http.Response?> _tryGet(Uri url) async {
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'POST', status: response.statusCode,
             bytes: response.bodyBytes.length, sentBytes: requestBody.length);
+        if (response.statusCode >= 500) {
+          NeptunOutageWatch.reportOutage();
+        } else {
+          NeptunOutageWatch.reportSuccess();
+        }
         return response;
       } catch (e) {
         client.close();
@@ -252,6 +260,7 @@ Future<http.Response?> _tryGet(Uri url) async {
             );
           }
         }
+        NeptunOutageWatch.reportOutage();
         rethrow;
       }
     }
@@ -426,6 +435,12 @@ Future<http.Response?> _tryGet(Uri url) async {
           }
         }
 
+        if (response.statusCode >= 500) {
+          NeptunOutageWatch.reportOutage();
+        } else {
+          NeptunOutageWatch.reportSuccess();
+        }
+
         return (statusCode: response.statusCode, body: response.body);
       } catch (e) {
         client.close();
@@ -436,6 +451,7 @@ Future<http.Response?> _tryGet(Uri url) async {
             return await getRequestWithStatus(rebuilt, bearerToken: refreshed, isRetry: true);
           }
         }
+        NeptunOutageWatch.reportOutage();
         return (statusCode: 0, body: conv.json.encode({'ErrorMessage': '$e'}));
       }
     }
