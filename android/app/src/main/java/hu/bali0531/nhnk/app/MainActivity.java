@@ -2,6 +2,7 @@ package hu.bali0531.nhnk.app;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -23,6 +24,7 @@ import java.security.Key;
 import java.security.KeyStore;
 import java.security.spec.MGF1ParameterSpec;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -39,6 +41,7 @@ import io.flutter.plugin.common.MethodChannel;
 public class MainActivity extends FlutterActivity {
     private static final String CHANNEL = "hu.bali0531.nhnk/power";
     private static final String BIOMETRIC_CHANNEL = "hu.bali0531.nhnk/biometrics";
+    private static final String CLASS_SILENCE_CHANNEL = "hu.bali0531.nhnk/class_silence";
     private static final int REQ_CONFIRM_CREDENTIAL = 4102;
 
     private MethodChannel.Result pendingAuthResult;
@@ -125,6 +128,55 @@ public class MainActivity extends FlutterActivity {
                         case "hardResetSecureStorage":
                             hardResetSecureStorage();
                             result.success(true);
+                            break;
+                        default:
+                            result.notImplemented();
+                    }
+                });
+
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CLASS_SILENCE_CHANNEL)
+                .setMethodCallHandler((call, result) -> {
+                    switch (call.method) {
+                        case "hasPolicyAccess":
+                            result.success(ClassSilenceReceiver.hasNotificationPolicyAccess(this));
+                            break;
+                        case "openPolicyAccessSettings":
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    Intent intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(intent);
+                                    result.success(true);
+                                } else {
+                                    result.success(false);
+                                }
+                            } catch (Exception ignored) {
+                                result.success(false);
+                            }
+                            break;
+                        case "scheduleWindows": {
+                            @SuppressWarnings("unchecked")
+                            List<Map<String, Object>> windows = call.argument("windows");
+                            String mode = call.argument("mode");
+                            ClassSilenceReceiver.scheduleWindows(
+                                    getApplicationContext(),
+                                    windows,
+                                    mode != null ? mode : "vibrate"
+                            );
+                            result.success(true);
+                            break;
+                        }
+                        case "cancelAll": {
+                            Boolean restore = call.argument("restore");
+                            ClassSilenceReceiver.cancelAll(
+                                    getApplicationContext(),
+                                    restore == null || restore
+                            );
+                            result.success(true);
+                            break;
+                        }
+                        case "isCurrentlySilenced":
+                            result.success(ClassSilenceReceiver.isCurrentlySilenced(getApplicationContext()));
                             break;
                         default:
                             result.notImplemented();

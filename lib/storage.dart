@@ -149,6 +149,8 @@ class DataCache{
     await setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
     await setBiometricLockEnabled(_persistentSetting_biometricLock);
     await setShowTimetableShareButton(_persistentSetting_showTimetableShareButton);
+    await setClassSilenceEnabled(_persistentSetting_classSilenceEnabled);
+    await setClassSilenceMode(_persistentSetting_classSilenceMode);
     _financialStatus = '';
     await setUserWeekOffset(_persistentSetting_weekOffset!);
     await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
@@ -244,6 +246,8 @@ class DataCache{
   late bool _persistentSetting_alwaysShowPayments = false;
   late bool _persistentSetting_biometricLock = true;
   late bool _persistentSetting_showTimetableShareButton = true;
+  late bool _persistentSetting_classSilenceEnabled = false;
+  late String _persistentSetting_classSilenceMode = 'vibrate';
   /// Minutes before a class that get a reminder; 0 is the start itself.
   late List<int> _persistentSetting_classReminderMinutes = [10, 0];
   late bool? _persistentSetting_showPaymentsNotifications = true;
@@ -368,6 +372,10 @@ class DataCache{
     _persistentSetting_biometricLock = (await getInt('SETTING_BiometricLock') ?? 1) != 0;
     _persistentSetting_showTimetableShareButton =
         (await getInt('SETTING_ShowTimetableShareButton') ?? 1) != 0;
+    _persistentSetting_classSilenceEnabled =
+        (await getInt('SETTING_ClassSilenceEnabled') ?? 0) != 0;
+    _persistentSetting_classSilenceMode =
+        await getString('SETTING_ClassSilenceMode') ?? 'vibrate';
 
     final reminders = await getString('SETTING_ClassReminderMinutes');
     if(reminders != null){
@@ -862,6 +870,19 @@ class DataCache{
   static Future<void> setShowTimetableShareButton(bool value) async{
     _instance._persistentSetting_showTimetableShareButton = value;
     await saveInt('SETTING_ShowTimetableShareButton', value ? 1 : 0);
+  }
+
+  static bool getClassSilenceEnabled(){return _instance._persistentSetting_classSilenceEnabled;}
+  static Future<void> setClassSilenceEnabled(bool value) async{
+    _instance._persistentSetting_classSilenceEnabled = value;
+    await saveInt('SETTING_ClassSilenceEnabled', value ? 1 : 0);
+  }
+
+  static String getClassSilenceMode(){return _instance._persistentSetting_classSilenceMode;}
+  static Future<void> setClassSilenceMode(String value) async{
+    final normalized = value == 'dnd' ? 'dnd' : 'vibrate';
+    _instance._persistentSetting_classSilenceMode = normalized;
+    await saveString('SETTING_ClassSilenceMode', normalized);
   }
 
   static List<int> getClassReminderMinutes(){return List.of(_instance._persistentSetting_classReminderMinutes);}

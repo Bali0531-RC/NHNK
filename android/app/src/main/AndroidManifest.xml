@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Only ever used to pick an .ics file, which goes through the storage access
          framework and needs no permission from Android 13 on. -->
@@ -96,5 +97,6 @@
         </receiver>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" />
+        <receiver android:exported="false" android:name=".ClassSilenceReceiver" />
     </application>
 </manifest>

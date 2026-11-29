@@ -8,6 +8,7 @@ import '../API/neptun_extras_api.dart';
 import '../API/totp.dart';
 import '../background_worker.dart';
 import '../biometric_lock.dart';
+import '../class_silence.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
@@ -42,6 +43,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   bool _hasOemPowerScreen = false;
   bool _hasWidgets = false;
   bool _exactAlarmsAllowed = false;
+  bool _hasDndPolicyAccess = true;
 
   @override
   void initState() {
@@ -68,6 +70,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
     TimetableSync.hasWidgets().then((value){
       if(mounted) setState(() => _hasWidgets = value);
+    });
+
+    ClassSilence.hasPolicyAccess().then((value) {
+      if (mounted) setState(() => _hasDndPolicyAccess = value);
     });
 
     final names = AppStrings.getLanguageNamesWithFlag();
@@ -106,11 +112,13 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   Future<void> _refreshBackgroundPermissions() async{
     final exact = await AppNotifications.exactAlarmsAllowed();
     final exempt = await PowerSettings.isExempt();
+    final policyAccess = await ClassSilence.hasPolicyAccess();
     if(!mounted) return;
     final newlyAllowed = exact && !_exactAlarmsAllowed;
     setState((){
       _exactAlarmsAllowed = exact;
       _batteryExempt = exempt;
+      _hasDndPolicyAccess = policyAccess;
     });
     if(newlyAllowed){
       if(DataCache.getNeedClassNotifications() ?? false) HomePageState.setupClassesNotifications();
@@ -799,6 +807,87 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               );
             },
           ),
+
+          if (ClassSilence.isSupported) ...[
+            SwitchListTile(
+              title: Text(
+                _t('Automatikus némítás órák alatt', 'Auto-silence during classes'),
+                style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _t(
+                  'Óra elején rezgésre vagy Ne zavarjanak módba vált, az óra végén visszaállítja az eredeti állapotot.',
+                  'Switches to vibrate or Do Not Disturb during classes and restores your ringer afterwards.',
+                ),
+                style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+              ),
+              activeThumbColor: AppColors.getTheme().secondary,
+              value: DataCache.getClassSilenceEnabled(),
+              onChanged: (b) async {
+                AppHaptics.lightImpact();
+                await DataCache.setClassSilenceEnabled(b);
+                await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                if (mounted) setState(() {});
+              },
+            ),
+            if (DataCache.getClassSilenceEnabled())
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text(_t('Rezgés', 'Vibrate')),
+                      selected: DataCache.getClassSilenceMode() == 'vibrate',
+                      selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.35),
+                      onSelected: (_) async {
+                        AppHaptics.lightImpact();
+                        await DataCache.setClassSilenceMode('vibrate');
+                        await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    ChoiceChip(
+                      label: Text(_t('Ne zavarjanak (DND)', 'Do Not Disturb')),
+                      selected: DataCache.getClassSilenceMode() == 'dnd',
+                      selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.35),
+                      onSelected: (_) async {
+                        AppHaptics.lightImpact();
+                        await DataCache.setClassSilenceMode('dnd');
+                        final hasAccess = await ClassSilence.hasPolicyAccess();
+                        if (hasAccess) {
+                          await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                        }
+                        if (mounted) {
+                          setState(() => _hasDndPolicyAccess = hasAccess);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            if (DataCache.getClassSilenceEnabled() &&
+                DataCache.getClassSilenceMode() == 'dnd' &&
+                !_hasDndPolicyAccess)
+              ListTile(
+                title: Text(
+                  _t('Ne zavarjanak jogosultság szükséges', 'Do Not Disturb access needed'),
+                  style: TextStyle(color: AppColors.getTheme().errorRed, fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                subtitle: Text(
+                  _t(
+                    'Koppints ide a Ne zavarjanak hozzáférés engedélyezéséhez, különben rezgésre vált.',
+                    'Tap to grant Notification Policy access (falls back to vibrate without it).',
+                  ),
+                  style: TextStyle(color: AppColors.mutedText(0.55), fontSize: 12),
+                ),
+                trailing: Icon(Icons.open_in_new_rounded, color: AppColors.getTheme().errorRed),
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  ClassSilence.openPolicyAccessSettings();
+                },
+              ),
+          ],
 
           // --- 4. security ---
           _buildSectionHeader(_t("Biztonság", "Security"), Icons.lock_rounded),

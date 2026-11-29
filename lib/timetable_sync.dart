@@ -4,6 +4,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'API/api_coms.dart' as api;
+import 'class_silence.dart';
 import 'hidden_classes.dart';
 import 'language.dart';
 import 'notifications.dart';
@@ -51,6 +52,7 @@ class TimetableSync {
     await storage.saveStringList(
         _backgroundKey, [for (final entry in combined) entry.toString()]);
     await publish(combined, writtenAt: now);
+    await ClassSilence.sync(combined);
   }
 
   static Future<void> publish(List<api.CalendarEntry> entries,
@@ -80,6 +82,7 @@ class TimetableSync {
             ? DateTime.now()
             : DateTime.fromMillisecondsSinceEpoch(writtenAt));
     await scheduleClasses(saved);
+    await ClassSilence.sync(saved);
   }
 
   static Future<List<api.CalendarEntry>> readCurrentWeek() async {
@@ -131,6 +134,7 @@ class TimetableSync {
         _backgroundKey, [for (final entry in entries) entry.toString()]);
     await writeCurrentWeek(current);
     await scheduleClasses(entries);
+    await ClassSilence.sync(entries);
     return true;
   }
 
