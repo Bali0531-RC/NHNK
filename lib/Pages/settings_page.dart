@@ -12,6 +12,7 @@ import '../class_silence.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
+import '../local_backup.dart';
 import '../local_file_actions.dart';
 import '../notifications.dart';
 import '../power_settings.dart';
@@ -275,6 +276,127 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _showBackupSheet() async {
+    final theme = AppColors.getTheme();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.rootBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xlarge)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _t('Helyi adatok mentése (.nhnk)', 'Local Data Backup (.nhnk)'),
+                style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _t(
+                  'A mentés tartalmazza a saját ZH-idat (fotókkal), egyéni óravégeidet, elrejtett óráidat, letöltött témáidat és beállításaidat. Jelszavakat, tokeneket és 2FA-kulcsokat SOHA nem ment.',
+                  'Includes manual ZHs (with photos), custom class end-times, hidden classes, downloaded themes, and settings. Passwords, tokens, and 2FA keys are NEVER included.',
+                ),
+                style: TextStyle(color: theme.textColor.withValues(alpha: 0.7), fontSize: 12.5),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        AppHaptics.lightImpact();
+                        Navigator.pop(sheetCtx);
+                        final ok = await LocalBackupService.exportToFile(
+                          _t('NHNK mentés exportálása', 'Export NHNK backup'),
+                        );
+                        Fluttertoast.showToast(
+                          msg: ok
+                              ? _t('Biztonsági mentés elkészült!', 'Backup exported!')
+                              : _t('Exportálás megszakítva.', 'Export cancelled.'),
+                        );
+                      },
+                      icon: const Icon(Icons.upload_file_rounded, size: 18),
+                      label: Text(_t('Exportálás', 'Export')),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: theme.secondary),
+                      onPressed: () async {
+                        AppHaptics.lightImpact();
+                        Navigator.pop(sheetCtx);
+                        final payload = await LocalBackupService.pickBackupFile(
+                          _t('NHNK mentés kiválasztása', 'Select NHNK backup'),
+                        );
+                        if (!mounted) return;
+                        if (payload == null) {
+                          Fluttertoast.showToast(
+                            msg: _t('Érvénytelen vagy nem kiválasztott .nhnk fájl.',
+                                'Invalid or cancelled .nhnk backup file.'),
+                          );
+                          return;
+                        }
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dlgCtx) => AlertDialog(
+                            backgroundColor: theme.rootBackground,
+                            title: Text(
+                              _t('Mentés visszaállítása?', 'Restore backup?'),
+                              style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold),
+                            ),
+                            content: Text(
+                              _t(
+                                'Visszaállítandó adatok:\n• ${payload.manualExams.length} saját ZH (${payload.photoPayloads.length} fotó)\n• ${payload.classEndOverrides.length} egyéni óravég\n• ${payload.hiddenTitles.length} elrejtett óra\n• ${payload.preferences.length} beállítás',
+                                'Data to restore:\n• ${payload.manualExams.length} manual ZHs (${payload.photoPayloads.length} photos)\n• ${payload.classEndOverrides.length} custom end times\n• ${payload.hiddenTitles.length} hidden classes\n• ${payload.preferences.length} settings',
+                              ),
+                              style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 13),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dlgCtx, false),
+                                child: Text(_t('Mégse', 'Cancel')),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(backgroundColor: theme.secondary),
+                                onPressed: () => Navigator.pop(dlgCtx, true),
+                                child: Text(_t('Visszaállítás', 'Restore')),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true) {
+                          await LocalBackupService.applyBackup(payload);
+                          if (!mounted) return;
+                          AppColors.setUserTheme(context);
+                          HomePageState.refreshTabs();
+                          setState(() {
+                            _currentFontScale = DataCache.getFontScale();
+                            _themesCurrSelect = AppColors.getTheme().paletteName;
+                          });
+                          Fluttertoast.showToast(
+                            msg: _t('Helyi adatok visszaállítva!', 'Local data restored!'),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: Text(_t('Importálás', 'Import')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -888,6 +1010,25 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 },
               ),
           ],
+
+          ListTile(
+            title: Text(
+              _t('Helyi adatok mentése és visszaállítása', 'Backup & restore local data'),
+              style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _t(
+                'Saját ZH-k, fotók, egyéni óravégek, elrejtett órák és beállítások (.nhnk).',
+                'Export or import manual ZHs, photos, custom end-times, hidden classes, and settings (.nhnk).',
+              ),
+              style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+            ),
+            trailing: Icon(Icons.save_alt_rounded, color: AppColors.getTheme().textColor.withValues(alpha: 0.6)),
+            onTap: () {
+              AppHaptics.lightImpact();
+              _showBackupSheet();
+            },
+          ),
 
           // --- 4. security ---
           _buildSectionHeader(_t("Biztonság", "Security"), Icons.lock_rounded),
