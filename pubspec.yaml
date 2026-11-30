@@ -82,6 +82,7 @@ flutter:
   assets:
     - assets/nhnk_logo.png
     - assets/OFL-NotoColorEmoji.txt
+    - assets/certs/sectigo_ov_r36.pem
 
   # To add assets to your application, add an assets section, like this:
   # assets:

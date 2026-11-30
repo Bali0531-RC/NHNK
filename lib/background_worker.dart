@@ -13,6 +13,7 @@ import 'mail_alerts.dart';
 import 'neptun_outage_watch.dart';
 import 'storage.dart' as storage;
 import 'timetable_sync.dart';
+import 'tls_certs.dart';
 
 const String _gradeCheckTask = 'hu.bali0531.nhnk.gradecheck';
 const String _gradeCheckUniqueName = 'nhnk-grade-check';
@@ -25,6 +26,7 @@ const String _outageWatchUniqueName = 'nhnk-outage-watch';
 Future<void> onWidgetRefresh(Uri? uri) async {
   if (uri?.host != 'refresh') return;
   WidgetsFlutterBinding.ensureInitialized();
+  await installBundledIntermediateCerts();
   await storage.DataCache.loadData();
   await BackgroundWorker.sync();
   await BackgroundWorker.refreshTimetable();
@@ -42,6 +44,7 @@ void backgroundCallbackDispatcher() {
     }
     try {
       WidgetsFlutterBinding.ensureInitialized();
+      await installBundledIntermediateCerts();
       AppStrings.initialize();
       await (await SharedPreferences.getInstance()).reload();
       await storage.DataCache.loadData();

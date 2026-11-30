@@ -11,6 +11,7 @@ import 'dev/dev_mode.dart';
 import 'dev/proc_stats.dart';
 import 'language.dart';
 import 'startup_trace.dart';
+import 'tls_certs.dart';
 
 void main() {
   //DataCache.dataWipeNoKeep();
@@ -31,7 +32,10 @@ void main() {
   DevMode.load();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   DataCache.prewarmSecureStorage();
-  DataCache.loadThemeOnly().whenComplete((){
+  Future.wait([
+    DataCache.loadThemeOnly(),
+    installBundledIntermediateCerts(),
+  ]).whenComplete((){
     StartupTrace.mark('loadThemeOnly');
     AppColors.initialize();
     AppStrings.initialize();
