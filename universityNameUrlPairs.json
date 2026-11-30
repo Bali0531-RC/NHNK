@@ -70,7 +70,13 @@
       },
       {
          "Name":"Eötvös Loránd Tudományegyetem",
-         "Url":"https://neptun.elte.hu/Account"
+         "Url":"https://hallgato1.neptun.elte.hu",
+         "Fallbacks":[
+            "https://hallgato2.neptun.elte.hu",
+            "https://hallgato3.neptun.elte.hu",
+            "https://hallgato4.neptun.elte.hu",
+            "https://hallgato5.neptun.elte.hu"
+         ]
       },
       {
          "Name":"Eszterházy Károly Katolikus Egyetem",
