@@ -134,7 +134,7 @@
          "Name":"Miskolci Egyetem",
          "Url":"https://neptunweb1.uni-miskolc.hu/hallgato_ng",
          "Fallbacks":[
-            "https://neptunweb2.welluni-miskolc.hu/hallgato_ng"
+            "https://neptunweb2.uni-miskolc.hu/hallgato_ng"
          ]
       },
       {
@@ -186,7 +186,7 @@
       },
       {
          "Name":"Sapientia Erdélyi Magyar Tudományegyetem",
-         "Url":"https://host.sdakft.hu/semtehw/MobileService.svc"
+         "Url":"https://host.sdakft.hu/semtehw/login.aspx"
       },
       {
          "Name":"Sapientia Szerzetesi Hittudományi Főiskola",
