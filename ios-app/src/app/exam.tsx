@@ -29,6 +29,7 @@ import { attachmentLabel, importPhoto, isImage, isLoose, newExamId, photoUri, re
 import { iosMajor } from '@/lib/ios';
 import { ensurePermission, rescheduleReminders } from '@/lib/notifications';
 import { loadPrefs } from '@/providers/preferences';
+import { listSkin, rowSkin } from '@/lib/native-skin';
 
 // add / edit one hand-made exam. pinned to the lesson it was opened from, or loose when it came from a + button
 export default function ExamEditor() {
@@ -128,8 +129,8 @@ export default function ExamEditor() {
       <Host style={{ flex: 1 }} colorScheme={c.scheme}>
         <ConfirmationDialog title={s.remove} titleVisibility="visible" isPresented={confirm} onIsPresentedChange={setConfirm}>
           <ConfirmationDialog.Trigger>
-            <Form modifiers={[tint(c.brand)]}>
-              <Section footer={note(loose ? s.looseNote : lessonTitle)}>
+            <Form modifiers={[tint(c.brand), ...listSkin(c)]}>
+              <Section modifiers={rowSkin(c)} footer={note(loose ? s.looseNote : lessonTitle)}>
                 <TextField text={titleState} placeholder={loose ? s.looseNamePlaceholder : s.namePlaceholder} onTextChange={setTitle} />
                 <DatePicker
                   title={tx.v2.calendar.time}
@@ -142,11 +143,11 @@ export default function ExamEditor() {
                 />
               </Section>
 
-              <Section title={s.notes}>
+              <Section modifiers={rowSkin(c)} title={s.notes}>
                 <TextField text={notesState} placeholder={s.notesPlaceholder} axis="vertical" onTextChange={setNotes} />
               </Section>
 
-              <Section title={s.photos}>
+              <Section modifiers={rowSkin(c)} title={s.photos}>
                 {photos.length ? (
                   <RNHostView matchContents>
                     <ScrollView
@@ -200,7 +201,7 @@ export default function ExamEditor() {
                 <Button label={s.addFile} systemImage="doc.badge.plus" onPress={() => void addFiles()} />
               </Section>
 
-              <Section title={s.remind} footer={note(s.localNote)}>
+              <Section modifiers={rowSkin(c)} title={s.remind} footer={note(s.localNote)}>
                 <Toggle
                   label={s.remindEvening}
                   systemImage="moon.stars"
@@ -222,7 +223,7 @@ export default function ExamEditor() {
               </Section>
 
               {existing ? (
-                <Section>
+                <Section modifiers={rowSkin(c)}>
                   <Button
                     label={s.remove}
                     systemImage="trash"

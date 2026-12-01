@@ -54,7 +54,9 @@ function timeOf(ms: number, lang: string): string {
 // ", as of 21:47" from the one global sync time, so every screen agrees.
 export function useSyncSuffix(fallback: number | null): string {
   const { tx, lang } = useI18n();
-  const last = useLastSync() ?? fallback;
+  // this data's own save time. the global one is whatever synced last, often seconds ago
+  const global = useLastSync();
+  const last = fallback ?? global;
   return last ? `, ${tx.v2.status.savedAt(timeOf(last, lang))}` : '';
 }
 

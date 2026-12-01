@@ -1,4 +1,4 @@
-// native = ios system colours (default), android = the old teal nhnk palette
+// native = ios system colours (default), android = the teal nhnk palette, accents lifted a bit so they dont look washed out
 export type ThemeStyle = 'native' | 'android';
 
 const native = {
@@ -68,8 +68,8 @@ const android = {
     backgroundSelected: '#D3DDDD',
     fill: 'rgba(0,0,0,0.06)',
     separator: 'rgba(0,0,0,0.12)',
-    brand: '#6C8F96',
-    brandText: '#446B74',
+    brand: '#5A939D',
+    brandText: '#2E7482',
     brandSubtle: '#C9DADC',
     brandOn: '#FFFFFF',
     success: '#357226',
@@ -95,18 +95,18 @@ const android = {
     fill: 'rgba(255,255,255,0.08)',
     separator: 'rgba(255,255,255,0.12)',
     brand: '#6C8F96',
-    brandText: '#8AB6BF',
-    brandSubtle: '#314242',
+    brandText: '#6CC4D4',
+    brandSubtle: '#2C4A4F',
     brandOn: '#FFFFFF',
     success: '#8BD481',
     live: '#8BD481',
     liveSubtle: 'rgba(139,212,129,0.12)',
     warning: '#F2B33D',
     warningSubtle: 'rgba(242,179,61,0.13)',
-    danger: '#FFB0B0',
-    dangerSubtle: 'rgba(255,176,176,0.08)',
-    purple: '#B39DDB',
-    grade: ['#8E8E93', '#FF5252', '#EF9A9A', '#FFF59D', '#C5E1A5', '#A5D6A7'],
+    danger: '#FF7070',
+    dangerSubtle: 'rgba(255,112,112,0.12)',
+    purple: '#BB86FC',
+    grade: ['#8E8E93', '#FF5C5C', '#FF9E80', '#FFE57F', '#B9E68C', '#7FD88A'],
     tabBar: '#1A1A1A' as string | undefined,
   },
 };

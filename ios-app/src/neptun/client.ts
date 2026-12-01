@@ -169,13 +169,22 @@ async function send(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unkn
   const token = await Store.getAccessToken();
   const baseUrl = await Store.getInstituteUrl();
   if (!token || !baseUrl) throw new NeptunError('auth', 'no session');
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(`${baseUrl}/api/${path}`, {
+  const attempt = () =>
+    fetchWithTimeout(`${baseUrl}/api/${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  let res: Response;
+  try {
+    try {
+      res = await attempt();
+    } catch (first) {
+      // right after unlock or coming back, ios often fails the first request on a dead keep-alive. one quick retry for reads
+      if (method !== 'GET' || (first instanceof Error && first.name === 'AbortError')) throw first;
+      await new Promise((r) => setTimeout(r, 600));
+      res = await attempt();
+    }
   } catch (err) {
     log.warn('api', `${method} ${shortPath(path)} network failure`, err);
     if (deviceOnline) {

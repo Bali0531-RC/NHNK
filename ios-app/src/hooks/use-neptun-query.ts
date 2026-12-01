@@ -1,5 +1,6 @@
 import { useNetworkState } from 'expo-network';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { markSynced, peekCache, readCache, subscribeCache, writeCache } from '@/neptun/cache';
 import { NeptunError, neptunDown, setDeviceOnline, subscribeNeptunDown, type NeptunErrorKind } from '@/neptun/client';
@@ -120,6 +121,32 @@ export function useNeptunQuery<T>(key: string | null, fetcher: () => Promise<T>)
     if (!key) return;
     return subscribeNeptunLang(() => onLang());
   }, [key]);
+
+  // opening the app again or unlocking it refreshes anything stale, a failed load gets one more go
+  const retried = useRef(false);
+  const onActive = useEffectEvent(() => {
+    retried.current = false;
+    void load(!!state.error);
+  });
+  useEffect(() => {
+    if (!key) return;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setTimeout(onActive, 400);
+    });
+    return () => sub.remove();
+  }, [key]);
+
+  // only blips: neptun not answering or a broken request. never loops, the next retry waits for the next foreground
+  const retryOnce = useEffectEvent(() => {
+    if (retried.current || offline || (state.error !== 'down' && state.error !== 'unknown')) return;
+    retried.current = true;
+    void load(true);
+  });
+  useEffect(() => {
+    if (state.error !== 'down' && state.error !== 'unknown') return;
+    const id = setTimeout(retryOnce, 3000);
+    return () => clearTimeout(id);
+  }, [state.error]);
 
   // Coming back online retries straight away instead of waiting for a pull.
   const onReconnect = useEffectEvent(() => {

@@ -43,6 +43,7 @@ import { DAY_MS, fmtDate, hhmm, nowMs, sameDay } from '@/lib/format';
 import { iosMajor } from '@/lib/ios';
 import { getMessages, markMessageRead, type MessageEntry } from '@/neptun/data';
 import { log } from '@/neptun/log';
+import { listSkin, rowSkin } from '@/lib/native-skin';
 
 type Status = 'all' | 'unread' | 'read';
 // -1 = custom from/to picked with the native date pickers
@@ -255,6 +256,7 @@ export default function MessagesScreen() {
               <List
                 modifiers={[
                   listStyle('insetGrouped'),
+                  ...listSkin(c),
                   tint(c.brand),
                   refreshable(async () => {
                     impact();
@@ -263,7 +265,7 @@ export default function MessagesScreen() {
                   }),
                 ]}>
                 {query.offline || query.down || query.error ? (
-                  <Section>
+                  <Section modifiers={rowSkin(c)}>
                     <SText modifiers={[font({ size: 13 }), foregroundStyle(query.down ? c.danger : c.warning)]}>
                       {query.offline
                         ? tx.status.offline + syncSuffix
@@ -274,7 +276,7 @@ export default function MessagesScreen() {
                   </Section>
                 ) : null}
                 {range === -1 ? (
-                  <Section title={tx.v2.messages.customRange}>
+                  <Section modifiers={rowSkin(c)} title={tx.v2.messages.customRange}>
                     <DatePicker
                       title={tx.v2.messages.from}
                       selection={from}
@@ -319,7 +321,7 @@ export default function MessagesScreen() {
                     <Spacer />
                   </HStack>
                 ) : (
-                  <Section footer={<SText modifiers={[font({ size: 12 })]}>{tx.v2.messages.localNote}</SText>}>
+                  <Section modifiers={rowSkin(c)} footer={<SText modifiers={[font({ size: 12 })]}>{tx.v2.messages.localNote}</SText>}>
                     {shown.map((m) => {
                       const unread = isUnread(m);
                       return (

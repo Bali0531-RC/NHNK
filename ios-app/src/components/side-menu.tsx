@@ -1,4 +1,4 @@
-import { Button, Host, Menu, Text as SText } from '@expo/ui/swift-ui';
+import { Button, HStack, Host, Image as SImage, Menu, Text as SText } from '@expo/ui/swift-ui';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -185,7 +185,13 @@ function MenuContent({ close }: { close: () => void }) {
         <View style={{ backgroundColor: c.card, borderRadius: 18, borderCurve: 'continuous', padding: Spacing.three, gap: 4 }}>
           <Text style={{ color: c.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>{tx.v2.menu.semester}</Text>
           <Host matchContents style={{ alignSelf: 'flex-start' }}>
-            <Menu label={<SText>{termName}</SText>} systemImage="chevron.up.chevron.down">
+            <Menu
+              label={
+                <HStack spacing={6}>
+                  <SText>{termName}</SText>
+                  <SImage systemName="chevron.up.chevron.down" size={13} color={c.brandText} />
+                </HStack>
+              }>
               {[...terms].reverse().map((term) => (
                 <Button
                   key={term.id}

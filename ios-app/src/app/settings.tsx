@@ -20,6 +20,7 @@ import { checkBiometric, useAppLock } from '@/providers/app-lock';
 import { useAuth } from '@/providers/auth';
 import { usePreferences, type ThemeMode } from '@/providers/preferences';
 import type { ThemeStyle } from '@/constants/theme';
+import { listSkin, rowSkin } from '@/lib/native-skin';
 
 const LEADS = [5, 10, 15, 30, 60];
 
@@ -163,10 +164,10 @@ export default function SettingsScreen() {
       <ScreenTitle title={t.settings.title} />
       <Stack.Screen options={{ headerTransparent: false, headerLargeTitle: false, headerStyle: { backgroundColor: c.background } }} />
       <Host style={{ flex: 1 }} colorScheme={c.scheme}>
-        <Form modifiers={[tint(c.brand)]}>
-          {isDemo ? <Section>{note(t.settings.demoBanner)}</Section> : null}
+        <Form modifiers={[tint(c.brand), ...listSkin(c)]}>
+          {isDemo ? <Section modifiers={rowSkin(c)}>{note(t.settings.demoBanner)}</Section> : null}
 
-          <Section title={t.settings.appearance} footer={note(s.styleNote)}>
+          <Section modifiers={rowSkin(c)} title={t.settings.appearance} footer={note(s.styleNote)}>
             <Picker
               label={s.style}
               selection={prefs.themeStyle}
@@ -202,7 +203,7 @@ export default function SettingsScreen() {
             </Picker>
           </Section>
 
-          <Section title={s.notifications}>
+          <Section modifiers={rowSkin(c)} title={s.notifications}>
             <Toggle label={s.notifyMessages} systemImage="envelope.badge" isOn={prefs.notifyMessages} onIsOnChange={toggle('notifyMessages')} />
             <Toggle label={s.notifyClasses} systemImage="bell.badge" isOn={prefs.notifyClasses} onIsOnChange={toggle('notifyClasses')} />
             {prefs.notifyClasses ? (
@@ -226,11 +227,11 @@ export default function SettingsScreen() {
             <Button label={s.testTimeSensitive} systemImage="exclamationmark.bubble" onPress={() => void test(true)} />
           </Section>
 
-          <Section footer={note(s.backgroundSyncNote)}>
+          <Section modifiers={rowSkin(c)} footer={note(s.backgroundSyncNote)}>
             <Toggle label={s.backgroundSync} systemImage="arrow.triangle.2.circlepath" isOn={prefs.backgroundSync} onIsOnChange={toggle('backgroundSync')} />
           </Section>
 
-          <Section title={s.timetable} footer={note(s.weekShiftNote)}>
+          <Section modifiers={rowSkin(c)} title={s.timetable} footer={note(s.weekShiftNote)}>
             <Toggle label={s.officeHours} systemImage="person.crop.circle.badge.clock" isOn={prefs.showOfficeHours} onIsOnChange={toggle('showOfficeHours')} />
             <Toggle label={s.periodsInCalendar} systemImage="calendar.badge.exclamationmark" isOn={prefs.showPeriodsInCalendar} onIsOnChange={toggle('showPeriodsInCalendar')} />
             <Stepper
@@ -247,13 +248,13 @@ export default function SettingsScreen() {
           </Section>
 
           {!isDemo ? (
-            <Section title={t.settings.security} footer={note(totpSaved ? t.settings.twoFactorSaved : t.settings.twoFactorNotSaved)}>
+            <Section modifiers={rowSkin(c)} title={t.settings.security} footer={note(totpSaved ? t.settings.twoFactorSaved : t.settings.twoFactorNotSaved)}>
               <Toggle label={t.settings.biometric} systemImage="faceid" isOn={prefs.biometricLock} onIsOnChange={(on) => void toggleBiometric(on)} />
               <Button label={t.settings.twoFactorKey} systemImage={totpSaved ? 'key.fill' : 'key'} onPress={manageTotp} />
             </Section>
           ) : null}
 
-          <Section footer={note(tx.v2.tutorial.body)}>
+          <Section modifiers={rowSkin(c)} footer={note(tx.v2.tutorial.body)}>
             <Button
               label={tx.v2.tutorial.link}
               systemImage="play.circle.fill"
@@ -262,7 +263,7 @@ export default function SettingsScreen() {
             />
           </Section>
 
-          <Section title={s.system}>
+          <Section modifiers={rowSkin(c)} title={s.system}>
             <Toggle label={t.settings.haptics} systemImage="hand.tap" isOn={prefs.haptics} onIsOnChange={toggle('haptics')} />
             <Button label={s.replayOnboarding} systemImage="sparkles" onPress={() => prefs.setOnboardingSeen(false)} />
             <Button
