@@ -1573,7 +1573,7 @@ class MarkbookRequest{
         return await _fallbackSemesterHistory();
       }
 
-      final terms = (termsDecoded['data'] as List<dynamic>);
+      final terms = NeptunTermOrder.sortOldestFirst(termsDecoded['data'] as List<dynamic>);
       final lastIndex = terms.length - 1;
       String termIdAt(int i) => terms[i]['value'].toString();
       String termNameAt(int i) => (terms[i]['text'] ?? termIdAt(i)).toString();
@@ -1796,8 +1796,9 @@ class MarkbookRequest{
         final termsDecoded = conv.json.decode(termsResponse);
         if (termsDecoded['data'] == null || termsDecoded['data'].isEmpty) return [];
 
-        // Legutolsó félév kiválasztása
-        String activeTermId = termsDecoded['data'].last['value'];
+        // Legutolsó félév kiválasztása (kronologikusan rendezve, mert egyes egyetemek fordítva küldik)
+        final terms = NeptunTermOrder.sortOldestFirst(termsDecoded['data'] as List<dynamic>);
+        String activeTermId = terms.last['value'].toString();
 
         // 2. Felvett tárgyak listájának lekérése
         final subjectsToken = await storage.DataCache.getAccessToken() ?? token;
@@ -2073,8 +2074,9 @@ class PeriodsRequest{
           return await _readCachedPeriods();
         }
 
-        // 2. Legutolsó félév (pl. "2025/26/2") kiválasztása
-        String activeTermId = termsDecoded['data'].last['value'];
+        // 2. Legutolsó félév (pl. "2025/26/2") kiválasztása kronologikusan rendezve
+        final terms = NeptunTermOrder.sortOldestFirst(termsDecoded['data'] as List<dynamic>);
+        String activeTermId = terms.last['value'].toString();
 
         // 3. Időszakok lekérése az adott félévhez
         final periodsToken = await storage.DataCache.getAccessToken() ?? token;
@@ -2788,7 +2790,7 @@ class MailRequest{
       if(subject.subjectId != null && subject.termId != null) return subject;
       if(!storage.DataCache.getIsModernApi() || (storage.DataCache.getIsDemoAccount() ?? false)) return subject;
       final terms = await _getJson('TakenSubjects/Terms');
-      final list = (terms?['data'] as List?) ?? const [];
+      final list = NeptunTermOrder.sortOldestFirst((terms?['data'] as List?) ?? const []);
       final wanted = _normalise(subject.name);
       for(final term in list.reversed){
         final termId = term['value'].toString();
@@ -2989,7 +2991,120 @@ class CalendarEntry {
   }
 }
 
+/// Chronological ordering helper for Neptun semester dropdowns.
+///
+/// Most institutions return `TakenSubjects/Terms` and `Periods/GetTerms` oldest
+/// first, whereas some (such as BME) return them newest first. Sorting by the
+/// parsed academic year and semester keeps `.last` anchored to the newest term.
+class NeptunTermOrder {
+  static final RegExp _termPattern = RegExp(
+    r'(\d{4})\s*[/\-]\s*\d{2,4}\s*[/\-]\s*(\d+)',
+  );
+
+  /// Parses `YYYY/YY/S` (or `YYYY/YYYY/S`, `YYYY-YY-S`) into a sortable integer,
+  /// returning `null` when [label] does not resemble an academic term.
+  static int? sortKey(String? label) {
+    if (label == null) return null;
+    final match = _termPattern.firstMatch(label);
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1)!);
+    final sem = int.tryParse(match.group(2)!);
+    if (year == null || sem == null) return null;
+    return year * 10 + sem;
+  }
+
+  /// Returns a new list ordered oldest-first while preserving the relative order
+  /// of ties and unparseable items.
+  static List<dynamic> sortOldestFirst(List<dynamic> rawTerms) {
+    if (rawTerms.length < 2) return List<dynamic>.from(rawTerms);
+
+    final indexed = <(int, dynamic, int?)>[];
+    var parseableCount = 0;
+    for (var i = 0; i < rawTerms.length; i++) {
+      final item = rawTerms[i];
+      final label = item is Map
+          ? (item['text'] ?? item['value'])?.toString()
+          : item?.toString();
+      final key = sortKey(label);
+      if (key != null) parseableCount++;
+      indexed.add((i, item, key));
+    }
+
+    if (parseableCount < 2) return List<dynamic>.from(rawTerms);
+
+    indexed.sort((a, b) {
+      final ka = a.$3;
+      final kb = b.$3;
+      if (ka != null && kb != null) {
+        final cmp = ka.compareTo(kb);
+        if (cmp != 0) return cmp;
+      } else if (ka == null && kb != null) {
+        return -1;
+      } else if (ka != null && kb == null) {
+        return 1;
+      }
+      return a.$1.compareTo(b.$1);
+    });
+
+    return [for (final entry in indexed) entry.$2];
+  }
+}
+
 class CashinEntry{
+  static const Set<String> _cancelledStatuses = {
+    'törölt',
+    'érvénytelen',
+    'érvénytelenített',
+    'sztornó',
+    'stornó',
+    'sztornózott',
+    'stornózott',
+    'visszavont',
+    'deleted',
+    'cancelled',
+    'canceled',
+    'invalid',
+    'void',
+    'voided',
+    'revoked',
+    'storno',
+    'gelöscht',
+    'storniert',
+    'ungültig',
+    'widerrufen',
+  };
+
+  static const Set<String> _settledStatuses = {
+    'teljesített',
+    'pénzügyileg igazolt',
+    'kifizetett',
+    'kiutalva',
+    'jóváhagyott',
+    'completed',
+    'fulfilled',
+    'paid',
+    'paid out',
+    'transferred',
+    'approved',
+    'financially certified',
+    'financially verified',
+    'erfüllt',
+    'erledigt',
+    'bezahlt',
+    'ausgezahlt',
+    'überwiesen',
+    'genehmigt',
+    'finanziell bestätigt',
+  };
+
+  static bool isCancelledStatus(String raw) =>
+      _cancelledStatuses.contains(raw.toLowerCase().trim());
+
+  static bool isDoneStatus(String raw) {
+    final s = raw.toLowerCase().trim();
+    return _cancelledStatuses.contains(s) || _settledStatuses.contains(s);
+  }
+
   late String ID;
   late int ammount;
   late int dueDateMs;
@@ -3001,36 +3116,77 @@ class CashinEntry{
 
   CashinEntry(this.ammount, this.dueDateMs, this.comment, this.ID, String completedStatus){
     status = completedStatus;
-    final s = completedStatus.toLowerCase().trim();
-    if(s == 'teljesített' ||
-        s == 'törölt' ||
-        s == 'pénzügyileg igazolt' ||
-        s == 'kifizetett' ||
-        s == 'kiutalva' ||
-        s == 'jóváhagyott'){
-      completed = true;
-    }
+    completed = isDoneStatus(completedStatus);
   }
 
   /// University-to-student payouts (such as scholarships) arrive from the
   /// modern transactions endpoint with `sign == '-'` (`ammount < 0`).
   bool get isPayout => ammount < 0;
 
-  bool get isCancelled => status.toLowerCase().trim() == 'törölt';
+  bool get isCancelled => isCancelledStatus(status);
 
-  /// Neptun only ever answers in Hungarian, so the raw status is kept for the
-  /// logic above and translated here purely for display.
+  /// Translates known Neptun status strings across HU/EN/DE for display while
+  /// keeping unknown verbatim statuses intact.
   String get statusLabel{
     switch(status.toLowerCase().trim()){
-      case 'aktív': return _demoText('aktív', 'active');
-      case 'teljesített': return _demoText('teljesített', 'paid');
-      case 'törölt': return _demoText('törölt', 'cancelled');
-      case 'pénzügyileg igazolt': return _demoText('pénzügyileg igazolt', 'financially confirmed');
-      case 'kifizetett': return _demoText('kifizetett', 'paid out');
-      case 'kiutalva': return _demoText('kiutalva', 'transferred');
-      case 'jóváhagyott': return _demoText('jóváhagyott', 'approved');
-      case 'utalás alatt': return _demoText('utalás alatt', 'in transfer');
-      default: return status;
+      case 'aktív':
+      case 'active':
+      case 'aktiv':
+        return _demoText('aktív', 'active');
+      case 'teljesített':
+      case 'completed':
+      case 'fulfilled':
+      case 'paid':
+      case 'erfüllt':
+      case 'erledigt':
+      case 'bezahlt':
+        return _demoText('teljesített', 'paid');
+      case 'törölt':
+      case 'deleted':
+      case 'cancelled':
+      case 'canceled':
+      case 'gelöscht':
+        return _demoText('törölt', 'cancelled');
+      case 'érvénytelen':
+      case 'invalid':
+      case 'ungültig':
+        return _demoText('érvénytelen', 'invalid');
+      case 'érvénytelenített':
+      case 'void':
+      case 'voided':
+        return _demoText('érvénytelenített', 'voided');
+      case 'sztornó':
+      case 'stornó':
+      case 'sztornózott':
+      case 'stornózott':
+      case 'storno':
+      case 'storniert':
+        return _demoText('sztornózott', 'voided');
+      case 'visszavont':
+      case 'revoked':
+      case 'widerrufen':
+        return _demoText('visszavont', 'revoked');
+      case 'pénzügyileg igazolt':
+      case 'financially certified':
+      case 'financially verified':
+      case 'finanziell bestätigt':
+        return _demoText('pénzügyileg igazolt', 'financially confirmed');
+      case 'kifizetett':
+      case 'paid out':
+      case 'ausgezahlt':
+        return _demoText('kifizetett', 'paid out');
+      case 'kiutalva':
+      case 'transferred':
+      case 'überwiesen':
+        return _demoText('kiutalva', 'transferred');
+      case 'jóváhagyott':
+      case 'approved':
+      case 'genehmigt':
+        return _demoText('jóváhagyott', 'approved');
+      case 'utalás alatt':
+        return _demoText('utalás alatt', 'in transfer');
+      default:
+        return status;
     }
   }
 
@@ -3051,6 +3207,7 @@ class CashinEntry{
     ID = data[4];
     // Caches written before the status was kept only have five fields.
     status = data.length > 5 ? data[5] : (completed ? 'Teljesített' : '');
+    if (!completed && isDoneStatus(status)) completed = true;
     return this;
   }
 }
