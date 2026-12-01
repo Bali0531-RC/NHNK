@@ -21,6 +21,7 @@ import '../storage.dart';
 import '../timetable_sync.dart';
 import '../Misc/emojirich_text.dart';
 import '../Pages/startup_page.dart';
+import 'authenticator_page.dart';
 import 'hidden_classes_page.dart';
 import 'timetable_share_page.dart';
 
@@ -1153,6 +1154,34 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             onTap: () {
               AppHaptics.lightImpact();
               _showTotpSecretDialog();
+            },
+          ),
+          ListTile(
+            title: Text(
+              _t("2FA kódgenerátor", "2FA code generator"),
+              style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _t(
+                "Élő 6 jegyű kódok és QR-export webes Neptun belépéshez",
+                "Live 6-digit codes and QR export for web Neptun sign-in",
+              ),
+              style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+            ),
+            trailing: Icon(
+              Icons.shield_outlined,
+              color: AppColors.getTheme().secondary,
+            ),
+            onTap: () {
+              AppHaptics.lightImpact();
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AuthenticatorPage()),
+              ).then((_) {
+                if (mounted) {
+                  setState(() => _hasTotpSecret = DataCache.hasTotpSecret());
+                }
+              });
             },
           ),
           const SizedBox(height: 40),

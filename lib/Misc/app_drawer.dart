@@ -13,6 +13,7 @@ import '../background_worker.dart';
 import '../startup_trace.dart';
 import '../Pages/settings_page.dart';
 import '../Pages/about_page.dart';
+import '../Pages/authenticator_page.dart';
 import '../Pages/documents_page.dart';
 import '../Pages/profile_page.dart';
 import '../Pages/questionnaires_page.dart';
@@ -184,6 +185,21 @@ class AppDrawer extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (context) => const QuestionnairesPage()),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.key_rounded, color: theme.textColor),
+                    title: Text(
+                      _t('2FA kódgenerátor', '2FA Authenticator'),
+                      style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const AuthenticatorPage()),
                       );
                     },
                   ),

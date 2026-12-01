@@ -64,6 +64,56 @@ class Totp {
     return r;
   }
 
+  /// Remaining whole seconds (`1..period`) in the current TOTP window.
+  static int remainingSeconds({DateTime? at, int period = 30}) {
+    final seconds = (at ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+    return period - (seconds % period);
+  }
+
+  /// Remaining fraction (`0.0..1.0`) of the current TOTP window.
+  static double windowProgress({DateTime? at, int period = 30}) {
+    final periodMs = period * 1000;
+    final ms = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    return (periodMs - (ms % periodMs)) / periodMs;
+  }
+
+  /// Generates the upcoming TOTP code for the next [period] window.
+  static String? generateNext(
+    String secret, {
+    DateTime? at,
+    int period = 30,
+    int digits = 6,
+  }) {
+    final base = at ?? DateTime.now();
+    return generate(
+      secret,
+      at: base.add(Duration(seconds: period)),
+      period: period,
+      digits: digits,
+    );
+  }
+
+  /// Inserts a midpoint space in 6-digit codes for easier visual scanning.
+  static String formatCode(String code) {
+    if (code.length == 6) {
+      return '${code.substring(0, 3)} ${code.substring(3)}';
+    }
+    return code;
+  }
+
+  /// Builds a standard `otpauth://totp/...` URI for QR backup or transfer.
+  static String buildOtpAuthUri({
+    required String secret,
+    String account = 'Neptun',
+    String issuer = 'NHNK',
+  }) {
+    final cleaned = extractSecret(secret) ??
+        secret.replaceAll(RegExp(r'[\s-]'), '').replaceAll('=', '').toUpperCase();
+    final label = Uri.encodeComponent('$issuer:$account');
+    final encIssuer = Uri.encodeComponent(issuer);
+    return 'otpauth://totp/$label?secret=$cleaned&issuer=$encIssuer&algorithm=SHA1&digits=6&period=30';
+  }
+
   /// Accepts the raw base32 secret or a full otpauth:// URI copied from Neptun.
   static String? extractSecret(String input) {
     final trimmed = input.trim();
