@@ -505,25 +505,51 @@ async function periodsOf(ids: string[]): Promise<PeriodEntry[]> {
   return out;
 }
 
-// first teaching monday, same hack as the android app. neptun now answers in the app language so match all three
+const WEEK_MS = 7 * 86_400_000;
+
+function mondayAt(ms: number, extraWeeks = 0): number {
+  const d = new Date(ms);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + extraWeeks * 7);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+const pickPeriod = (periods: PeriodEntry[], re: RegExp, now: number) =>
+  periods.filter((p) => re.test(p.name.toLowerCase()) && p.fromMs <= now).sort((a, b) => b.fromMs - a.fromMs)[0];
+
+const STUDY = /szorgalmi időszak|study period|teaching period|term time|lecture period|vorlesungszeit/;
+
+// the study period straight from neptun: its first monday is week 1, its last week is the last one.
+// a weekend start belongs to the week after
+function studyWeeks(periods: PeriodEntry[], now: number): { firstMs: number; weeks: number } | null {
+  const study = pickPeriod(periods, STUDY, now);
+  if (!study) return null;
+  const day = new Date(study.fromMs).getDay();
+  const firstMs = mondayAt(study.fromMs, day === 0 || day === 6 ? 1 : 0);
+  const weeks = Math.floor((mondayAt(study.toMs) - firstMs) / WEEK_MS) + 1;
+  return weeks >= 8 && weeks <= 20 ? { firstMs, weeks } : null;
+}
+
+// first teaching monday. the study period when neptun has one, the old android guesses otherwise
 export function firstStudyWeekMs(periods: PeriodEntry[], now = Date.now()): number | null {
-  const pick = (re: RegExp) =>
-    periods.filter((p) => re.test(p.name.toLowerCase()) && p.fromMs <= now).sort((a, b) => b.fromMs - a.fromMs)[0];
-  const monday = (ms: number, extraWeeks: number) => {
-    const d = new Date(ms);
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + extraWeeks * 7);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  };
-  const final = pick(/végleges tárgyjelentkezés|final (subject|course) registration|endgültige (fach|kurs)anmeldung/);
-  if (final) return monday(final.toMs, 0);
-  const study = pick(/szorgalmi időszak|study period|teaching period|term time|lecture period|vorlesungszeit/);
-  if (study) {
-    const day = new Date(study.fromMs).getDay();
-    return monday(study.fromMs, day === 0 || day === 6 ? 1 : 0);
-  }
-  const reg = pick(/bejelentkezési időszak|registration period|anmeldezeitraum/);
-  return reg ? monday(reg.toMs, 1) : null;
+  const study = studyWeeks(periods, now);
+  if (study) return study.firstMs;
+  const final = pickPeriod(periods, /végleges tárgyjelentkezés|final (subject|course) registration|endgültige (fach|kurs)anmeldung/, now);
+  if (final) return mondayAt(final.toMs);
+  const reg = pickPeriod(periods, /bejelentkezési időszak|registration period|anmeldezeitraum/, now);
+  return reg ? mondayAt(reg.toMs, 1) : null;
+}
+
+// how many teaching weeks the bar spans. study period end first, start of the exam period as the fallback
+export function teachingWeeks(periods: PeriodEntry[], firstMs: number, now = Date.now()): number | null {
+  const study = studyWeeks(periods, now);
+  if (study && study.firstMs === firstMs) return study.weeks;
+  const exam = periods
+    .filter((p) => /vizsgaid[őo]szak|exam(ination)? period|prüfungszeit|prüfungszeitraum/i.test(p.name) && p.fromMs > firstMs)
+    .sort((a, b) => a.fromMs - b.fromMs)[0];
+  if (!exam) return null;
+  const weeks = Math.round((exam.fromMs - firstMs) / WEEK_MS);
+  return weeks >= 8 && weeks <= 20 ? weeks : null;
 }
 
 // ---- messages -------------------------------------------------------------------------

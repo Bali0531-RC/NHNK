@@ -3,14 +3,15 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { sameDay } from '@/lib/format';
 import { log } from '@/neptun/log';
+import { Store } from '@/neptun/storage';
 
-// zh / quiz the user adds by hand. lives only on this phone, photos copied into our own folder
+// zh / quiz the user adds by hand. kept per account in the keychain, attachments in that account's folder
 export type ManualExam = {
   id: string;
   title: string;
   notes: string;
   atMs: number;
-  photos: string[]; // file names inside the exams folder
+  photos: string[]; // attachment file names inside the account's exams folder, images and any other file
   remindEvening: boolean;
   remindHour: boolean;
   // the lesson it hangs on. instance id first, normalized title + start as fallback when neptun reshuffles ids
@@ -18,65 +19,121 @@ export type ManualExam = {
 };
 
 const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
+const safe = (u: string) => u.toUpperCase().replace(/[^A-Za-z0-9]/g, '_');
 
-const dir = () => new Directory(Paths.document, 'exams');
-const indexFile = () => new File(dir(), 'exams.json');
+const root = () => new Directory(Paths.document, 'exams');
+const accountDir = (user: string) => new Directory(root(), safe(user));
+// before accounts, everything sat right in the root folder
+const legacyIndex = () => new File(root(), 'exams.json');
 
 let exams: ManualExam[] = [];
-let loaded = false;
-let loading: Promise<void> | null = null;
+let account: string | null = null;
+let loadedFor: string | null | undefined;
+let pending: { user: string | null; p: Promise<void> } | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((fn) => fn());
 }
 
-export async function loadExams(): Promise<ManualExam[]> {
-  if (loaded) return exams;
-  loading ??= (async () => {
-    try {
-      const f = indexFile();
-      if (f.exists) {
-        const parsed = JSON.parse(await f.text()) as unknown;
-        if (Array.isArray(parsed)) exams = parsed as ManualExam[];
+function parse(raw: string): ManualExam[] {
+  const parsed = JSON.parse(raw) as unknown;
+  return Array.isArray(parsed) ? (parsed as ManualExam[]) : [];
+}
+
+// the pre-account list belonged to whoever was signed in, it moves under them once
+async function adoptLegacy(user: string): Promise<ManualExam[]> {
+  const f = legacyIndex();
+  if (!f.exists) return [];
+  const list = parse(await f.text());
+  const d = accountDir(user);
+  if (!d.exists) d.create({ intermediates: true });
+  for (const x of list)
+    for (const name of x.photos) {
+      try {
+        const src = new File(root(), name);
+        if (src.exists) src.move(d);
+      } catch (err) {
+        log.warn('exams', 'attachment move failed', err);
       }
+    }
+  await Store.setExams(user, JSON.stringify(list));
+  f.delete();
+  return list;
+}
+
+async function read(user: string | null): Promise<void> {
+  let list: ManualExam[] = [];
+  if (user) {
+    try {
+      const raw = await Store.getExams(user);
+      list = raw ? parse(raw) : await adoptLegacy(user);
     } catch (err) {
       log.warn('exams', 'load failed', err);
     }
-    loaded = true;
-    emit();
-  })();
-  await loading;
+  }
+  if (pending?.user !== user) return;
+  account = user;
+  exams = list;
+  loadedFor = user;
+  emit();
+}
+
+export async function loadExams(): Promise<ManualExam[]> {
+  const user = await Store.getUsername();
+  if (loadedFor === user) return exams;
+  if (!pending || pending.user !== user) pending = { user, p: read(user) };
+  await pending.p;
   return exams;
 }
 
+// sign in / out swaps the list to the new account
+export function reloadExams(): void {
+  loadedFor = undefined;
+  pending = null;
+  account = null;
+  exams = [];
+  emit();
+  void loadExams();
+}
+
 async function persist() {
+  if (!account) return;
   try {
-    const d = dir();
-    if (!d.exists) d.create({ intermediates: true });
-    const f = indexFile();
-    if (!f.exists) f.create();
-    await f.write(JSON.stringify(exams));
+    await Store.setExams(account, JSON.stringify(exams));
   } catch (err) {
     log.warn('exams', 'save failed', err);
   }
 }
 
+const dir = () => (account ? accountDir(account) : new Directory(root(), '_'));
+
 export function photoUri(name: string): string {
   return new File(dir(), name).uri;
 }
 
-// copies a picked image in so it survives the picker's temp cleanup
-export async function importPhoto(uri: string): Promise<string | null> {
+const IMAGE = /\.(jpe?g|png|heic|heif|gif|webp|bmp|tiff?)$/i;
+export const isImage = (name: string) => IMAGE.test(name);
+
+// stored as <stamp>--<original name>, old photos have no original name
+export function attachmentLabel(name: string): string {
+  const i = name.indexOf('--');
+  return i === -1 ? name : name.slice(i + 2);
+}
+
+// copies a picked file in so it survives the picker's temp cleanup
+export async function importPhoto(uri: string, original?: string): Promise<string | null> {
   try {
+    await loadExams();
     const d = dir();
     if (!d.exists) d.create({ intermediates: true });
-    const ext = (uri.split('?')[0].split('.').pop() || 'jpg').toLowerCase().slice(0, 5);
-    const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const base = (original ?? decodeURIComponent(uri.split('?')[0].split('/').pop() ?? '')).replace(/[\\/:*?"<>|]/g, '_').slice(-80);
+    const name = original ? `${stamp}--${base}` : `${stamp}.${(base.split('.').pop() || 'jpg').toLowerCase().slice(0, 5)}`;
     await new File(uri).copy(new File(d, name));
     return name;
   } catch (err) {
-    log.warn('exams', 'photo import failed', err);
+    log.warn('exams', 'attachment import failed', err);
     return null;
   }
 }
@@ -86,7 +143,7 @@ export function deletePhotoFile(name: string) {
     const f = new File(dir(), name);
     if (f.exists) f.delete();
   } catch (err) {
-    log.warn('exams', 'photo delete failed', err);
+    log.warn('exams', 'attachment delete failed', err);
   }
 }
 
@@ -107,13 +164,27 @@ export async function removeExam(id: string): Promise<void> {
   await persist();
 }
 
-// sign out wipes it, notes can be personal
-export async function clearExams(): Promise<void> {
+// one account's list and files, the demo uses it so it starts clean every time
+export async function forgetExams(user: string): Promise<void> {
+  await Store.setExams(user, null);
+  try {
+    const d = accountDir(user);
+    if (d.exists) d.delete();
+  } catch (err) {
+    log.warn('exams', 'forget failed', err);
+  }
+  if (account && safe(account) === safe(user)) reloadExams();
+}
+
+// reset app: every account's files. the keychain side goes with Store.clearAll
+export async function wipeAllExams(): Promise<void> {
   exams = [];
-  loaded = true;
+  account = null;
+  loadedFor = undefined;
+  pending = null;
   emit();
   try {
-    const d = dir();
+    const d = root();
     if (d.exists) d.delete();
   } catch (err) {
     log.warn('exams', 'clear failed', err);

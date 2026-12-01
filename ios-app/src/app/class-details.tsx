@@ -87,7 +87,7 @@ export default function ClassDetails() {
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
               {[
                 `${fmtLongDate(x.atMs, lang)} ${hhmm(x.atMs)}`,
-                x.photos.length ? `${x.photos.length} ${tx.v2.exams.photos.toLowerCase()}` : '',
+                x.photos.length ? tx.v2.exams.attachments(x.photos.length) : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}

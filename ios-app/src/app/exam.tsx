@@ -19,13 +19,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useTheme } from '@/hooks/use-theme';
 import { useI18n } from '@/i18n';
-import { importPhoto, isLoose, newExamId, photoUri, removeExam, saveExam, useExams, type ManualExam } from '@/lib/exams';
+import { attachmentLabel, importPhoto, isImage, isLoose, newExamId, photoUri, removeExam, saveExam, useExams, type ManualExam } from '@/lib/exams';
 import { iosMajor } from '@/lib/ios';
 import { ensurePermission, rescheduleReminders } from '@/lib/notifications';
 import { loadPrefs } from '@/providers/preferences';
@@ -66,6 +66,22 @@ export default function ExamEditor() {
     if (names.length) {
       notify();
       setPhotos((cur) => [...cur, ...names]);
+    }
+  };
+
+  // any file from files, icloud drive etc. the picker hands back a temp copy, we keep our own
+  const addFiles = async () => {
+    selection();
+    try {
+      const res = await File.pickFileAsync({ multipleFiles: true });
+      if (res.canceled) return;
+      const names = (await Promise.all(res.result.map((f) => importPhoto(f.uri, f.name)))).filter((x): x is string => !!x);
+      if (names.length) {
+        notify();
+        setPhotos((cur) => [...cur, ...names]);
+      }
+    } catch {
+      // picker closed or the file couldnt be read
     }
   };
 
@@ -140,11 +156,30 @@ export default function ExamEditor() {
                       {photos.map((name) => (
                         <View key={name}>
                           <Pressable onPress={() => void new File(photoUri(name)).preview().catch(() => {})}>
-                            <Image
-                              source={{ uri: photoUri(name) }}
-                              style={{ width: 84, height: 84, borderRadius: 12 }}
-                              contentFit="cover"
-                            />
+                            {isImage(name) ? (
+                              <Image
+                                source={{ uri: photoUri(name) }}
+                                style={{ width: 84, height: 84, borderRadius: 12 }}
+                                contentFit="cover"
+                              />
+                            ) : (
+                              <View
+                                style={{
+                                  width: 84,
+                                  height: 84,
+                                  borderRadius: 12,
+                                  backgroundColor: c.fill,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 6,
+                                  padding: 6,
+                                }}>
+                                <SymbolView name="doc.fill" size={26} tintColor={c.textSecondary} />
+                                <Text numberOfLines={2} style={{ color: c.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                                  {attachmentLabel(name)}
+                                </Text>
+                              </View>
+                            )}
                           </Pressable>
                           <Pressable
                             hitSlop={8}
@@ -162,6 +197,7 @@ export default function ExamEditor() {
                   </RNHostView>
                 ) : null}
                 <Button label={s.addPhoto} systemImage="photo.badge.plus" onPress={() => void addPhotos()} />
+                <Button label={s.addFile} systemImage="doc.badge.plus" onPress={() => void addFiles()} />
               </Section>
 
               <Section title={s.remind} footer={note(s.localNote)}>

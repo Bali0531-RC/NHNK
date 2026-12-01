@@ -15,7 +15,7 @@ import { I18nProvider } from '@/i18n';
 import { useNotificationSync } from '@/lib/notifications';
 import { useReviewPrompt } from '@/lib/review';
 import { needsInstallWipe, prepareInstall } from '@/lib/wipe';
-import { migrateKeychain } from '@/neptun/storage';
+import { migrateAccountData, migrateKeychain } from '@/neptun/storage';
 import LoginScreen from './login';
 import { AppLockProvider, useAppLock } from '@/providers/app-lock';
 import { AuthProvider, useAuth } from '@/providers/auth';
@@ -29,7 +29,8 @@ export default function RootLayout() {
   useEffect(() => {
     void prepareInstall()
       .finally(() => setReady(true))
-      .then(() => migrateKeychain(['nhnk.prefs.v2', 'nhnk.pref.lang']));
+      .then(() => migrateKeychain(['nhnk.prefs.v2', 'nhnk.pref.lang']))
+      .then(migrateAccountData);
   }, []);
   if (!ready) return null;
   return (

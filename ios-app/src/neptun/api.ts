@@ -102,7 +102,7 @@ async function authenticateModern(
       log.info('login', 'server requires 2FA');
       await Store.setInstituteUrl(baseUrl);
 
-      const secret = await Store.getTotpSecret();
+      const secret = await Store.getTotpSecret(username);
       if (secret) {
         const code = generateTotp(secret);
         if (code && (await submitTwoFactorCode(username, password, code)).ok) {
@@ -234,8 +234,15 @@ export async function login(
     return { kind: 'failed', message: null, legacy: true };
   }
 
-  log.info('login', 'authenticating against modern /api');
-  return authenticateModern(baseUrl, username, password);
+  // schools like elte run several nodes. only an unreachable node moves on, a rejected password never retries
+  const nodes = [baseUrl, ...institute.fallbacks.map((u) => normalizeInstituteUrl(u).baseUrl)];
+  let outcome: LoginOutcome = { kind: 'network' };
+  for (const [i, node] of nodes.entries()) {
+    log.info('login', `authenticating against modern /api (node ${i + 1}/${nodes.length})`);
+    outcome = await authenticateModern(node, username, password);
+    if (outcome.kind !== 'network') break;
+  }
+  return outcome;
 }
 
 // one shot password re-login after renewal failed. NEVER loop this, neptun counts every miss

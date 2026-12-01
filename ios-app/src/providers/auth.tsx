@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { clearExams } from '@/lib/exams';
+import { forgetExams, reloadExams } from '@/lib/exams';
 import { login as neptunLogin, submitTwoFactorCode } from '@/neptun/api';
 import { clearCache } from '@/neptun/cache';
 import { bumpSessionGeneration, resetAuthFailures, setOnSessionExpired, type ExpiryReason } from '@/neptun/client';
@@ -34,6 +34,7 @@ function resetSessionData(wipe = true): void {
   invalidateTrainingId();
   bumpSessionGeneration();
   if (wipe) clearCache();
+  reloadExams();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -142,16 +143,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInDemo = useCallback(() => {
     resetSessionData();
-    void Store.setIsDemo(true);
-    void Store.setUsername('DEMO');
+    // exams load for whoever is stored, so swap after the username is written
+    void Store.setIsDemo(true)
+      .then(() => Store.setUsername('DEMO'))
+      .then(reloadExams);
     setIsDemo(true);
     setPendingTwoFactor(null);
     setStatus('signedIn');
   }, []);
 
+  // the account's exams and 2fa key stay for the next sign in, the demo ones dont
   const signOut = useCallback(async () => {
+    if (await Store.getIsDemo()) await forgetExams('DEMO');
     await Store.clear();
-    await clearExams();
     resetSessionData();
     setPendingTwoFactor(null);
     setReauth(false);

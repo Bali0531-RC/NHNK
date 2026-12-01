@@ -43,7 +43,7 @@ import { DAY_MS, fmtDate, fmtDuration, hhmm, sameDay } from '@/lib/format';
 import { pickCheer } from '@/lib/cheer';
 import { defaultExamTime, examsFor, isLoose, useExams, type ManualExam } from '@/lib/exams';
 import { iosMajor } from '@/lib/ios';
-import { firstStudyWeekMs, getPeriods, getSubjects, getWeek, mondayOf, type ClassEntry, type PeriodEntry } from '@/neptun/data';
+import { firstStudyWeekMs, getPeriods, getSubjects, getWeek, mondayOf, teachingWeeks, type ClassEntry, type PeriodEntry } from '@/neptun/data';
 import { usePreferences } from '@/providers/preferences';
 
 const FALLBACK_WEEKS = 14;
@@ -83,16 +83,6 @@ function greetingKey(hour: number): 'morning' | 'day' | 'evening' | 'night' {
   return 'night';
 }
 
-// Teaching weeks run from the first study week to the start of the exam period.
-function teachingWeeks(periods: PeriodEntry[], firstWeek: number): number {
-  const exam = periods
-    .filter((p) => /vizsgaid[őo]szak|exam(ination)? period|prüfungszeit|prüfungszeitraum/i.test(p.name) && p.fromMs > firstWeek)
-    .sort((a, b) => a.fromMs - b.fromMs)[0];
-  if (!exam) return FALLBACK_WEEKS;
-  const weeks = Math.round((exam.fromMs - firstWeek) / (7 * DAY_MS));
-  return weeks >= 8 && weeks <= 20 ? weeks : FALLBACK_WEEKS;
-}
-
 function useWeekQuery(mondayMs: number) {
   const d = new Date(mondayMs);
   const key = `week.${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -128,7 +118,7 @@ export default function CalendarScreen() {
   const { refreshing, onRefresh } = useRefresh(() => Promise.all([week.refresh(), prev.refresh(), next.refresh(), periods.refresh()]));
 
   const firstWeek = periods.data ? firstStudyWeekMs(periods.data, now) : null;
-  const total = firstWeek != null && periods.data ? teachingWeeks(periods.data, firstWeek) : FALLBACK_WEEKS;
+  const total = (firstWeek != null && periods.data ? teachingWeeks(periods.data, firstWeek, now) : null) ?? FALLBACK_WEEKS;
   const eduWeek = firstWeek != null ? Math.floor((monday - firstWeek) / (7 * DAY_MS)) + 1 + weekShift : null;
   const inTerm = eduWeek != null && eduWeek >= 1 && eduWeek <= total;
   // Inside the current week the bar also moves with the days, so it creeps instead of jumping.
@@ -695,7 +685,7 @@ function LooseExamCard({ exam, now, index }: { exam: ManualExam; now: number; in
   const { tx } = useI18n();
   const { selection } = useHaptics();
   const past = exam.atMs < now - 30 * 60000;
-  const sub = [tx.v2.exams.badge, exam.photos.length ? `${exam.photos.length} ${tx.v2.exams.photos.toLowerCase()}` : '']
+  const sub = [tx.v2.exams.badge, exam.photos.length ? tx.v2.exams.attachments(exam.photos.length) : '']
     .filter(Boolean)
     .join(' · ');
   return (

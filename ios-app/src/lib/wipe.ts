@@ -3,12 +3,12 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 
-import { clearExams } from '@/lib/exams';
+import { wipeAllExams } from '@/lib/exams';
 import { clearCache } from '@/neptun/cache';
 import { log } from '@/neptun/log';
 import { Store } from '@/neptun/storage';
 
-// ui prefs, language, ota guard. the auth keys go through Store.clear
+// ui prefs, language, ota guard. the auth and per account keys go through Store.clearAll
 const EXTRA_KEYS = [
   'nhnk.prefs.v2',
   'nhnk.pref.themeMode',
@@ -23,7 +23,7 @@ const MARKER = '.nhnk-installed';
 const marker = () => new File(Paths.document, MARKER);
 
 async function wipeKeychain(): Promise<void> {
-  await Store.clear();
+  await Store.clearAll();
   await Promise.all(EXTRA_KEYS.map((k) => SecureStore.deleteItemAsync(k).catch(() => {})));
 }
 
@@ -51,7 +51,7 @@ export async function prepareInstall(): Promise<void> {
 export async function eraseEverything(): Promise<void> {
   await wipeKeychain();
   clearCache();
-  await clearExams();
+  await wipeAllExams();
   try {
     for (const item of Paths.document.list()) if (item.name !== MARKER) item.delete();
   } catch (err) {

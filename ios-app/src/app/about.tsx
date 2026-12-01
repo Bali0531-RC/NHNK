@@ -18,6 +18,9 @@ const logo = require('../../assets/images/nhnk-logo.png');
 
 const PUBLISHER_URL = 'https://apps.apple.com/developer/id1822126360';
 
+// hungarian puts the family name first, en and de dont
+const person = (family: string, given: string, lang: string) => (lang === 'hu' ? `${family} ${given}` : `${given} ${family}`);
+
 type Row = { icon: ComponentProps<typeof SymbolView>['name']; label: string; sub?: string; url: string };
 
 export default function AboutScreen() {
@@ -56,9 +59,9 @@ export default function AboutScreen() {
   };
 
   const credits: Row[] = [
-    { icon: 'person', label: 'Turi Balázs (Bali0531)', sub: t.settings.creditsNhnk, url: 'https://github.com/Bali0531-RC' },
-    { icon: 'person', label: 'Kurucz Zoltán (zoligamer)', sub: t.settings.creditsNeptunMobile, url: 'https://github.com/zoligamer' },
-    { icon: 'person', label: 'Dömötör Dávid (domedav)', sub: t.settings.creditsNeptun2, url: 'https://github.com/domedav' },
+    { icon: 'person', label: `${person('Turi', 'Balázs', lang)} (Bali0531)`, sub: t.settings.creditsNhnk, url: 'https://github.com/Bali0531-RC' },
+    { icon: 'person', label: `${person('Kurucz', 'Zoltán', lang)} (zoligamer)`, sub: t.settings.creditsNeptunMobile, url: 'https://github.com/zoligamer' },
+    { icon: 'person', label: `${person('Dömötör', 'Dávid', lang)} (domedav)`, sub: t.settings.creditsNeptun2, url: 'https://github.com/domedav' },
   ];
   const links: Row[] = [
     { icon: 'globe', label: tx.about.website, url: 'https://nhnk.hu' },
@@ -112,7 +115,7 @@ export default function AboutScreen() {
       </Card>
 
       <Section title={t.settings.developer}>
-        <LinkRow row={{ icon: 'app.badge', label: t.settings.moreFromDev, sub: 'Marcell Béres', url: PUBLISHER_URL }} onPress={openUrl} />
+        <LinkRow row={{ icon: 'app.badge', label: t.settings.moreFromDev, sub: person('Béres', 'Marcell', lang), url: PUBLISHER_URL }} onPress={openUrl} />
       </Section>
 
       <Section title={t.settings.credits}>
