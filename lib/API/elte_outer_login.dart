@@ -1,0 +1,888 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'totp.dart';
+
+enum ElteAuthStatus { ok, twoFactorRequired, failed, networkError }
+
+class ElteHtmlForm {
+  final String action;
+  final Map<String, String> hiddenFields;
+  final String? codeFieldName;
+
+  const ElteHtmlForm({
+    required this.action,
+    required this.hiddenFields,
+    this.codeFieldName,
+  });
+}
+
+class EltePendingSession {
+  final ElteCookieJar cookies;
+  final ElteHtmlForm twoFactorForm;
+  final Uri twoFactorPageUri;
+  final String fallbackBaseUrl;
+  final String username;
+
+  const EltePendingSession({
+    required this.cookies,
+    required this.twoFactorForm,
+    required this.twoFactorPageUri,
+    required this.fallbackBaseUrl,
+    required this.username,
+  });
+}
+
+class ElteAuthOutcome {
+  final ElteAuthStatus status;
+  final String? accessToken;
+  final String? resolvedBaseUrl;
+  final http.Response? outerLoginResponse;
+  final String? message;
+  final EltePendingSession? pendingSession;
+
+  const ElteAuthOutcome({
+    required this.status,
+    this.accessToken,
+    this.resolvedBaseUrl,
+    this.outerLoginResponse,
+    this.message,
+    this.pendingSession,
+  });
+}
+
+/// Minimal in-memory cookie jar that safely handles comma-joined `set-cookie`
+/// headers containing HTTP `expires=Thu, 01 Jan 1970 00:00:00 GMT` dates.
+class ElteCookieJar {
+  static const Set<String> _cookieAttributes = {
+    'expires',
+    'path',
+    'domain',
+    'samesite',
+    'max-age',
+    'secure',
+    'httponly',
+    'priority',
+  };
+
+  final Map<String, String> _cookies = <String, String>{};
+
+  ElteCookieJar([Map<String, String>? initial]) {
+    if (initial != null) _cookies.addAll(initial);
+  }
+
+  Map<String, String> get cookies => Map<String, String>.unmodifiable(_cookies);
+
+  ElteCookieJar clone() => ElteCookieJar(_cookies);
+
+  void addFromSetCookieHeader(String? header) {
+    if (header == null || header.trim().isEmpty) return;
+
+    // Split multiple Set-Cookie entries joined with ',' by package:http without
+    // breaking inside "expires=Thu, 01 Jan 1970 ... GMT".
+    final rawCookies = header.split(RegExp(r',(?=\s*[^;=,\s]+=)'));
+    for (final raw in rawCookies) {
+      final parts = raw.split(';');
+      if (parts.isEmpty) continue;
+
+      final nameValue = parts.first.trim();
+      final eq = nameValue.indexOf('=');
+      if (eq <= 0) continue;
+
+      final name = nameValue.substring(0, eq).trim();
+      if (_cookieAttributes.contains(name.toLowerCase())) continue;
+      final value = nameValue.substring(eq + 1).trim();
+
+      var deleted = value.isEmpty;
+      for (final attr in parts.skip(1)) {
+        final trimmed = attr.trim().toLowerCase();
+        if (trimmed.startsWith('expires=') && trimmed.contains('1970')) {
+          deleted = true;
+          break;
+        }
+        if (trimmed.startsWith('max-age=')) {
+          final age = int.tryParse(trimmed.substring('max-age='.length).trim());
+          if (age != null && age <= 0) {
+            deleted = true;
+            break;
+          }
+        }
+      }
+
+      if (deleted) {
+        _cookies.remove(name);
+      } else {
+        _cookies[name] = value;
+      }
+    }
+  }
+
+  String toHeader() =>
+      _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+}
+
+/// HTML parsers for ELTE's ASP.NET Core MVC portal ("Pótlap" / Q-tér).
+class ElteHtmlParser {
+  static final RegExp _formPattern = RegExp(
+    r'<form\b([^>]*)>([\s\S]*?)</form>',
+    caseSensitive: false,
+  );
+  static final RegExp _inputPattern = RegExp(
+    r'<input\b([^>]*)/?>',
+    caseSensitive: false,
+  );
+  static final RegExp _anchorPattern = RegExp(
+    r'<a\b([^>]*)>([\s\S]*?)</a>',
+    caseSensitive: false,
+  );
+  static final RegExp _attrPattern = RegExp(
+    r'''([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?''',
+  );
+
+  static Map<String, String> _parseAttrs(String raw) {
+    final attrs = <String, String>{};
+    for (final m in _attrPattern.allMatches(raw)) {
+      final key = (m.group(1) ?? '').toLowerCase();
+      if (key.isEmpty) continue;
+      final val = m.group(2) ?? m.group(3) ?? m.group(4) ?? '';
+      attrs[key] = _unescapeHtml(val);
+    }
+    return attrs;
+  }
+
+  static List<_ParsedForm> _parseForms(String html) {
+    final out = <_ParsedForm>[];
+    for (final m in _formPattern.allMatches(html)) {
+      final formAttrs = _parseAttrs(m.group(1) ?? '');
+      final body = m.group(2) ?? '';
+      final hidden = <String, String>{};
+      final inputs = <Map<String, String>>[];
+      for (final inp in _inputPattern.allMatches(body)) {
+        final attrs = _parseAttrs(inp.group(1) ?? '');
+        inputs.add(attrs);
+        final type = (attrs['type'] ?? '').toLowerCase();
+        final name = attrs['name'] ?? '';
+        if (type == 'hidden' && name.isNotEmpty) {
+          hidden[name] = attrs['value'] ?? '';
+        }
+      }
+      out.add(_ParsedForm(
+        action: formAttrs['action'] ?? '',
+        hiddenFields: hidden,
+        inputs: inputs,
+      ));
+    }
+    return out;
+  }
+
+  static ElteHtmlForm? findLoginForm(String html) {
+    for (final form in _parseForms(html)) {
+      final actionLower = form.action.toLowerCase();
+      if (actionLower.contains('setlanguage') ||
+          actionLower.contains('settheme')) {
+        continue;
+      }
+      var hasLogin = false;
+      var hasPassword = false;
+      for (final inp in form.inputs) {
+        final name = (inp['name'] ?? '').toLowerCase();
+        if (name == 'loginname') hasLogin = true;
+        if (name == 'password') hasPassword = true;
+      }
+      if (hasLogin && hasPassword) {
+        return ElteHtmlForm(
+          action: form.action,
+          hiddenFields: form.hiddenFields,
+        );
+      }
+    }
+    return null;
+  }
+
+  static ElteHtmlForm? findTwoFactorForm(String html) {
+    for (final form in _parseForms(html)) {
+      final actionLower = form.action.toLowerCase();
+      if (actionLower.contains('setlanguage') ||
+          actionLower.contains('settheme') ||
+          actionLower.contains('logout')) {
+        continue;
+      }
+      final visibleInputs = <String>[];
+      for (final inp in form.inputs) {
+        final name = inp['name'] ?? '';
+        if (name.isEmpty) continue;
+        final type = (inp['type'] ?? 'text').toLowerCase();
+        if (type == 'text' ||
+            type == 'number' ||
+            type == 'tel' ||
+            type == 'password') {
+          visibleInputs.add(name);
+        }
+      }
+      if (visibleInputs.isEmpty) continue;
+
+      String? picked;
+      final preferred = RegExp(
+        r'totp|code|token|otp|pin',
+        caseSensitive: false,
+      );
+      for (final name in visibleInputs) {
+        if (preferred.hasMatch(name)) {
+          picked = name;
+          break;
+        }
+      }
+      if (picked == null && visibleInputs.length == 1) {
+        picked = visibleInputs.first;
+      }
+      if (picked != null) {
+        return ElteHtmlForm(
+          action: form.action,
+          hiddenFields: form.hiddenFields,
+          codeFieldName: picked,
+        );
+      }
+    }
+    return null;
+  }
+
+  static String? findStudentWebHref(String html) {
+    String? fallbackHref;
+    for (final m in _anchorPattern.allMatches(html)) {
+      final attrs = _parseAttrs(m.group(1) ?? '');
+      final href = (attrs['href'] ?? '').trim();
+      if (href.isEmpty || href == '#' || href.startsWith('javascript:')) {
+        continue;
+      }
+      final hrefLower = href.toLowerCase();
+      if (hrefLower.endsWith('.pdf') ||
+          hrefLower.contains('/oktig/') ||
+          RegExp(r'(?:^|[/=_-])oweb(?:$|[/?#._-])').hasMatch(hrefLower) ||
+          hrefLower.contains('oktatoi')) {
+        continue;
+      }
+
+      final text = _stripTags(m.group(2) ?? '').trim();
+      if (RegExp(
+        r'\b(hallgat[oó]i\s+web|student\s+web)\b',
+        caseSensitive: false,
+      ).hasMatch(text)) {
+        return href;
+      }
+      if (fallbackHref == null &&
+          (hrefLower.contains('outerlogin') ||
+              hrefLower.contains('hweb') ||
+              hrefLower.contains('hallgato'))) {
+        fallbackHref = href;
+      }
+    }
+    return fallbackHref;
+  }
+
+  static ({String baseUrl, String guid})? extractOuterLoginTarget(Uri uri) {
+    final host = uri.host.toLowerCase();
+    if (!host.endsWith('.neptun.elte.hu')) return null;
+    final guid =
+        uri.queryParameters['guid'] ?? uri.queryParameters['GUID'] ?? '';
+    if (guid.trim().isEmpty) return null;
+    final scheme = uri.scheme.isNotEmpty ? uri.scheme : 'https';
+    return (baseUrl: '$scheme://$host', guid: guid.trim());
+  }
+
+  static ({String baseUrl, String guid})? extractOuterLoginTargetFromHtml(
+    String html,
+    Uri currentUri,
+  ) {
+    final patterns = <RegExp>[
+      RegExp(
+        r'''<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["'][^"']*?url\s*=\s*([^"'\s>]+)''',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'''window\.location(?:\.href|\.replace)?\s*(?:=|\()\s*["']([^"']+)["']''',
+        caseSensitive: false,
+      ),
+    ];
+    for (final re in patterns) {
+      for (final m in re.allMatches(html)) {
+        final raw = _unescapeHtml((m.group(1) ?? '').trim());
+        final resolved = Uri.tryParse(raw);
+        if (resolved == null) continue;
+        final hit = extractOuterLoginTarget(currentUri.resolveUri(resolved));
+        if (hit != null) return hit;
+      }
+    }
+    for (final m in _anchorPattern.allMatches(html)) {
+      final attrs = _parseAttrs(m.group(1) ?? '');
+      final raw = (attrs['href'] ?? '').trim();
+      final parsed = Uri.tryParse(raw);
+      if (parsed == null) continue;
+      final hit = extractOuterLoginTarget(currentUri.resolveUri(parsed));
+      if (hit != null) return hit;
+    }
+    return null;
+  }
+
+  static String? extractValidationError(String html) {
+    final blocks = <RegExp>[
+      RegExp(
+        r'''<div[^>]*class\s*=\s*["'][^"']*(?:validation-summary-errors|alert-danger)[^"']*["'][^>]*>([\s\S]*?)</div>''',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'''<span[^>]*class\s*=\s*["'][^"']*field-validation-error[^"']*["'][^>]*>([\s\S]*?)</span>''',
+        caseSensitive: false,
+      ),
+    ];
+    final seen = <String>{};
+    final out = <String>[];
+    for (final re in blocks) {
+      for (final m in re.allMatches(html)) {
+        final cleaned = _stripTags(m.group(1) ?? '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (cleaned.isNotEmpty && seen.add(cleaned)) {
+          out.add(cleaned);
+        }
+      }
+    }
+    return out.isEmpty ? null : out.join(' ');
+  }
+
+  static String _stripTags(String html) {
+    return _unescapeHtml(
+      html
+          .replaceAll(RegExp(r'<script[\s\S]*?</script>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<style[\s\S]*?</style>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<[^>]+>'), ' '),
+    ).replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  static String _unescapeHtml(String text) {
+    var out = text
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'");
+    out = out.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '');
+      return code == null ? m.group(0)! : String.fromCharCode(code);
+    });
+    out = out.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '', radix: 16);
+      return code == null ? m.group(0)! : String.fromCharCode(code);
+    });
+    return out;
+  }
+}
+
+class _ParsedForm {
+  final String action;
+  final Map<String, String> hiddenFields;
+  final List<Map<String, String>> inputs;
+
+  const _ParsedForm({
+    required this.action,
+    required this.hiddenFields,
+    required this.inputs,
+  });
+}
+
+class _RedirectHopResult {
+  final http.Response response;
+  final Uri finalUri;
+  final ({String baseUrl, String guid})? outerLoginTarget;
+
+  const _RedirectHopResult({
+    required this.response,
+    required this.finalUri,
+    required this.outerLoginTarget,
+  });
+}
+
+/// Pure-HTTP login & session renewal flow for ELTE's external SSO portal
+/// (`neptun.elte.hu/Account/Login` → `hallgatoN.neptun.elte.hu/api/Account/OuterLogin`).
+class ElteOuterLogin {
+  static const String portalLoginUrl = 'https://neptun.elte.hu/Account/Login';
+  static const Duration _timeout = Duration(seconds: 20);
+  static const int _maxRedirectHops = 10;
+
+  /// Strictly true only for ELTE Neptun hosts (`neptun.elte.hu` or subdomains).
+  static bool isElteUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    return host == 'neptun.elte.hu' || host.endsWith('.neptun.elte.hu');
+  }
+
+  static Future<ElteAuthOutcome> startLogin({
+    required String baseUrl,
+    required String username,
+    required String password,
+    String? totpSecret,
+    http.Client? client,
+    DateTime? now,
+  }) async {
+    final ownClient = client == null;
+    final httpClient = client ?? http.Client();
+    final cookies = ElteCookieJar();
+
+    try {
+      final getLogin = await _sendFollowRedirects(
+        client: httpClient,
+        method: 'GET',
+        uri: Uri.parse(portalLoginUrl),
+        cookies: cookies,
+      );
+      if (getLogin.outerLoginTarget != null) {
+        return await _exchangeOuterLogin(
+          targetBaseUrl: getLogin.outerLoginTarget!.baseUrl,
+          guid: getLogin.outerLoginTarget!.guid,
+          client: httpClient,
+        );
+      }
+      if (getLogin.response.statusCode >= 500) {
+        return const ElteAuthOutcome(status: ElteAuthStatus.networkError);
+      }
+
+      final loginHtml = getLogin.response.body;
+      final loginForm = ElteHtmlParser.findLoginForm(loginHtml);
+      if (loginForm == null) {
+        final existing2fa = ElteHtmlParser.findTwoFactorForm(loginHtml);
+        if (existing2fa != null) {
+          return await _handleTwoFactorStep(
+            cookies: cookies,
+            twoFactorForm: existing2fa,
+            twoFactorPageUri: getLogin.finalUri,
+            fallbackBaseUrl: baseUrl,
+            username: username,
+            totpSecret: totpSecret,
+            client: httpClient,
+            now: now,
+          );
+        }
+        return await _followStudentWebAndExchange(
+          html: loginHtml,
+          currentUri: getLogin.finalUri,
+          cookies: cookies,
+          client: httpClient,
+        );
+      }
+
+      final postUri = _resolveAction(getLogin.finalUri, loginForm.action);
+      final postFields = <String, String>{
+        ...loginForm.hiddenFields,
+        'LoginName': username,
+        'Password': password,
+      };
+      final postLogin = await _sendFollowRedirects(
+        client: httpClient,
+        method: 'POST',
+        uri: postUri,
+        cookies: cookies,
+        formFields: postFields,
+      );
+
+      if (postLogin.outerLoginTarget != null) {
+        return await _exchangeOuterLogin(
+          targetBaseUrl: postLogin.outerLoginTarget!.baseUrl,
+          guid: postLogin.outerLoginTarget!.guid,
+          client: httpClient,
+        );
+      }
+
+      final afterHtml = postLogin.response.body;
+      final htmlTarget = ElteHtmlParser.extractOuterLoginTargetFromHtml(
+        afterHtml,
+        postLogin.finalUri,
+      );
+      if (htmlTarget != null) {
+        return await _exchangeOuterLogin(
+          targetBaseUrl: htmlTarget.baseUrl,
+          guid: htmlTarget.guid,
+          client: httpClient,
+        );
+      }
+
+      if (ElteHtmlParser.findLoginForm(afterHtml) != null) {
+        return ElteAuthOutcome(
+          status: ElteAuthStatus.failed,
+          message: ElteHtmlParser.extractValidationError(afterHtml),
+        );
+      }
+
+      final twoFactorForm = ElteHtmlParser.findTwoFactorForm(afterHtml);
+      if (twoFactorForm != null) {
+        return await _handleTwoFactorStep(
+          cookies: cookies,
+          twoFactorForm: twoFactorForm,
+          twoFactorPageUri: postLogin.finalUri,
+          fallbackBaseUrl: baseUrl,
+          username: username,
+          totpSecret: totpSecret,
+          client: httpClient,
+          now: now,
+        );
+      }
+
+      return await _followStudentWebAndExchange(
+        html: afterHtml,
+        currentUri: postLogin.finalUri,
+        cookies: cookies,
+        client: httpClient,
+      );
+    } catch (_) {
+      return const ElteAuthOutcome(status: ElteAuthStatus.networkError);
+    } finally {
+      if (ownClient) httpClient.close();
+    }
+  }
+
+  static Future<ElteAuthOutcome> _handleTwoFactorStep({
+    required ElteCookieJar cookies,
+    required ElteHtmlForm twoFactorForm,
+    required Uri twoFactorPageUri,
+    required String fallbackBaseUrl,
+    required String username,
+    required String? totpSecret,
+    required http.Client client,
+    DateTime? now,
+  }) async {
+    var pending = EltePendingSession(
+      cookies: cookies.clone(),
+      twoFactorForm: twoFactorForm,
+      twoFactorPageUri: twoFactorPageUri,
+      fallbackBaseUrl: fallbackBaseUrl,
+      username: username,
+    );
+
+    if (totpSecret != null && totpSecret.isNotEmpty) {
+      final code = Totp.generate(totpSecret, at: now);
+      if (code != null) {
+        final auto = await completeTwoFactor(
+          pending: pending,
+          code: code,
+          client: client,
+        );
+        if (auto.status == ElteAuthStatus.ok) return auto;
+        if (auto.pendingSession != null) {
+          pending = auto.pendingSession!;
+        }
+      }
+    }
+
+    return ElteAuthOutcome(
+      status: ElteAuthStatus.twoFactorRequired,
+      pendingSession: pending,
+    );
+  }
+
+  static Future<ElteAuthOutcome> completeTwoFactor({
+    required EltePendingSession pending,
+    required String code,
+    http.Client? client,
+  }) async {
+    final fieldName = pending.twoFactorForm.codeFieldName;
+    if (fieldName == null || fieldName.isEmpty) {
+      return const ElteAuthOutcome(status: ElteAuthStatus.failed);
+    }
+
+    final ownClient = client == null;
+    final httpClient = client ?? http.Client();
+    final cookies = pending.cookies.clone();
+
+    try {
+      final postUri = _resolveAction(
+        pending.twoFactorPageUri,
+        pending.twoFactorForm.action,
+      );
+      final formFields = <String, String>{
+        ...pending.twoFactorForm.hiddenFields,
+        fieldName: code.trim(),
+      };
+
+      final hop = await _sendFollowRedirects(
+        client: httpClient,
+        method: 'POST',
+        uri: postUri,
+        cookies: cookies,
+        formFields: formFields,
+      );
+
+      if (hop.outerLoginTarget != null) {
+        return await _exchangeOuterLogin(
+          targetBaseUrl: hop.outerLoginTarget!.baseUrl,
+          guid: hop.outerLoginTarget!.guid,
+          client: httpClient,
+        );
+      }
+
+      final html = hop.response.body;
+      final htmlTarget =
+          ElteHtmlParser.extractOuterLoginTargetFromHtml(html, hop.finalUri);
+      if (htmlTarget != null) {
+        return await _exchangeOuterLogin(
+          targetBaseUrl: htmlTarget.baseUrl,
+          guid: htmlTarget.guid,
+          client: httpClient,
+        );
+      }
+
+      final refreshed2fa = ElteHtmlParser.findTwoFactorForm(html);
+      if (refreshed2fa != null) {
+        return ElteAuthOutcome(
+          status: ElteAuthStatus.failed,
+          message: ElteHtmlParser.extractValidationError(html),
+          pendingSession: EltePendingSession(
+            cookies: cookies.clone(),
+            twoFactorForm: refreshed2fa,
+            twoFactorPageUri: hop.finalUri,
+            fallbackBaseUrl: pending.fallbackBaseUrl,
+            username: pending.username,
+          ),
+        );
+      }
+
+      if (ElteHtmlParser.findLoginForm(html) != null) {
+        return ElteAuthOutcome(
+          status: ElteAuthStatus.failed,
+          message: ElteHtmlParser.extractValidationError(html),
+        );
+      }
+
+      return await _followStudentWebAndExchange(
+        html: html,
+        currentUri: hop.finalUri,
+        cookies: cookies,
+        client: httpClient,
+      );
+    } catch (_) {
+      return const ElteAuthOutcome(status: ElteAuthStatus.networkError);
+    } finally {
+      if (ownClient) httpClient.close();
+    }
+  }
+
+  static Future<ElteAuthOutcome> _followStudentWebAndExchange({
+    required String html,
+    required Uri currentUri,
+    required ElteCookieJar cookies,
+    required http.Client client,
+  }) async {
+    final direct =
+        ElteHtmlParser.extractOuterLoginTargetFromHtml(html, currentUri);
+    if (direct != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: direct.baseUrl,
+        guid: direct.guid,
+        client: client,
+      );
+    }
+
+    final href = ElteHtmlParser.findStudentWebHref(html);
+    if (href == null || href.isEmpty) {
+      return ElteAuthOutcome(
+        status: ElteAuthStatus.failed,
+        message: ElteHtmlParser.extractValidationError(html),
+      );
+    }
+
+    final targetUri = currentUri.resolve(href);
+    final immediate = ElteHtmlParser.extractOuterLoginTarget(targetUri);
+    if (immediate != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: immediate.baseUrl,
+        guid: immediate.guid,
+        client: client,
+      );
+    }
+
+    final hop = await _sendFollowRedirects(
+      client: client,
+      method: 'GET',
+      uri: targetUri,
+      cookies: cookies,
+    );
+    if (hop.outerLoginTarget != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: hop.outerLoginTarget!.baseUrl,
+        guid: hop.outerLoginTarget!.guid,
+        client: client,
+      );
+    }
+
+    final fromBody = ElteHtmlParser.extractOuterLoginTargetFromHtml(
+      hop.response.body,
+      hop.finalUri,
+    );
+    if (fromBody != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: fromBody.baseUrl,
+        guid: fromBody.guid,
+        client: client,
+      );
+    }
+
+    return ElteAuthOutcome(
+      status: ElteAuthStatus.failed,
+      message: ElteHtmlParser.extractValidationError(hop.response.body),
+    );
+  }
+
+  static Future<ElteAuthOutcome> _exchangeOuterLogin({
+    required String targetBaseUrl,
+    required String guid,
+    required http.Client client,
+  }) async {
+    final uri = Uri.parse('$targetBaseUrl/api/Account/OuterLogin');
+    final resp = await client
+        .post(
+          uri,
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({'guid': guid, 'lcid': 1038}),
+        )
+        .timeout(_timeout);
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(resp.body);
+    } catch (_) {
+      return ElteAuthOutcome(
+        status: resp.statusCode >= 500
+            ? ElteAuthStatus.networkError
+            : ElteAuthStatus.failed,
+      );
+    }
+
+    String? token;
+    if (decoded is Map) {
+      final data = decoded['data'];
+      if (data is Map && data['accessToken'] is String) {
+        token = data['accessToken'] as String;
+      } else if (decoded['accessToken'] is String) {
+        token = decoded['accessToken'] as String;
+      }
+    }
+
+    if (resp.statusCode == 200 && token != null && token.isNotEmpty) {
+      return ElteAuthOutcome(
+        status: ElteAuthStatus.ok,
+        accessToken: token,
+        resolvedBaseUrl: targetBaseUrl,
+        outerLoginResponse: resp,
+      );
+    }
+
+    return ElteAuthOutcome(
+      status: ElteAuthStatus.failed,
+      message: _extractEnvelopeMessage(decoded),
+    );
+  }
+
+  static String? _extractEnvelopeMessage(dynamic decoded) {
+    if (decoded is! Map) return null;
+    final notifications = decoded['notification'];
+    if (notifications is List) {
+      for (final item in notifications) {
+        if (item is String && item.trim().isNotEmpty) return item.trim();
+        if (item is Map) {
+          for (final k in const ['message', 'Message', 'text', 'Text']) {
+            final v = item[k];
+            if (v is String && v.trim().isNotEmpty) return v.trim();
+          }
+        }
+      }
+    }
+    for (final k in const ['message', 'Message', 'errorMessage']) {
+      final v = decoded[k];
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    }
+    return null;
+  }
+
+  static Uri _resolveAction(Uri currentUri, String action) {
+    final trimmed = action.trim();
+    if (trimmed.isEmpty) return currentUri;
+    return currentUri.resolve(trimmed);
+  }
+
+  static Future<_RedirectHopResult> _sendFollowRedirects({
+    required http.Client client,
+    required String method,
+    required Uri uri,
+    required ElteCookieJar cookies,
+    Map<String, String>? formFields,
+  }) async {
+    var currentMethod = method;
+    var currentUri = uri;
+    var currentFields = formFields;
+
+    for (var hop = 0; hop < _maxRedirectHops; hop++) {
+      final req = http.Request(currentMethod, currentUri)
+        ..followRedirects = false
+        ..headers['Accept'] =
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+        ..headers['User-Agent'] = 'NHNK/2.1';
+
+      final cookieHeader = cookies.toHeader();
+      if (cookieHeader.isNotEmpty) {
+        req.headers['Cookie'] = cookieHeader;
+      }
+      if (currentFields != null && currentMethod == 'POST') {
+        req.bodyFields = currentFields;
+      }
+
+      final streamed = await client.send(req).timeout(_timeout);
+      final resp = await http.Response.fromStream(streamed);
+      cookies.addFromSetCookieHeader(resp.headers['set-cookie']);
+
+      final isRedirect = resp.statusCode == 301 ||
+          resp.statusCode == 302 ||
+          resp.statusCode == 303 ||
+          resp.statusCode == 307 ||
+          resp.statusCode == 308;
+
+      if (!isRedirect) {
+        return _RedirectHopResult(
+          response: resp,
+          finalUri: currentUri,
+          outerLoginTarget: null,
+        );
+      }
+
+      final location = resp.headers['location'];
+      if (location == null || location.trim().isEmpty) {
+        return _RedirectHopResult(
+          response: resp,
+          finalUri: currentUri,
+          outerLoginTarget: null,
+        );
+      }
+
+      final nextUri = currentUri.resolve(location.trim());
+      final target = ElteHtmlParser.extractOuterLoginTarget(nextUri);
+      if (target != null) {
+        return _RedirectHopResult(
+          response: resp,
+          finalUri: nextUri,
+          outerLoginTarget: target,
+        );
+      }
+
+      final preserveMethod =
+          resp.statusCode == 307 || resp.statusCode == 308;
+      if (!preserveMethod) {
+        currentMethod = 'GET';
+        currentFields = null;
+      }
+      currentUri = nextUri;
+    }
+
+    throw StateError('Too many redirects during ELTE portal login');
+  }
+}

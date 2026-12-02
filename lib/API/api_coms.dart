@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/API/totp.dart';
 import 'package:nhnk/Misc/clickable_text_span.dart';
@@ -598,6 +599,8 @@ Future<http.Response?> _tryGet(Uri url) async {
       return false;
     }
 
+    static EltePendingSession? _pendingElteSession;
+
     static Future<int> validateLoginCredentials(Institute institute, String username, String password) async{      // Stores the primary too, so a switch away from it can later switch back.
       await storage.DataCache.setInstituteFallbackUrls(
         institute.Fallbacks.isEmpty ? [] : [institute.URL, ...institute.Fallbacks],
@@ -621,12 +624,68 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       // Path normalization for specific institutions is handled by the modern API detection below.
 
+      if (!containsAspx && ElteOuterLogin.isElteUrl(baseUrl)) {
+        return await _tryElteLogin(baseUrl, username, password);
+      }
+
       if (containsAspx) {
 
         bool success = await _tryOldLogin(baseUrl, username, password);
         return success ? 1 : 0;
       } else {
         return await _tryModernLogin(baseUrl, username, password);
+      }
+    }
+
+    static Future<void> _persistElteSuccess(
+      String baseUrl,
+      String username,
+      ElteAuthOutcome outcome,
+    ) async {
+      await storage.DataCache.setAccessToken(outcome.accessToken);
+      await storage.DataCache.setIsModernApi(true);
+      await storage.DataCache.setInstituteUrl(outcome.resolvedBaseUrl ?? baseUrl);
+      if (outcome.outerLoginResponse != null) {
+        await _APIRequest._extractAndSaveCookiesAndTokens(
+          outcome.outerLoginResponse!,
+          username,
+        );
+      }
+      CalendarRequest.invalidateTrainingId();
+      _pendingElteSession = null;
+    }
+
+    static Future<int> _tryElteLogin(
+      String baseUrl,
+      String username,
+      String password,
+    ) async {
+      lastLoginMessage = null;
+      lastLoginWasNetworkFailure = false;
+      _pendingElteSession = null;
+
+      final secret = await storage.DataCache.getTotpSecret();
+      final outcome = await ElteOuterLogin.startLogin(
+        baseUrl: baseUrl,
+        username: username,
+        password: password,
+        totpSecret: secret,
+      );
+
+      switch (outcome.status) {
+        case ElteAuthStatus.ok:
+          await _persistElteSuccess(baseUrl, username, outcome);
+          return 1;
+        case ElteAuthStatus.twoFactorRequired:
+          _pendingElteSession = outcome.pendingSession;
+          await storage.DataCache.setInstituteUrl(baseUrl);
+          return 2;
+        case ElteAuthStatus.networkError:
+          lastLoginWasNetworkFailure = true;
+          return 0;
+        case ElteAuthStatus.failed:
+          lastLoginMessage = outcome.message;
+          return 0;
       }
     }
 
@@ -700,6 +759,9 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<bool> submitTwoFactorCode(String username, String password, String code) async {
       try {
         String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
+        if (ElteOuterLogin.isElteUrl(baseUrl)) {
+          return await _submitElteTwoFactorCode(baseUrl, username, password, code);
+        }
 
         final url = Uri.parse("$baseUrl/api/Account/Authenticate");
         final body = conv.jsonEncode({
@@ -734,6 +796,44 @@ Future<http.Response?> _tryGet(Uri url) async {
       } catch (e) { }
       return false;
     }
+
+    static Future<bool> _submitElteTwoFactorCode(
+      String baseUrl,
+      String username,
+      String password,
+      String code,
+    ) async {
+      var pending = _pendingElteSession;
+      if (pending == null) {
+        final started = await ElteOuterLogin.startLogin(
+          baseUrl: baseUrl,
+          username: username,
+          password: password,
+        );
+        if (started.status == ElteAuthStatus.ok) {
+          await _persistElteSuccess(baseUrl, username, started);
+          return true;
+        }
+        pending = started.pendingSession;
+        if (pending == null) {
+          lastLoginMessage = started.message;
+          return false;
+        }
+      }
+
+      final outcome = await ElteOuterLogin.completeTwoFactor(
+        pending: pending,
+        code: code,
+      );
+      if (outcome.status == ElteAuthStatus.ok) {
+        await _persistElteSuccess(baseUrl, username, outcome);
+        return true;
+      }
+      _pendingElteSession = outcome.pendingSession ?? _pendingElteSession;
+      lastLoginMessage = outcome.message;
+      return false;
+    }
+
     static Future<bool> _tryOldLogin(String baseUrl, String username, String password) async {
       try {
         final oldApiUrl = Uri.parse("$baseUrl/MobileService.svc" + URLs.TRAININGS_URL);

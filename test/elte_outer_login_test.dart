@@ -1,0 +1,317 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nhnk/API/elte_outer_login.dart';
+import 'package:nhnk/API/totp.dart';
+
+const String _loginPageHtml = '''
+<html><body>
+  <form method="post" id="selectLanguageForm" action="/Home/SetLanguage">
+    <input type="hidden" name="culture" value="en" />
+    <input name="__RequestVerificationToken" type="hidden" value="LANG_CSRF" />
+  </form>
+  <form method="post" id="selectThemeForm" action="/Home/SetTheme">
+    <input type="hidden" name="theme" value="dark" />
+    <input name="__RequestVerificationToken" type="hidden" value="THEME_CSRF" />
+  </form>
+  <form action="/Account/Login" method="post">
+    <input id="LoginName" name="LoginName" type="text" value="" />
+    <input id="Password" name="Password" type="password" />
+    <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="" />
+    <input name="__RequestVerificationToken" type="hidden" value="LOGIN_CSRF_1" />
+  </form>
+</body></html>
+''';
+
+const String _loginErrorHtml = '''
+<html><body>
+  <form action="/Account/Login" method="post">
+    <div class="validation-summary-errors"><ul><li>Hib&#225;s felhaszn&#225;l&#243;n&#233;v vagy jelsz&#243;!</li></ul></div>
+    <input id="LoginName" name="LoginName" type="text" value="" />
+    <input id="Password" name="Password" type="password" />
+    <input name="__RequestVerificationToken" type="hidden" value="LOGIN_CSRF_2" />
+  </form>
+</body></html>
+''';
+
+String _twoFactorHtml({required String csrf, String? error}) => '''
+<html><body>
+  ${error == null ? '' : '<div class="validation-summary-errors"><ul><li>$error</li></ul></div>'}
+  <form action="/Account/VerifyTotp" method="post">
+    <input type="text" id="TotpCode" name="TotpCode" />
+    <input type="hidden" name="RememberDevice" value="false" />
+    <input name="__RequestVerificationToken" type="hidden" value="$csrf" />
+  </form>
+  <form action="/Account/SendEmailCode" method="post">
+    <input type="hidden" name="sendEmail" value="1" />
+    <input name="__RequestVerificationToken" type="hidden" value="EMAIL_CSRF" />
+    <button type="submit">E-mail</button>
+  </form>
+</body></html>
+''';
+
+const String _portalHomeHtml = '''
+<html><body>
+  <a href="/oktig/hweb">Segítség</a>
+  <a href="/Redirect/HallgatoWeb">Hallgatói web</a>
+</body></html>
+''';
+
+void main() {
+  test('ElteOuterLogin.isElteUrl matches only ELTE Neptun domains', () {
+    expect(ElteOuterLogin.isElteUrl('https://hallgato1.neptun.elte.hu'), isTrue);
+    expect(ElteOuterLogin.isElteUrl('https://hallgato5.neptun.elte.hu'), isTrue);
+    expect(ElteOuterLogin.isElteUrl('https://neptun.elte.hu/Account'), isTrue);
+    expect(ElteOuterLogin.isElteUrl('https://neptun.bme.hu/hallgatoi'), isFalse);
+    expect(ElteOuterLogin.isElteUrl('https://neptun-web4.tr.pte.hu/hallgato'), isFalse);
+    expect(ElteOuterLogin.isElteUrl('https://neptun-ws01.uni-pannon.hu/hallgato'), isFalse);
+  });
+
+  test('ElteCookieJar parses comma-joined Set-Cookie headers with 1970 deletions', () {
+    final jar = ElteCookieJar();
+    jar.addFromSetCookieHeader(
+      '.Potlap.Antiforgery=ANTI_1; path=/; samesite=strict; httponly, '
+      '.AspNetCore.Mvc.CookieTempDataProvider=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; samesite=lax; httponly, '
+      '.Potlap.Session=SESS_1; path=/; samesite=lax; httponly',
+    );
+    expect(jar.cookies['.Potlap.Antiforgery'], 'ANTI_1');
+    expect(jar.cookies['.Potlap.Session'], 'SESS_1');
+    expect(jar.cookies.containsKey('.AspNetCore.Mvc.CookieTempDataProvider'), isFalse);
+    expect(jar.toHeader(), contains('.Potlap.Antiforgery=ANTI_1'));
+    expect(jar.toHeader(), contains('.Potlap.Session=SESS_1'));
+  });
+
+  test('ElteHtmlParser identifies login form, 2FA form, Student Web link, and validation errors', () {
+    final login = ElteHtmlParser.findLoginForm(_loginPageHtml);
+    expect(login, isNotNull);
+    expect(login!.action, '/Account/Login');
+    expect(login.hiddenFields['__RequestVerificationToken'], 'LOGIN_CSRF_1');
+
+    final twoFactor = ElteHtmlParser.findTwoFactorForm(_twoFactorHtml(csrf: '2FA_CSRF'));
+    expect(twoFactor, isNotNull);
+    expect(twoFactor!.action, '/Account/VerifyTotp');
+    expect(twoFactor.codeFieldName, 'TotpCode');
+    expect(twoFactor.hiddenFields['__RequestVerificationToken'], '2FA_CSRF');
+
+    expect(ElteHtmlParser.findStudentWebHref(_portalHomeHtml), '/Redirect/HallgatoWeb');
+    expect(
+      ElteHtmlParser.extractValidationError(_loginErrorHtml),
+      'Hibás felhasználónév vagy jelszó!',
+    );
+  });
+
+  test('Interactive 2FA flow exchanges Hallgatói web SSO guid on hallgato3 via OuterLogin', () async {
+    final mock = MockClient((req) async {
+      if (req.method == 'GET' && req.url.toString() == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response(
+          _loginPageHtml,
+          200,
+          headers: {
+            'set-cookie': '.Potlap.Antiforgery=A1; path=/, .Potlap.Session=S1; path=/',
+          },
+        );
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://neptun.elte.hu/Account/Login') {
+        expect(req.bodyFields['LoginName'], 'ABC123');
+        expect(req.bodyFields['Password'], 'secretpw');
+        expect(req.bodyFields['__RequestVerificationToken'], 'LOGIN_CSRF_1');
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S1'));
+        return http.Response(
+          '',
+          302,
+          headers: {
+            'location': '/Account/VerifyTotp',
+            'set-cookie': '.Potlap.Session=S2; path=/',
+          },
+        );
+      }
+      if (req.method == 'GET' && req.url.toString() == 'https://neptun.elte.hu/Account/VerifyTotp') {
+        return http.Response(_twoFactorHtml(csrf: '2FA_CSRF_1'), 200);
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://neptun.elte.hu/Account/VerifyTotp') {
+        expect(req.bodyFields['TotpCode'], '654321');
+        expect(req.bodyFields['__RequestVerificationToken'], '2FA_CSRF_1');
+        return http.Response(
+          '',
+          302,
+          headers: {'location': '/', 'set-cookie': '.Potlap.Session=S3; path=/'},
+        );
+      }
+      if (req.method == 'GET' && req.url.toString() == 'https://neptun.elte.hu/') {
+        return http.Response(_portalHomeHtml, 200);
+      }
+      if (req.method == 'GET' && req.url.toString() == 'https://neptun.elte.hu/Redirect/HallgatoWeb') {
+        return http.Response(
+          '',
+          302,
+          headers: {'location': 'https://hallgato3.neptun.elte.hu/outerlogin?guid=TEST-GUID-123'},
+        );
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://hallgato3.neptun.elte.hu/api/Account/OuterLogin') {
+        final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+        expect(decoded['guid'], 'TEST-GUID-123');
+        expect(decoded['lcid'], 1038);
+        return http.Response(
+          jsonEncode({'data': {'accessToken': 'JWT_ELTE_1'}}),
+          200,
+          headers: {'set-cookie': 'sess-guid=eyJREFRESH; path=/'},
+        );
+      }
+      return http.Response('Unexpected ${req.method} ${req.url}', 500);
+    });
+
+    final step1 = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'secretpw',
+      client: mock,
+    );
+    expect(step1.status, ElteAuthStatus.twoFactorRequired);
+    expect(step1.pendingSession, isNotNull);
+
+    final step2 = await ElteOuterLogin.completeTwoFactor(
+      pending: step1.pendingSession!,
+      code: '654321',
+      client: mock,
+    );
+    expect(step2.status, ElteAuthStatus.ok);
+    expect(step2.accessToken, 'JWT_ELTE_1');
+    expect(step2.resolvedBaseUrl, 'https://hallgato3.neptun.elte.hu');
+    expect(step2.outerLoginResponse, isNotNull);
+  });
+
+  test('Silent auto-relogin with saved TOTP secret completes in a single startLogin call', () async {
+    const secret = 'JBSWY3DPEHPK3PXP';
+    final fixedNow = DateTime.fromMillisecondsSinceEpoch(59000, isUtc: true);
+    final expectedTotp = Totp.generate(secret, at: fixedNow)!;
+
+    final mock = MockClient((req) async {
+      if (req.method == 'GET' && req.url.path == '/Account/Login') {
+        return http.Response(_loginPageHtml, 200, headers: {'set-cookie': '.Potlap.Session=S1; path=/'});
+      }
+      if (req.method == 'POST' && req.url.path == '/Account/Login') {
+        return http.Response(_twoFactorHtml(csrf: '2FA_AUTO'), 200);
+      }
+      if (req.method == 'POST' && req.url.path == '/Account/VerifyTotp') {
+        expect(req.bodyFields['TotpCode'], expectedTotp);
+        return http.Response(_portalHomeHtml, 200);
+      }
+      if (req.method == 'GET' && req.url.path == '/Redirect/HallgatoWeb') {
+        return http.Response(
+          '',
+          302,
+          headers: {'location': 'https://hallgato2.neptun.elte.hu/outerlogin?guid=AUTO-GUID'},
+        );
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://hallgato2.neptun.elte.hu/api/Account/OuterLogin') {
+        return http.Response(jsonEncode({'data': {'accessToken': 'JWT_AUTO'}}), 200);
+      }
+      return http.Response('Unexpected ${req.method} ${req.url}', 500);
+    });
+
+    final outcome = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'secretpw',
+      totpSecret: secret,
+      client: mock,
+      now: fixedNow,
+    );
+    expect(outcome.status, ElteAuthStatus.ok);
+    expect(outcome.accessToken, 'JWT_AUTO');
+    expect(outcome.resolvedBaseUrl, 'https://hallgato2.neptun.elte.hu');
+  });
+
+  test('Wrong password returns failed with Hungarian validation message and skips 2FA', () async {
+    final mock = MockClient((req) async {
+      if (req.method == 'GET' && req.url.path == '/Account/Login') {
+        return http.Response(_loginPageHtml, 200);
+      }
+      if (req.method == 'POST' && req.url.path == '/Account/Login') {
+        return http.Response(_loginErrorHtml, 200);
+      }
+      return http.Response('Unexpected ${req.method} ${req.url}', 500);
+    });
+
+    final outcome = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'wrong',
+      totpSecret: 'JBSWY3DPEHPK3PXP',
+      client: mock,
+    );
+    expect(outcome.status, ElteAuthStatus.failed);
+    expect(outcome.message, 'Hibás felhasználónév vagy jelszó!');
+    expect(outcome.pendingSession, isNull);
+  });
+
+  test('Wrong 2FA code refreshes CSRF token on pendingSession for retry', () async {
+    var attempt = 0;
+    final mock = MockClient((req) async {
+      if (req.method == 'GET' && req.url.path == '/Account/Login') {
+        return http.Response(_loginPageHtml, 200, headers: {'set-cookie': '.Potlap.Session=S1; path=/'});
+      }
+      if (req.method == 'POST' && req.url.path == '/Account/Login') {
+        return http.Response(_twoFactorHtml(csrf: '2FA_CSRF_1'), 200);
+      }
+      if (req.method == 'POST' && req.url.path == '/Account/VerifyTotp') {
+        attempt++;
+        if (attempt == 1) {
+          expect(req.bodyFields['__RequestVerificationToken'], '2FA_CSRF_1');
+          return http.Response(
+            _twoFactorHtml(csrf: '2FA_CSRF_2', error: 'Hibás TOTP kód!'),
+            200,
+            headers: {'set-cookie': '.Potlap.Session=S2; path=/'},
+          );
+        }
+        expect(req.bodyFields['__RequestVerificationToken'], '2FA_CSRF_2');
+        expect(req.bodyFields['TotpCode'], '999999');
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
+        return http.Response(_portalHomeHtml, 200);
+      }
+      if (req.method == 'GET' && req.url.path == '/Redirect/HallgatoWeb') {
+        return http.Response(
+          '',
+          302,
+          headers: {'location': 'https://hallgato4.neptun.elte.hu/outerlogin?guid=RETRY-GUID'},
+        );
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://hallgato4.neptun.elte.hu/api/Account/OuterLogin') {
+        return http.Response(jsonEncode({'data': {'accessToken': 'JWT_RETRY'}}), 200);
+      }
+      return http.Response('Unexpected ${req.method} ${req.url}', 500);
+    });
+
+    final started = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'secretpw',
+      client: mock,
+    );
+    expect(started.status, ElteAuthStatus.twoFactorRequired);
+
+    final firstTry = await ElteOuterLogin.completeTwoFactor(
+      pending: started.pendingSession!,
+      code: '000000',
+      client: mock,
+    );
+    expect(firstTry.status, ElteAuthStatus.failed);
+    expect(firstTry.message, 'Hibás TOTP kód!');
+    expect(firstTry.pendingSession, isNotNull);
+    expect(
+      firstTry.pendingSession!.twoFactorForm.hiddenFields['__RequestVerificationToken'],
+      '2FA_CSRF_2',
+    );
+
+    final retry = await ElteOuterLogin.completeTwoFactor(
+      pending: firstTry.pendingSession!,
+      code: '999999',
+      client: mock,
+    );
+    expect(retry.status, ElteAuthStatus.ok);
+    expect(retry.accessToken, 'JWT_RETRY');
+    expect(retry.resolvedBaseUrl, 'https://hallgato4.neptun.elte.hu');
+  });
+}
