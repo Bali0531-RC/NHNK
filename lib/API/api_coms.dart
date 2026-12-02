@@ -524,18 +524,39 @@ Future<http.Response?> _tryGet(Uri url) async {
       return jsonMap["Institutes"];
     }
   
+    /// Whether [raw] may ever become the address the Neptun password is sent to.
+    ///
+    /// The institute list is downloaded at runtime and the custom URL is typed by hand,
+    /// so neither is trusted blindly: it has to be https, name a real DNS host (not an IP
+    /// or a bare name) and carry no credentials or odd port in the authority.
+    static bool isAcceptableInstituteUrl(String? raw){
+      if(raw == null) return false;
+      final uri = Uri.tryParse(raw.trim());
+      if(uri == null) return false;
+      if(uri.scheme.toLowerCase() != 'https') return false;
+      if(uri.userInfo.isNotEmpty) return false;
+      if(uri.hasPort && uri.port != 443) return false;
+      final host = uri.host.toLowerCase();
+      if(host.isEmpty || !host.contains('.')) return false;
+      if(RegExp(r'^[0-9.]+$').hasMatch(host) || host.contains(':')) return false;
+      return RegExp(r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$').hasMatch(host);
+    }
+
     static List<Institute> getDataFromInstitutesJSON(List<dynamic> jsonMap){
       var newList = <Institute>[].toList();
       for (var item in jsonMap){
-        var item2 = item as Map<String, dynamic>;
-        String name = item2['Name'];
-        String url = item2['Url'] ?? "NULL";
+        if(item is! Map) continue;
+        var item2 = Map<String, dynamic>.from(item);
+        final name = item2['Name'];
+        final url = item2['Url'];
+        if(name is! String || url is! String) continue;
         // Optional, and older releases parsing this same file simply ignore it.
         final rawFallbacks = item2['Fallbacks'];
         final fallbacks = rawFallbacks is List
-            ? rawFallbacks.whereType<String>().where((e) => e.trim().isNotEmpty).toList()
+            ? rawFallbacks.whereType<String>().where(isAcceptableInstituteUrl).toList()
             : <String>[];
-        if(url != "NULL" && name != "DEMO") { //remove obsolete or non existent entries
+        //remove obsolete or non existent entries, and anything that is not a safe https host
+        if(name != "DEMO" && isAcceptableInstituteUrl(url)) {
           newList.add(Institute(name, url, fallbacks));
         }
       }

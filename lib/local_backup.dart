@@ -71,6 +71,86 @@ class LocalBackupService {
     'neptun_totp_secret',
   };
 
+  /// Settings a backup may carry, and the only ones import will write.
+  ///
+  /// A backup file is untrusted input: someone can hand one to you. Import therefore
+  /// works from this allowlist instead of "everything except credentials", because keys
+  /// such as `URL` (where the Neptun password is sent), `Username` or `HasLogin` are
+  /// not credentials by name but would let a crafted file redirect a login.
+  static const Set<String> _toggleKeys = {
+    'SETTING_IsFamilyFriendlyLoading',
+    'SETTING_IsNeedExamNotifications',
+    'SETTING_IsNeedClassNotifications',
+    'SETTING_IsNeedGradeNotifications',
+    'SETTING_IsNeedMailNotifications',
+    'SETTING_IsNeedPaymentsNotifications',
+    'SETTING_IsNeedPeriodsNotifications',
+    'SETTING_AlwaysShowPayments',
+    'SETTING_BiometricLock',
+    'SETTING_NeedHaptics',
+    'SETTING_ShowTimetableShareButton',
+    'SETTING_ClassSilenceEnabled',
+  };
+
+  static final RegExp _reminderMinutes = RegExp(r'^\d{1,4}(,\d{1,4}){0,9}$');
+
+  /// Returns [value] when it is an acceptable value for the restorable setting [key],
+  /// or null when the key is not restorable or the value is out of shape or range.
+  static Object? sanitizePreference(String key, Object? value) {
+    if (_forbiddenCredentialKeys.contains(key)) return null;
+
+    if (_toggleKeys.contains(key)) {
+      if (value is bool) return value ? 1 : 0;
+      return (value is int && (value == 0 || value == 1)) ? value : null;
+    }
+
+    switch (key) {
+      case 'FontScale':
+        if (value is! num || !value.isFinite) return null;
+        final d = value.toDouble();
+        return (d >= 0.5 && d <= 3.0) ? d : null;
+      case 'DegreeCreditTarget':
+        return (value is int && value >= 0 && value <= 1000) ? value : null;
+      case 'SETTING_BackgroundGradeCheckMinutes':
+        return (value is int && value >= 15 && value <= 1440) ? value : null;
+      case 'SETTING_UserWeekOffset':
+        return (value is int && value >= -60 && value <= 60) ? value : null;
+      case 'SETTING_ClassSilenceMode':
+        return (value == 'vibrate' || value == 'dnd') ? value : null;
+      case 'SETTING_ClassReminderMinutes':
+        return (value is String && _reminderMinutes.hasMatch(value)) ? value : null;
+      case 'THEME_AppTheme':
+        return (value is String && value.isNotEmpty && value.length <= 64) ? value : null;
+    }
+    return null;
+  }
+
+  static const int _maxThemeBytes = 64 * 1024;
+  static const int _maxThemes = 50;
+
+  /// Keeps only themes that are well-formed JSON objects of a sane size, so a backup
+  /// cannot plant something that breaks theme loading on every start.
+  static bool _isUsableTheme(String raw) {
+    if (raw.isEmpty || raw.length > _maxThemeBytes) return false;
+    try {
+      return jsonDecode(raw) is Map;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const int maxBackupBytes = 128 * 1024 * 1024;
+
+  /// True when [path] resolves to a location inside [dir]. Used so a backup cannot make an
+  /// exam point at some other file the app can read (it would be copied into the next export).
+  static bool _isInsideDir(String path, String dir) {
+    if (dir.isEmpty) return false;
+    final root = Directory(dir).absolute.path.replaceAll('\\', '/');
+    final target = File(path).absolute.uri.normalizePath().toFilePath().replaceAll('\\', '/');
+    final prefix = root.endsWith('/') ? root : '$root/';
+    return target.startsWith(prefix);
+  }
+
   static String _safeBasename(String rawPath) {
     final normalized = rawPath.replaceAll('\\', '/');
     final seg = normalized.split('/').where((s) => s.isNotEmpty).lastOrNull ?? 'photo.jpg';
@@ -232,8 +312,9 @@ class LocalBackupService {
       }
 
       final downloadedThemes = (decoded['downloadedThemes'] as List<dynamic>? ?? const [])
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
+          .whereType<String>()
+          .where(_isUsableTheme)
+          .take(_maxThemes)
           .toList();
 
       final prefs = <String, dynamic>{};
@@ -241,8 +322,8 @@ class LocalBackupService {
       if (rawPrefs is Map) {
         for (final entry in rawPrefs.entries) {
           final k = entry.key.toString();
-          if (_forbiddenCredentialKeys.contains(k)) continue;
-          prefs[k] = entry.value;
+          final clean = sanitizePreference(k, entry.value);
+          if (clean != null) prefs[k] = clean;
         }
       }
 
@@ -273,9 +354,15 @@ class LocalBackupService {
 
     // 1. Restore photos to safe local directory and rewrite exam photoPaths.
     final restoredPathByBasename = <String, String>{};
-    if (!AppPlatform.isWeb && payload.photoPayloads.isNotEmpty) {
+    String examsDirPath = '';
+    final hasPhotoWork = payload.photoPayloads.isNotEmpty ||
+        payload.manualExams.any((e) => e.photoPaths.isNotEmpty);
+    if (!AppPlatform.isWeb && hasPhotoWork) {
       final docs = photoDocsDir ?? await getApplicationDocumentsDirectory();
-      final examsDir = Directory('${docs.path}/exams');
+      examsDirPath = '${docs.path}/exams';
+    }
+    if (!AppPlatform.isWeb && payload.photoPayloads.isNotEmpty) {
+      final examsDir = Directory(examsDirPath);
       if (!await examsDir.exists()) {
         await examsDir.create(recursive: true);
       }
@@ -303,7 +390,7 @@ class LocalBackupService {
             for (final p in exam.photoPaths)
               if (restoredPathByBasename.containsKey(_safeBasename(p)))
                 restoredPathByBasename[_safeBasename(p)]!
-              else if (!AppPlatform.isWeb && File(p).existsSync())
+              else if (!AppPlatform.isWeb && _isInsideDir(p, examsDirPath) && File(p).existsSync())
                 p,
           ],
           remindEveningBefore: exam.remindEveningBefore,
@@ -321,20 +408,18 @@ class LocalBackupService {
     await ClassEndOverrides.load();
 
     // 3. Restore DownloadedThemes & safe preferences.
-    if (payload.downloadedThemes.isNotEmpty) {
-      await prefs.setStringList('THEME_ThemesJsonBatch', payload.downloadedThemes);
+    final themes = payload.downloadedThemes.where(_isUsableTheme).take(_maxThemes).toList();
+    if (themes.isNotEmpty) {
+      await prefs.setStringList('THEME_ThemesJsonBatch', themes);
     }
 
+    // Re-checked here as well as in parseBackupJson: a payload can be built by hand.
     for (final entry in payload.preferences.entries) {
       final key = entry.key;
-      if (_forbiddenCredentialKeys.contains(key)) continue;
-      final val = entry.value;
-      if (val is bool) {
-        await prefs.setBool(key, val);
-      } else if (val is int) {
+      final val = sanitizePreference(key, entry.value);
+      if (val == null) continue;
+      if (val is int) {
         await prefs.setInt(key, val);
-      } else if (val is num && key == 'FontScale') {
-        await prefs.setDouble(key, val.toDouble());
       } else if (val is double) {
         await prefs.setDouble(key, val);
       } else if (val is String) {
@@ -393,7 +478,9 @@ class LocalBackupService {
       type: FileType.any,
     );
     if (file == null || file.path == null || file.path!.isEmpty) return null;
-    final raw = await File(file.path!).readAsString();
+    final source = File(file.path!);
+    if (await source.length() > maxBackupBytes) return null;
+    final raw = await source.readAsString();
     if (raw.isEmpty) return null;
     return parseBackupJson(raw);
   }

@@ -1999,7 +1999,9 @@ class PageDTO{
     if (trimmed.isEmpty) return false;
     final uri = Uri.tryParse(trimmed);
     if (uri == null) return false;
-    if (uri.scheme != 'http' && uri.scheme != 'https') return false;
+    // https only: the password is sent to this address, so plain http is never accepted.
+    if (uri.scheme.toLowerCase() != 'https') return false;
+    if (uri.userInfo.isNotEmpty) return false;
     if (uri.host.isEmpty || !uri.host.contains('.')) return false;
     final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
     return segments.isNotEmpty;

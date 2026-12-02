@@ -1,6 +1,7 @@
 import 'package:nhnk/platform_support.dart';
 import 'dart:io';
 import 'dart:convert';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
@@ -46,7 +47,9 @@ class AppUpdater {
 
     try {
       // 3. GitHub API hívás a 'latest' kiadásért
-      final response = await http.get(Uri.parse("https://api.github.com/repos/$repoOwner/$repoName/releases/latest"));
+      final response = await http
+          .get(Uri.parse("https://api.github.com/repos/$repoOwner/$repoName/releases/latest"))
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return;
 
       final data = json.decode(response.body);
@@ -100,6 +103,34 @@ class AppUpdater {
         ],
       ),
     ) ?? false;
+  }
+
+  /// The updater only ever installs what this repository published. The download address
+  /// arrives inside a JSON response, so it is checked instead of trusted.
+  static bool isTrustedDownloadUrl(String? url) {
+    if (url == null) return false;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    return uri.scheme == 'https' &&
+        uri.host == 'github.com' &&
+        uri.userInfo.isEmpty &&
+        uri.path.startsWith('/$repoOwner/$repoName/releases/download/');
+  }
+
+  /// Parses `sha256sum` output (`<hex>  <file>` or `<hex> *<file>`) into file -> lowercase hex.
+  static Map<String, String> parseSha256Sums(String text) {
+    final out = <String, String>{};
+    final line = RegExp(r'^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$');
+    for (final raw in const LineSplitter().convert(text)) {
+      final m = line.firstMatch(raw);
+      if (m != null) out[m.group(2)!] = m.group(1)!.toLowerCase();
+    }
+    return out;
+  }
+
+  static Future<String> _sha256Of(File file) async {
+    final digest = await crypto.sha256.bind(file.openRead()).first;
+    return digest.toString();
   }
 
   /// Selects the best matching APK asset from a GitHub release `assets` list.
@@ -175,6 +206,10 @@ class AppUpdater {
       debugPrint("Hiányzó letöltési URL az APK eszközhöz: ${asset['name']}");
       return;
     }
+    if (!isTrustedDownloadUrl(downloadUrl)) {
+      debugPrint("Nem megbízható letöltési cím, a frissítés kimarad: $downloadUrl");
+      return;
+    }
     final tempDir = await getTemporaryDirectory();
     final savePath = "${tempDir.path}/Neptun_Update.apk";
 
@@ -193,8 +228,27 @@ class AppUpdater {
     );
 
     try {
-      final dio = Dio();
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 60),
+      ));
       await dio.download(downloadUrl, savePath);
+
+      final verified = await _verifyChecksum(assets, asset['name'].toString(), File(savePath));
+      if (!verified) {
+        if (File(savePath).existsSync()) File(savePath).deleteSync();
+        if (!context.mounted) return;
+        Navigator.pop(context);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(_ut(
+              'A letöltött frissítés ellenőrzőösszege nem egyezik, ezért nem telepítettem.',
+              'The downloaded update did not match its checksum, so it was not installed.',
+            )),
+          ),
+        );
+        return;
+      }
 
       if (!context.mounted) return;
       Navigator.pop(context); // Töltés ablak bezárása
@@ -224,6 +278,33 @@ class AppUpdater {
       );
     }
   }
+  /// Compares the downloaded APK with the `SHA256SUMS.txt` published next to it.
+  ///
+  /// A release without that file (older ones) is installed as before. When the file is
+  /// there, a missing entry or a different hash fails the update. Android still refuses
+  /// an APK signed with another key; this catches corrupt and swapped downloads first.
+  static Future<bool> _verifyChecksum(List assets, String apkName, File apk) async {
+    String? sumsUrl;
+    for (final raw in assets) {
+      if (raw is Map && raw['name']?.toString() == 'SHA256SUMS.txt') {
+        sumsUrl = raw['browser_download_url']?.toString();
+      }
+    }
+    if (sumsUrl == null) return true;
+    if (!isTrustedDownloadUrl(sumsUrl)) return false;
+
+    try {
+      final res = await http.get(Uri.parse(sumsUrl)).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) return false;
+      final expected = parseSha256Sums(res.body)[apkName];
+      if (expected == null) return false;
+      return expected == await _sha256Of(apk);
+    } catch (e) {
+      debugPrint("Ellenőrzőösszeg hiba: $e");
+      return false;
+    }
+  }
+
   /// Darabjaira szedi a verziószámokat (pl. 1.0.2) és megnézi, hogy a latest tényleg nagyobb-e.
   static bool isNewerVersion(String current, String latest) {
     List<int> currParts = current.split('.').map((e) => int.tryParse(e) ?? 0).toList();

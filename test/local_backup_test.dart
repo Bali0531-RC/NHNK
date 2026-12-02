@@ -96,4 +96,123 @@ void main() {
     expect(LocalBackupService.parseBackupJson(jsonEncode({'app': 'OTHER', 'schemaVersion': 1})), isNull);
     expect(LocalBackupService.parseBackupJson(jsonEncode({'app': 'NHNK', 'schemaVersion': 99})), isNull);
   });
+
+  group('hostile backup files', () {
+    String hostile(Map<String, dynamic> prefs, {List<dynamic>? themes, List<dynamic>? exams}) =>
+        jsonEncode({
+          'app': 'NHNK',
+          'schemaVersion': 1,
+          'exportedAt': '2026-01-01T00:00:00Z',
+          'manualExams': exams ?? [],
+          'photoPayloads': {},
+          'classEndOverrides': {},
+          'hiddenClasses': {'titles': [], 'showInWidget': false},
+          'downloadedThemes': themes ?? [],
+          'preferences': prefs,
+        });
+
+    test('parse drops every key that is not an explicitly restorable setting', () {
+      final parsed = LocalBackupService.parseBackupJson(hostile({
+        'URL': 'https://evil.example/hallgato/MobileService.svc',
+        'URL_Fallbacks': ['https://evil.example'],
+        'Username': 'attacker',
+        'HasLogin': 1,
+        'IsDemoAccount': 1,
+        'ICS_FileLocation': '/data/data/hu.bali0531.nhnk.app/shared_prefs/x.xml',
+        'Password': 'x',
+        'neptun_password': 'x',
+        'SECURE_HasTotpSecret': true,
+        'FontScale': 1.1,
+        'SETTING_ClassSilenceMode': 'dnd',
+      }))!;
+      expect(parsed.preferences.keys.toSet(), {'FontScale', 'SETTING_ClassSilenceMode'});
+    });
+
+    test('apply never writes login-affecting keys even from a hand-built payload', () async {
+      SharedPreferences.setMockInitialValues({
+        'Username': 'ABC123',
+        'URL': 'https://neptun.example.edu/hallgato/MobileService.svc',
+        'HasLogin': 1,
+      });
+      ManualExams.resetForTest();
+      ClassEndOverrides.resetForTest();
+
+      final payload = LocalBackupPayload(
+        schemaVersion: 1,
+        app: 'NHNK',
+        exportedAt: '',
+        manualExams: const [],
+        photoPayloads: const {},
+        classEndOverrides: const {},
+        hiddenTitles: const [],
+        hiddenShowInWidget: false,
+        downloadedThemes: const [],
+        preferences: const {
+          'URL': 'https://evil.example',
+          'Username': 'attacker',
+          'HasLogin': 0,
+          'FontScale': 1.3,
+        },
+      );
+      await LocalBackupService.applyBackup(payload, reschedule: false, reloadDataCache: false);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('URL'), 'https://neptun.example.edu/hallgato/MobileService.svc');
+      expect(prefs.getString('Username'), 'ABC123');
+      expect(prefs.getInt('HasLogin'), 1);
+      expect(prefs.getDouble('FontScale'), 1.3);
+    });
+
+    test('values with the wrong type or out of range are rejected', () {
+      expect(LocalBackupService.sanitizePreference('FontScale', 'big'), isNull);
+      expect(LocalBackupService.sanitizePreference('FontScale', 99), isNull);
+      expect(LocalBackupService.sanitizePreference('FontScale', double.nan), isNull);
+      expect(LocalBackupService.sanitizePreference('SETTING_NeedHaptics', 7), isNull);
+      expect(LocalBackupService.sanitizePreference('SETTING_NeedHaptics', 'yes'), isNull);
+      expect(LocalBackupService.sanitizePreference('SETTING_NeedHaptics', true), 1);
+      expect(LocalBackupService.sanitizePreference('SETTING_BackgroundGradeCheckMinutes', 1), isNull);
+      expect(LocalBackupService.sanitizePreference('SETTING_ClassSilenceMode', 'ring'), isNull);
+      expect(LocalBackupService.sanitizePreference('SETTING_ClassReminderMinutes', '10,30'), '10,30');
+      expect(LocalBackupService.sanitizePreference('SETTING_ClassReminderMinutes', '10;rm'), isNull);
+      expect(LocalBackupService.sanitizePreference('THEME_AppTheme', 'x' * 65), isNull);
+    });
+
+    test('malformed or oversized themes are dropped', () {
+      final parsed = LocalBackupService.parseBackupJson(hostile({}, themes: [
+        '{"paletteName":"Ok"}',
+        'not json',
+        '[1,2,3]',
+        '{"a":"${'x' * (70 * 1024)}"}',
+        42,
+      ]))!;
+      expect(parsed.downloadedThemes, ['{"paletteName":"Ok"}']);
+    });
+
+    test('exam photo paths outside the app exams folder are not kept on restore', () async {
+      final docs = await Directory.systemTemp.createTemp('nhnk_hostile_docs_');
+      final outside = File('${(await Directory.systemTemp.createTemp('nhnk_outside_')).path}/secret.txt');
+      await outside.writeAsString('secret');
+      final examsDir = Directory('${docs.path}/exams')..createSync(recursive: true);
+      final inside = File('${examsDir.path}/own.png')..writeAsBytesSync([1]);
+
+      SharedPreferences.setMockInitialValues({});
+      ManualExams.resetForTest();
+      ClassEndOverrides.resetForTest();
+
+      final payload = LocalBackupService.parseBackupJson(hostile({}, exams: [
+        ManualExam(
+          id: 'e1',
+          title: 'ZH',
+          dateMs: DateTime(2026, 12, 5).millisecondsSinceEpoch,
+          photoPaths: [outside.path, '${examsDir.path}/../../${outside.uri.pathSegments.last}', inside.path],
+        ).toJson(),
+      ]))!;
+      await LocalBackupService.applyBackup(payload,
+          photoDocsDir: docs, reschedule: false, reloadDataCache: false);
+
+      final restored = await ManualExams.load();
+      expect(restored.single.photoPaths, [inside.path]);
+      await docs.delete(recursive: true);
+    });
+  });
 }

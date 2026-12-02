@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../colors.dart';
+import '../language.dart';
 
 class HtmlMessageView extends StatelessWidget {
   final String html;
@@ -41,18 +42,80 @@ class HtmlMessageView extends StatelessWidget {
     return out;
   }
 
-  static Future<void> _openUrl(String raw) async {
+  /// Only web and mail links are followed. Message HTML is written by other people, and
+  /// `launchUrl` would otherwise hand `intent:`, `tel:`, `sms:`, `market:` and similar
+  /// schemes to the system.
+  static Uri? safeUri(String raw) {
     var target = raw.trim();
-    if (target.startsWith('www.')) target = 'https://$target';
+    if (target.toLowerCase().startsWith('www.')) target = 'https://$target';
     final uri = Uri.tryParse(target);
+    if (uri == null) return null;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'http' || scheme == 'https') {
+      return uri.host.isEmpty ? null : uri;
+    }
+    if (scheme == 'mailto') return uri.path.isEmpty ? null : uri;
+    return null;
+  }
+
+  /// True when the visible text names a different site than the link goes to, which is
+  /// what a phishing link looks like: "neptun.elte.hu" pointing somewhere else.
+  static bool labelMismatch(String label, Uri target) {
+    if (!target.scheme.startsWith('http')) return false;
+    final text = label.trim();
+    if (text.contains(RegExp(r'\s'))) return false;
+    final looksLikeAddress = RegExp(r'^(https?://|www\.)', caseSensitive: false).hasMatch(text) ||
+        RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+(/.*)?$', caseSensitive: false).hasMatch(text);
+    if (!looksLikeAddress) return false;
+    final shown = safeUri(text.contains('://') ? text : 'https://$text');
+    if (shown == null) return true;
+    String bare(String h) => h.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    return bare(shown.host) != bare(target.host);
+  }
+
+  static Future<void> _openLink(BuildContext context, String rawHref, String label) async {
+    final uri = safeUri(rawHref);
     if (uri == null) return;
+    if (labelMismatch(label, uri)) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) {
+          final theme = AppColors.getTheme();
+          final hu = AppStrings.getCurrentLangCode() == 'hu';
+          return AlertDialog(
+            backgroundColor: theme.rootBackground,
+            title: Text(
+              hu ? 'A link máshová mutat' : 'This link goes somewhere else',
+              style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold),
+            ),
+            content: SelectableText(
+              hu
+                  ? 'A látható szöveg: $label\n\nA link valójában ide visz:\n${uri.toString()}'
+                  : 'The text shown: $label\n\nThe link actually opens:\n${uri.toString()}',
+              style: TextStyle(color: theme.textColor.withValues(alpha: 0.85)),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(hu ? 'Mégse' : 'Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(hu ? 'Megnyitás' : 'Open anyway'),
+              ),
+            ],
+          );
+        },
+      );
+      if (go != true) return;
+    }
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   static String _stripTags(String raw) =>
       decodeEntities(raw.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n').replaceAll(RegExp(r'<[^>]*>'), '')).trim();
 
-  static List<InlineSpan> _parseInline(String fragment, TextStyle style, Color linkColor) {
+  static List<InlineSpan> _parseInline(BuildContext context, String fragment, TextStyle style, Color linkColor) {
     final spans = <InlineSpan>[];
     final tokenRe = RegExp(
       r'<br\s*/?>|<a\b([^>]*)>([\s\S]*?)</a>|<(b|strong|i|em|u)\b[^>]*>([\s\S]*?)</\3>|https?://[^\s<>"\x27]+|mailto:[^\s<>"\x27]+',
@@ -78,7 +141,7 @@ class HtmlMessageView extends StatelessWidget {
           spans.add(TextSpan(
             text: label,
             style: style.copyWith(color: linkColor, decoration: TextDecoration.underline),
-            recognizer: TapGestureRecognizer()..onTap = () => _openUrl(href),
+            recognizer: TapGestureRecognizer()..onTap = () => _openLink(context, href, label),
           ));
         }
       } else if (m.group(3) != null) {
@@ -90,13 +153,13 @@ class HtmlMessageView extends StatelessWidget {
           'u' => style.copyWith(decoration: TextDecoration.underline),
           _ => style,
         };
-        spans.addAll(_parseInline(inner, nextStyle, linkColor));
+        spans.addAll(_parseInline(context, inner, nextStyle, linkColor));
       } else {
         final url = decodeEntities(whole);
         spans.add(TextSpan(
           text: url,
           style: style.copyWith(color: linkColor, decoration: TextDecoration.underline),
-          recognizer: TapGestureRecognizer()..onTap = () => _openUrl(url),
+          recognizer: TapGestureRecognizer()..onTap = () => _openLink(context, url, url),
         ));
       }
       cursor = m.end;
@@ -186,7 +249,7 @@ class HtmlMessageView extends StatelessWidget {
     );
 
     void addInlineText(String raw, {TextStyle? style, EdgeInsets padding = const EdgeInsets.only(bottom: 8)}) {
-      final spans = _parseInline(raw, style ?? baseStyle, linkColor);
+      final spans = _parseInline(context, raw, style ?? baseStyle, linkColor);
       final nonEmpty = spans.any((s) => s is TextSpan && (s.text ?? '').trim().isNotEmpty);
       if (!nonEmpty) return;
       blocks.add(
@@ -215,7 +278,7 @@ class HtmlMessageView extends StatelessWidget {
         final tag = (m.group(1) ?? '').toLowerCase();
         final inner = m.group(2) ?? '';
         if (tag == 'li') {
-          final spans = _parseInline(inner, baseStyle, linkColor);
+          final spans = _parseInline(context, inner, baseStyle, linkColor);
           blocks.add(
             Padding(
               padding: const EdgeInsets.only(left: 8, bottom: 6),
@@ -229,7 +292,7 @@ class HtmlMessageView extends StatelessWidget {
             ),
           );
         } else if (tag == 'blockquote') {
-          final spans = _parseInline(inner, baseStyle.copyWith(fontStyle: FontStyle.italic), linkColor);
+          final spans = _parseInline(context, inner, baseStyle.copyWith(fontStyle: FontStyle.italic), linkColor);
           blocks.add(
             Container(
               margin: const EdgeInsets.only(bottom: 10),

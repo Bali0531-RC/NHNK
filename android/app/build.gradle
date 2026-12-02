@@ -40,6 +40,21 @@ def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAl
 if (!hasReleaseSigning) {
     logger.warn("WARNING: no release signing key found; release builds fall back to the debug key " +
                 "and cannot be installed as an upgrade. See android/key.properties.example.")
+
+    // A debug-signed release must never be shipped by accident, so building one has to be
+    // asked for. Debug builds and everything else are unaffected.
+    gradle.taskGraph.whenReady { graph ->
+        def releaseTask = graph.allTasks.find {
+            def n = it.name.toLowerCase()
+            n.contains('release') && (n.startsWith('assemble') || n.startsWith('bundle') || n.startsWith('package'))
+        }
+        if (releaseTask != null && !System.getenv('NHNK_ALLOW_DEBUG_SIGNED_RELEASE')) {
+            throw new GradleException(
+                "Refusing to build ${releaseTask.name} without a release signing key: the result would be " +
+                "debug-signed. Configure android/key.properties (see key.properties.example) or set " +
+                "NHNK_ALLOW_DEBUG_SIGNED_RELEASE=1 for a throwaway local build.")
+        }
+    }
 }
 
 android {

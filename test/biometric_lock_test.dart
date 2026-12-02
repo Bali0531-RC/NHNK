@@ -107,4 +107,11 @@ void main() {
     expect(authCalls, 2);
     expect(find.text('UNLOCKED_HOME'), findsOneWidget);
   });
+
+  test('stays locked when the lock plugin is unreachable', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(BiometricLock.channel, null);
+    expect(await BiometricLock.authenticate(), isFalse);
+    expect(BiometricLock.isSessionUnlocked, isFalse);
+  });
 }

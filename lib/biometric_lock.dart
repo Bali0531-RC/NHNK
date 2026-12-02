@@ -55,7 +55,9 @@ class BiometricLock {
     if (!AppPlatform.isMobile) return true;
     final isHu = AppStrings.getCurrentLangCode() == 'hu';
     try {
-      final supported = await isDeviceSupported();
+      // Asked directly rather than through isDeviceSupported(), which reports a missing
+      // plugin as "unsupported": that would unlock the app exactly when the lock cannot run.
+      final supported = await channel.invokeMethod<bool>('isDeviceSupported') ?? false;
       if (!supported) {
         return true;
       }
@@ -75,7 +77,8 @@ class BiometricLock {
     } on PlatformException {
       return false;
     } on MissingPluginException {
-      return true;
+      // The lock cannot be verified, so it stays closed.
+      return false;
     }
   }
 }

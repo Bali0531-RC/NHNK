@@ -4,6 +4,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:nhnk/haptics.dart';
 import 'package:nhnk/language.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'html_message_view.dart';
 
 import '../colors.dart';
 import 'package:nhnk/platform_support.dart';
@@ -57,7 +58,11 @@ class ClickableTextSpan extends StatelessWidget{
       if(!AppPlatform.isMobile){
         return;
       }
-      final url = Uri.parse(text);
+      // Link text comes from message bodies, so only web and mail links are followed.
+      final url = HtmlMessageView.safeUri(text);
+      if(url == null){
+        return;
+      }
       await launchUrl(url);
     };
   }
