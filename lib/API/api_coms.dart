@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/API/totp.dart';
+import 'package:nhnk/API/training_switcher.dart';
 import 'package:nhnk/Misc/clickable_text_span.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
@@ -653,6 +654,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
       CalendarRequest.invalidateTrainingId();
       _pendingElteSession = null;
+      unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
     }
 
     static Future<int> _tryElteLogin(
@@ -745,6 +747,7 @@ Future<http.Response?> _tryGet(Uri url) async {
           await storage.DataCache.setIsModernApi(true);
           await storage.DataCache.setInstituteUrl(baseUrl);
           CalendarRequest.invalidateTrainingId();
+          unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return 1;
         }
       } catch (e) {
@@ -791,6 +794,7 @@ Future<http.Response?> _tryGet(Uri url) async {
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
           await storage.DataCache.setIsModernApi(true);
           CalendarRequest.invalidateTrainingId();
+          unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return true;
         }
       } catch (e) { }
@@ -910,6 +914,16 @@ class CalendarRequest {
     _sessionGeneration++;
   }
 
+  static void setActiveTrainingId(String? id) {
+    _cachedTrainingId = id;
+    _sessionGeneration++;
+  }
+
+  static void invalidateUpcomingCache() {
+    _upcomingCache = null;
+    _upcomingFetchedMs = 0;
+  }
+
   static Future<String?> getStudentTrainingId({bool forceRefresh = false}) async {
     if (forceRefresh) {
       _cachedTrainingId = null;
@@ -926,15 +940,17 @@ class CalendarRequest {
       final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
       final decoded = conv.json.decode(responseRaw);
 
-      if (decoded['data'] != null && decoded['data'].isNotEmpty) {
-        for (var training in decoded['data']) {
-          if (training['actualStudentTraining'] == true) {
-            _cachedTrainingId = training['studentTrainingId'];
-            return _cachedTrainingId;
-          }
+      final parsed = StudentTraining.parseList(decoded);
+      if (parsed.isNotEmpty) {
+        final preferredKey = await TrainingSwitcher.getPreferredTrainingKey();
+        final picked = TrainingSwitcher.resolveActive(
+          parsed,
+          preferredKey: preferredKey,
+        );
+        if (picked != null) {
+          _cachedTrainingId = picked.id;
+          return _cachedTrainingId;
         }
-        _cachedTrainingId = decoded['data'][0]['studentTrainingId'];
-        return _cachedTrainingId;
       }
     } catch (e) { }
     return null;
@@ -2369,7 +2385,12 @@ class NeptunModernClient {
     }
   }
 
-  static Future<bool> postJson(String path, Map<String, dynamic> body) async {
+  static Future<bool> postJson(String path, Map<String, dynamic> body) =>
+      _postRaw(path, conv.json.encode(body));
+
+  static Future<bool> postEmpty(String path) => _postRaw(path, '');
+
+  static Future<bool> _postRaw(String path, String encoded) async {
     if (!storage.DataCache.getIsModernApi()) return false;
     if (storage.DataCache.getIsDemoAccount() ?? false) return false;
 
@@ -2378,7 +2399,6 @@ class NeptunModernClient {
     if (token == null || token.isEmpty || baseUrl.isEmpty) return false;
 
     final url = Uri.parse('$baseUrl/api/$path');
-    final encoded = conv.json.encode(body);
     try {
       var res = await _APIRequest.postRequestRaw(url, encoded, bearerToken: token, isRetry: false);
       if (InstitutesRequest.isTopLevelAuthFailure(res.statusCode, res.body)) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../API/training_switcher.dart';
 import '../Pages/main_page.dart';
 import '../colors.dart';
 import '../haptics.dart';
@@ -98,6 +99,7 @@ class AppDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
+                  const _TrainingSwitcherTile(),
                   ListTile(
                     leading: Icon(Icons.person_rounded, color: theme.textColor),
                     title: Text(
@@ -276,6 +278,7 @@ class AppDrawer extends StatelessWidget {
                 await ClassSilence.cancelAll(restoreIfActive: true);
                 await NativeCalendarSync.clear();
                 await NeptunOutageWatch.stopWatch();
+                TrainingSwitcher.invalidateCache();
                 NetTrace.clear();
                 nav.pushAndRemoveUntil(
                   MaterialPageRoute(builder: (context) => const root_page.Splitter()),
@@ -287,6 +290,241 @@ class AppDrawer extends StatelessWidget {
               },
             ),
             const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrainingSwitcherTile extends StatefulWidget {
+  const _TrainingSwitcherTile();
+
+  @override
+  State<_TrainingSwitcherTile> createState() => _TrainingSwitcherTileState();
+}
+
+class _TrainingSwitcherTileState extends State<_TrainingSwitcherTile> {
+  List<StudentTraining> _trainings = const [];
+  String? _preferredKey;
+
+  bool get _isHu => AppStrings.getCurrentLangCode() == 'hu';
+  String _t(String hu, String en) => _isHu ? hu : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final results = await Future.wait([
+      TrainingSwitcher.fetchTrainings(),
+      TrainingSwitcher.getPreferredTrainingKey(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _trainings = results[0] as List<StudentTraining>;
+      _preferredKey = results[1] as String?;
+    });
+  }
+
+  void _openSheet(String activeId) {
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final theme = AppColors.getTheme();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.rootBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => TrainingSwitcherSheet(
+        trainings: _trainings,
+        activeId: activeId,
+        onSelect: (training) => TrainingSwitcher.switchTo(training),
+        onSuccess: () {
+          rootNav.pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const HomePage()),
+            (route) => false,
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_trainings.length <= 1) return const SizedBox.shrink();
+
+    final theme = AppColors.getTheme();
+    final active = TrainingSwitcher.resolveActive(
+      _trainings,
+      preferredKey: _preferredKey,
+    );
+    if (active == null) return const SizedBox.shrink();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: Icon(Icons.swap_horiz_rounded, color: theme.secondary),
+          title: Text(
+            active.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            _t('Képzés váltása', 'Switch program'),
+            style: TextStyle(color: AppColors.mutedText(0.55), fontSize: 12),
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: theme.textColor.withValues(alpha: 0.45),
+          ),
+          onTap: () {
+            AppHaptics.lightImpact();
+            _openSheet(active.id);
+          },
+        ),
+        Divider(color: theme.textColor.withValues(alpha: 0.08)),
+      ],
+    );
+  }
+}
+
+/// Bottom sheet displaying all student trainings with active selection state
+/// and inline switching feedback.
+class TrainingSwitcherSheet extends StatefulWidget {
+  final List<StudentTraining> trainings;
+  final String activeId;
+  final Future<bool> Function(StudentTraining training) onSelect;
+  final VoidCallback? onSuccess;
+
+  const TrainingSwitcherSheet({
+    super.key,
+    required this.trainings,
+    required this.activeId,
+    required this.onSelect,
+    this.onSuccess,
+  });
+
+  @override
+  State<TrainingSwitcherSheet> createState() => _TrainingSwitcherSheetState();
+}
+
+class _TrainingSwitcherSheetState extends State<TrainingSwitcherSheet> {
+  String? _switchingId;
+
+  bool get _isHu => AppStrings.getCurrentLangCode() == 'hu';
+  String _t(String hu, String en) => _isHu ? hu : en;
+
+  Future<void> _handleTap(StudentTraining training) async {
+    if (_switchingId != null) return;
+    if (training.id == widget.activeId) {
+      Navigator.pop(context);
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    AppHaptics.lightImpact();
+    setState(() => _switchingId = training.id);
+
+    final ok = await widget.onSelect(training);
+    if (!mounted) return;
+
+    if (ok) {
+      setState(() => _switchingId = null);
+      if (widget.onSuccess != null) {
+        widget.onSuccess!();
+      } else {
+        nav.pop();
+      }
+      return;
+    }
+
+    setState(() => _switchingId = null);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _t(
+            'Nem sikerült váltani a képzést. Próbáld újra.',
+            'Could not switch program. Please try again.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppColors.getTheme();
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _t('Képzés váltása', 'Switch program'),
+              style: TextStyle(
+                color: theme.textColor,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: widget.trainings.length,
+                separatorBuilder: (_, __) =>
+                    Divider(height: 1, color: theme.textColor.withValues(alpha: 0.08)),
+                itemBuilder: (_, index) {
+                  final training = widget.trainings[index];
+                  final isActive = training.id == widget.activeId;
+                  final isBusy = _switchingId == training.id;
+                  final sub = training.subtitle;
+
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    title: Text(
+                      training.name,
+                      style: TextStyle(
+                        color: theme.textColor,
+                        fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+                      ),
+                    ),
+                    subtitle: sub.isEmpty
+                        ? null
+                        : Text(
+                            sub,
+                            style: TextStyle(
+                              color: AppColors.mutedText(0.6),
+                              fontSize: 12,
+                            ),
+                          ),
+                    trailing: isBusy
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: theme.secondary,
+                            ),
+                          )
+                        : (isActive
+                            ? Icon(Icons.check_rounded, color: theme.secondary)
+                            : null),
+                    onTap: () => _handleTap(training),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),
