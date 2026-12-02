@@ -15,6 +15,7 @@ import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../platform_support.dart';
+import '../storage.dart' as storage;
 import '../timetable_share.dart';
 
 class TimetableSharePage extends StatefulWidget {
@@ -95,12 +96,17 @@ class _TimetableSharePageState extends State<TimetableSharePage>
         return;
       }
 
-      if (!AppPlatform.isWeb) {
-        final tempDir = await getTemporaryDirectory();
-        final file = File('${tempDir.path}/NHNK-orarend.png');
-        await file.writeAsBytes(bytes, flush: true);
-        await OpenFilex.open(file.path, type: 'image/png');
+      if (AppPlatform.isWeb) {
+        Fluttertoast.showToast(
+          msg: _t('Órarend PNG letöltve!', 'Timetable PNG downloaded!'),
+        );
+        return;
       }
+
+      final tempDir = await getTemporaryDirectory();
+      final file = File('${tempDir.path}/NHNK-orarend.png');
+      await file.writeAsBytes(bytes, flush: true);
+      await OpenFilex.open(file.path, type: 'image/png');
     } catch (_) {
       Fluttertoast.showToast(
         msg: _t('Nem sikerült a PNG mentése.', 'Could not save PNG image.'),
@@ -138,6 +144,38 @@ class _TimetableSharePageState extends State<TimetableSharePage>
       _friendController.clear();
       _inputError = null;
     });
+  }
+
+  void _addDemoSampleFriend() {
+    // Anchor to a known Monday so encoded weekday bit offsets are deterministic.
+    final baseMonday = DateTime(2026, 3, 2);
+    api.CalendarEntry slot(int dayOffset, int sh, int sm, int eh, int em) {
+      return api.CalendarEntry.fromModern(
+        startEpoch: DateTime(baseMonday.year, baseMonday.month, baseMonday.day + dayOffset, sh, sm)
+            .millisecondsSinceEpoch,
+        endEpoch: DateTime(baseMonday.year, baseMonday.month, baseMonday.day + dayOffset, eh, em)
+            .millisecondsSinceEpoch,
+        location: '-',
+        title: 'Demo',
+        eventType: 0,
+        subjectCode: 'DEMO',
+        teacher: '-',
+        classInstanceId: '',
+        taskId: '',
+      );
+    }
+
+    final includeWeekend = _myMask.hasBusyOnDay(5) || _myMask.hasBusyOnDay(6);
+    final entries = <api.CalendarEntry>[
+      slot(0, 10, 0, 12, 0),
+      slot(1, 14, 0, 16, 0),
+      slot(2, 10, 0, 12, 0),
+      slot(3, 8, 30, 10, 30),
+      slot(4, 10, 0, 12, 0),
+      if (includeWeekend) slot(5, 10, 0, 13, 0),
+    ];
+    final mask = TimetableFreeSlotCodec.encodeMask(entries);
+    _addFriendCode(mask.toCode());
   }
 
   @override
@@ -408,6 +446,21 @@ class _TimetableSharePageState extends State<TimetableSharePage>
             ),
           ],
         ),
+        if ((storage.DataCache.getIsDemoAccount() ?? false) && _friends.isEmpty) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: theme.textColor,
+                side: BorderSide(color: theme.textColor.withValues(alpha: 0.25)),
+              ),
+              onPressed: _addDemoSampleFriend,
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+              label: Text(_t('Minta ismerős hozzáadása (demó)', 'Add sample friend (demo)')),
+            ),
+          ),
+        ],
         if (_friends.isNotEmpty) ...[
           const SizedBox(height: 10),
           Wrap(

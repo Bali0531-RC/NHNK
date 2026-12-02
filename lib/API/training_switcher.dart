@@ -100,10 +100,12 @@ class TrainingSwitcher {
 
   static List<StudentTraining>? _cachedTrainings;
   static int _cachedGeneration = -1;
+  static bool? _cachedDemoSecond;
 
   static void invalidateCache() {
     _cachedTrainings = null;
     _cachedGeneration = -1;
+    _cachedDemoSecond = null;
   }
 
   static List<StudentTraining> _demoTrainings() {
@@ -126,7 +128,7 @@ class TrainingSwitcher {
             ? 'Mérnökinformatikus MSc'
             : 'Computer Engineering MSc',
         code: 'MSc-MI',
-        level: isHu ? 'Esti' : 'Evening',
+        level: isHu ? 'Levelező (hétvégi)' : 'Part-time (Weekend)',
         faculty: 'VIK',
         enrolmentYear: '2026/27/1',
         isActual: false,
@@ -143,11 +145,28 @@ class TrainingSwitcher {
       for (final t in trainings) {
         if (t.stableKey == preferredKey) return t;
       }
+      final sepIdx = preferredKey.indexOf('|');
+      final codePrefix =
+          (sepIdx > 0 ? preferredKey.substring(0, sepIdx) : '').trim().toUpperCase();
+      if (codePrefix.isNotEmpty) {
+        for (final t in trainings) {
+          if (t.code.trim().toUpperCase() == codePrefix) return t;
+        }
+      }
     }
     for (final t in trainings) {
       if (t.isActual) return t;
     }
     return trainings.first;
+  }
+
+  static Future<bool> isDemoSecondTraining() async {
+    if (!(storage.DataCache.getIsDemoAccount() ?? false)) return false;
+    if (_cachedDemoSecond != null) return _cachedDemoSecond!;
+    final preferredKey = await getPreferredTrainingKey();
+    final active = resolveActive(_demoTrainings(), preferredKey: preferredKey);
+    _cachedDemoSecond = active?.id == 'demo-msc';
+    return _cachedDemoSecond!;
   }
 
   static Future<String?> getPreferredTrainingKey() =>
@@ -168,6 +187,7 @@ class TrainingSwitcher {
     if (storage.DataCache.getIsDemoAccount() ?? false) {
       final base = _demoTrainings();
       final active = resolveActive(base, preferredKey: preferredKey);
+      _cachedDemoSecond = active?.id == 'demo-msc';
       final marked = [
         for (final t in base) t.copyWith(isActual: active?.id == t.id),
       ];
@@ -229,6 +249,7 @@ class TrainingSwitcher {
       await storage.saveString(preferredTrainingKeyPref, training.stableKey);
       await clearTrainingCaches();
       invalidateCache();
+      _cachedDemoSecond = training.id == 'demo-msc';
       return true;
     }
 

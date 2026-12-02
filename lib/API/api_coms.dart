@@ -1246,7 +1246,8 @@ class CalendarRequest {
 
   static Future<String> makeCalendarRequest(String calendarJson, {bool requireSuccess = false}) async {
     if (storage.DataCache.getIsDemoAccount()!) {
-      return _demoCalendarJson(calendarJson);
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      return _demoCalendarJson(calendarJson, isSecondTraining: isSecond);
     }
     if (storage.DataCache.getHasICSFile()!) {
       return '{}';
@@ -1580,7 +1581,7 @@ class CalendarRequest {
 
     // Sandboxed demo timetable. Repeats the same teaching week around whichever week the
     // user paged to, so the calendar stays populated without touching the network.
-    static String _demoCalendarJson(String requestJson){
+    static String _demoCalendarJson(String requestJson, {bool isSecondTraining = false}){
       DateTime monday;
       try{
         final decoded = conv.json.decode(requestJson);
@@ -1610,13 +1611,43 @@ class CalendarRequest {
         };
       }
 
+      if (isSecondTraining) {
+        return conv.json.encode({'calendarData': [
+          // Friday evening
+          entry(4, 16, 0, 17, 30, _demoText('Elosztott rendszerek (előadás)', 'Distributed Systems (lecture)'), 'Q-BF09', 'Prof. Dr. Balogh István', 'DEMO-MSC301', 0),
+          entry(4, 18, 0, 19, 30, _demoText('Felhő-architektúrák (labor)', 'Cloud Architectures (lab)'), 'IB-134', 'Dr. Németh Kristóf', 'DEMO-MSC304', 0),
+          // Saturday
+          entry(5, 8, 30, 10, 0, _demoText('Gépi tanulás és mélyhálók (előadás)', 'Machine Learning & Deep Nets (lecture)'), 'Q-A403', 'Dr. Takács Eszter', 'DEMO-MSC310', 0),
+          entry(5, 10, 30, 12, 0, _demoText('Gépi tanulás (labor)', 'Machine Learning (lab)'), 'IB-210', 'Takács Gergő', 'DEMO-MSC310', 0),
+          entry(5, 13, 30, 15, 0, _demoText('Kiberbiztonsági architektúrák', 'Cybersecurity Architectures'), 'Q-B204', 'Dr. Fekete Márton', 'DEMO-MSC318', 0),
+          // Sunday
+          entry(6, 9, 0, 10, 30, _demoText('Kutatásmódszertan (szeminárium)', 'Research Methodology (seminar)'), 'IE-312', 'Dr. Papp Zsófia', 'DEMO-MSC325', 0),
+          entry(6, 11, 0, 12, 30, _demoText('Elosztott rendszerek (konzultáció)', 'Distributed Systems (consultation)'), 'IE-312', 'Prof. Dr. Balogh István', 'DEMO-MSC301', 0),
+          if (weekIndex == 0)
+            entry(6, 23, 59, 23, 59, _demoText('Beadandó: Elosztott konszenzus szimulátor', 'Assignment: Distributed consensus simulator'), '-', 'Prof. Dr. Balogh István', 'DEMO-MSC301', 2),
+          if (weekIndex == 1)
+            entry(5, 15, 30, 17, 30, _demoText('Gépi tanulás zárthelyi vizsga', 'Machine Learning exam'), 'Q-A403', 'Dr. Takács Eszter', 'DEMO-MSC310', 1),
+          if (weekIndex == 1)
+            entry(6, 23, 59, 23, 59, _demoText('Kiberbiztonsági audit beszámoló', 'Cybersecurity audit report'), '-', 'Dr. Fekete Márton', 'DEMO-MSC318', 2),
+          if (weekIndex == 2)
+            entry(4, 17, 45, 19, 45, _demoText('Felhő-architektúrák gyakorlati vizsga', 'Cloud Architectures practical exam'), 'IB-134', 'Dr. Németh Kristóf', 'DEMO-MSC304', 1),
+          if (weekIndex == 3)
+            entry(5, 23, 59, 23, 59, _demoText('Kutatási tervezet feltöltése', 'Research proposal submission'), '-', 'Dr. Papp Zsófia', 'DEMO-MSC325', 2),
+        ]});
+      }
+
       return conv.json.encode({'calendarData': [
         entry(0, 8, 0, 9, 30, _demoText('Analízis I. (előadás)', 'Calculus I (lecture)'), 'E-101', 'Dr. Kovács Anna', 'DEMO-MAT101', 0),
         entry(0, 10, 0, 11, 30, _demoText('Programozás alapjai (gyakorlat)', 'Intro to Programming (lab)'), 'L-204', 'Nagy Péter', 'DEMO-INF102', 0),
-        entry(1, 12, 0, 13, 30, _demoText('Diszkrét matematika (előadás)', 'Discrete Mathematics (lecture)'), 'E-102', 'Dr. Szabó Béla', 'DEMO-MAT110', 0),
+        entry(0, 14, 0, 15, 30, _demoText('Adatbázisok (labor)', 'Databases (lab)'), 'L-112', 'Dr. Molnár Éva', 'DEMO-INF115', 0),
+        entry(1, 10, 0, 11, 30, _demoText('Diszkrét matematika (előadás)', 'Discrete Mathematics (lecture)'), 'E-102', 'Dr. Szabó Béla', 'DEMO-MAT110', 0),
+        entry(1, 12, 15, 13, 45, _demoText('Számítógép-architektúrák (előadás)', 'Computer Architecture (lecture)'), 'E-103', 'Dr. Varga Zsolt', 'DEMO-INF120', 0),
         entry(2, 8, 0, 9, 30, _demoText('Programozás alapjai (előadás)', 'Intro to Programming (lecture)'), 'E-101', 'Dr. Tóth Gábor', 'DEMO-INF102', 0),
-        entry(2, 14, 0, 15, 30, _demoText('Szaknyelvi kommunikáció', 'Technical English'), 'N-12', 'Kiss Judit', 'DEMO-ANG201', 0),
-        entry(3, 10, 0, 11, 30, _demoText('Számítógép-architektúrák', 'Computer Architecture'), 'E-103', 'Dr. Varga Zsolt', 'DEMO-INF120', 0),
+        entry(2, 12, 0, 13, 30, _demoText('Szaknyelvi kommunikáció', 'Technical English'), 'N-12', 'Kiss Judit', 'DEMO-ANG201', 0),
+        entry(2, 15, 0, 16, 30, _demoText('Analízis I. (gyakorlat)', 'Calculus I (practice)'), 'F-205', 'Farkas Dóra', 'DEMO-MAT101', 0),
+        entry(3, 10, 0, 11, 30, _demoText('Számítógép-architektúrák (labor)', 'Computer Architecture (lab)'), 'L-301', 'Dr. Varga Zsolt', 'DEMO-INF120', 0),
+        entry(3, 13, 0, 14, 30, _demoText('Diszkrét matematika (gyakorlat)', 'Discrete Mathematics (practice)'), 'F-104', 'Dr. Szabó Béla', 'DEMO-MAT110', 0),
+        entry(4, 9, 0, 10, 30, _demoText('Szoftvertechnológia (szeminárium)', 'Software Engineering (seminar)'), 'I-210', 'Horváth Ádám', 'DEMO-INF204', 0),
         // Dated items are spread across the weeks so the upcoming list has something
         // to show rather than the same exam repeating every week.
         if(weekIndex == 0)
@@ -1661,7 +1692,8 @@ class MarkbookRequest{
   /// [getSemesterHistory] caches them individually and only refetches the newest.
   static Future<List<SemesterResult>> getSemesterHistory({bool force = false}) async{
     if(storage.DataCache.getIsDemoAccount()!){
-      return _demoHistory();
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      return _demoHistory(isSecondTraining: isSecond);
     }
     if(storage.DataCache.getHasICSFile() ?? false){ return []; }
 
@@ -1860,43 +1892,94 @@ class MarkbookRequest{
     await storage.saveInt('TermCacheTime_${result.termId}', DateTime.now().millisecondsSinceEpoch);
   }
 
-  static List<SemesterResult> _demoHistory(){
+  static List<SemesterResult> _demoHistory({bool isSecondTraining = false}){
+    if (isSecondTraining) {
+      return <SemesterResult>[
+        SemesterResult('dm1', '2025/26/2', [
+          Subject(true, 5, _demoText('Párhuzamos algoritmusok', 'Parallel Algorithms'), 101, 5, 0,
+              code: 'DEMO-MSC201', requirementType: _demoText('Vizsga', 'Exam')),
+          Subject(true, 4, _demoText('Adatintenzív rendszerek', 'Data-Intensive Systems'), 102, 4, 0,
+              code: 'DEMO-MSC204', requirementType: _demoText('Évközi jegy', 'Course grade')),
+          Subject(true, 5, _demoText('Hálózatbiztonság', 'Network Security'), 103, 5, 0,
+              code: 'DEMO-MSC210', requirementType: _demoText('Vizsga', 'Exam')),
+          Subject(true, 3, _demoText('Technológiamenedzsment', 'Technology Management'), 104, 3, 0,
+              code: 'DEMO-MSC215', requirementType: _demoText('Évközi jegy', 'Course grade')),
+        ]),
+        SemesterResult('dm2', '2026/27/1', _demoCurrentSubjects(isSecondTraining: true)),
+      ];
+    }
     return <SemesterResult>[
-      SemesterResult('d1', '2023/24/1', [
-        Subject(true, 5, _demoText('DEMO Analízis I.', 'DEMO Calculus I'), 0, 3, 0),
-        Subject(true, 5, _demoText('DEMO Programozás I.', 'DEMO Programming I'), 0, 4, 0),
-        Subject(true, 4, _demoText('DEMO Diszkrét matematika', 'DEMO Discrete Mathematics'), 0, 3, 0),
-        Subject(true, 3, _demoText('DEMO Számítógép architektúrák', 'DEMO Computer Architecture'), 0, 4, 0),
+      SemesterResult('d1', '2024/25/1', [
+        Subject(true, 4, _demoText('Lineáris algebra', 'Linear Algebra'), 11, 4, 0,
+            code: 'DEMO-MAT090', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 5, _demoText('Programozási alapismeretek', 'Programming Fundamentals'), 12, 5, 0,
+            code: 'DEMO-INF095', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
+        Subject(true, 3, _demoText('Digitális technika', 'Digital Logic'), 13, 3, 0,
+            code: 'DEMO-INF098', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 2, _demoText('Tanulásmódszertan', 'Study Skills'), 14, 5, 0,
+            code: 'DEMO-GEN010', requirementType: _demoText('Évközi jegy', 'Course grade')),
       ]),
-      SemesterResult('d2', '2023/24/2', [
-        Subject(true, 5, _demoText('DEMO Analízis II.', 'DEMO Calculus II'), 0, 4, 0),
-        Subject(true, 5, _demoText('DEMO Programozás II.', 'DEMO Programming II'), 0, 5, 0),
-        Subject(true, 4, _demoText('DEMO Adatbázisok', 'DEMO Databases'), 0, 4, 0),
-        Subject(true, 3, _demoText('DEMO Operációs rendszerek', 'DEMO Operating Systems'), 0, 3, 0),
+      SemesterResult('d2', '2024/25/2', [
+        Subject(true, 5, _demoText('Analízis II.', 'Calculus II'), 21, 4, 0,
+            code: 'DEMO-MAT102', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 5, _demoText('Objektumorientált programozás', 'Object-Oriented Programming'), 22, 5, 0,
+            code: 'DEMO-INF105', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
+        Subject(true, 4, _demoText('Webfejlesztés', 'Web Development'), 23, 4, 0,
+            code: 'DEMO-INF108', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
+        Subject(true, 3, _demoText('Valószínűségszámítás', 'Probability Theory'), 24, 2, 0,
+            code: 'DEMO-MAT120', requirementType: _demoText('Vizsga', 'Exam')),
       ]),
-      SemesterResult('d3', '2024/25/1', [
-        Subject(true, 5, _demoText('DEMO Algoritmusok', 'DEMO Algorithms'), 0, 5, 0),
-        Subject(true, 5, _demoText('DEMO Hálózatok', 'DEMO Networks'), 0, 4, 0),
-        Subject(true, 4, _demoText('DEMO Szoftvertechnológia', 'DEMO Software Engineering'), 0, 5, 0),
-        Subject(true, 3, _demoText('DEMO Valószínűségszámítás', 'DEMO Probability'), 0, 4, 0),
+      SemesterResult('d3', '2025/26/1', [
+        Subject(true, 5, _demoText('Algoritmusok és adatszerkezetek', 'Algorithms & Data Structures'), 31, 5, 0,
+            code: 'DEMO-INF150', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 4, _demoText('Számítógépes hálózatok', 'Computer Networks'), 32, 5, 0,
+            code: 'DEMO-INF160', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 5, _demoText('Operációs rendszerek', 'Operating Systems'), 33, 4, 0,
+            code: 'DEMO-INF170', requirementType: _demoText('Évközi jegy', 'Course grade')),
+        Subject(true, 4, _demoText('Szoftvertechnológia', 'Software Engineering'), 34, 4, 0,
+            code: 'DEMO-INF204', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
       ]),
-      SemesterResult('d4', '2024/25/2', _demoCurrentSubjects()),
+      SemesterResult('d4', '2025/26/2', _demoCurrentSubjects(isSecondTraining: false)),
     ];
   }
 
   /// Shared by the markbook and the newest semester so a subject opened from either
   /// place lines up with the timetable.
-  static List<Subject> _demoCurrentSubjects() => <Subject>[
-    Subject(false, 5, _demoText('Analízis I.', 'Calculus I'), 0, 0, 0),
-    Subject(false, 5, _demoText('Programozás alapjai', 'Intro to Programming'), 1, 0, 0),
-    Subject(true, 4, _demoText('Diszkrét matematika', 'Discrete Mathematics'), 2, 4, 0),
-    Subject(true, 3, _demoText('Számítógép-architektúrák', 'Computer Architecture'), 3, 5, 0),
-    Subject(true, 2, _demoText('Szaknyelvi kommunikáció', 'Technical English'), 4, 0, 0),
-  ];
+  static List<Subject> _demoCurrentSubjects({bool isSecondTraining = false}) {
+    if (isSecondTraining) {
+      return <Subject>[
+        Subject(false, 5, _demoText('Elosztott rendszerek', 'Distributed Systems'), 200, 0, 0,
+            code: 'DEMO-MSC301', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(false, 6, _demoText('Gépi tanulás és mélyhálók', 'Machine Learning & Deep Nets'), 201, 0, 0,
+            code: 'DEMO-MSC310', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 4, _demoText('Felhő-architektúrák', 'Cloud Architectures'), 202, 5, 0,
+            code: 'DEMO-MSC304', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
+        Subject(true, 4, _demoText('Kiberbiztonsági architektúrák', 'Cybersecurity Architectures'), 203, 4, 0,
+            code: 'DEMO-MSC318', requirementType: _demoText('Vizsga', 'Exam')),
+        Subject(true, 3, _demoText('Kutatásmódszertan', 'Research Methodology'), 204, 5, 0,
+            code: 'DEMO-MSC325', requirementType: _demoText('Évközi jegy', 'Course grade')),
+      ];
+    }
+    return <Subject>[
+      Subject(false, 5, _demoText('Analízis I.', 'Calculus I'), 0, 0, 0,
+          code: 'DEMO-MAT101', requirementType: _demoText('Vizsga', 'Exam')),
+      Subject(false, 5, _demoText('Programozás alapjai', 'Intro to Programming'), 1, 0, 0,
+          code: 'DEMO-INF102', requirementType: _demoText('Gyakorlati jegy', 'Course grade')),
+      Subject(true, 4, _demoText('Diszkrét matematika', 'Discrete Mathematics'), 2, 4, 0,
+          code: 'DEMO-MAT110', requirementType: _demoText('Vizsga', 'Exam')),
+      Subject(true, 3, _demoText('Számítógép-architektúrák', 'Computer Architecture'), 3, 5, 0,
+          code: 'DEMO-INF120', requirementType: _demoText('Vizsga', 'Exam')),
+      Subject(true, 4, _demoText('Adatbázisok', 'Databases'), 4, 5, 0,
+          code: 'DEMO-INF115', requirementType: _demoText('Évközi jegy', 'Course grade')),
+      Subject(true, 2, _demoText('Szaknyelvi kommunikáció', 'Technical English'), 5, 0, 0,
+          code: 'DEMO-ANG201', requirementType: _demoText('Aláírás', 'Signature')),
+    ];
+  }
 
   static Future<List<Subject>?> getMarkbookSubjects() async{
     if(storage.DataCache.getIsDemoAccount()!){
-      return _demoCurrentSubjects();
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      return _demoCurrentSubjects(isSecondTraining: isSecond);
     }
     else if(storage.DataCache.getHasICSFile() ?? false){ return []; }
 
@@ -2076,11 +2159,29 @@ class MarkbookRequest{
 class CashinRequest{
   static Future<List<CashinEntry>?> getAllCashins() async{
     if(storage.DataCache.getIsDemoAccount()!){
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
       final now = DateTime.now();
+      if (isSecond) {
+        return <CashinEntry>[
+          CashinEntry(195000, now.add(const Duration(days: 14)).millisecondsSinceEpoch,
+              _demoText('Önköltségi díj (1. részlet)', 'Tuition fee (1st installment)'), 'demo-msc-1', 'aktív'),
+          CashinEntry(6000, now.subtract(const Duration(days: 20)).millisecondsSinceEpoch,
+              _demoText('Késedelmes tárgyfelvételi díj', 'Late registration fee'), 'demo-msc-2', 'teljesített'),
+          CashinEntry(-65000, now.subtract(const Duration(days: 8)).millisecondsSinceEpoch,
+              _demoText('Szakmai kutatási ösztöndíj', 'Research fellowship grant'), 'demo-msc-3', 'teljesített'),
+          CashinEntry(4000, now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+              _demoText('Különeljárási díj', 'Special procedure fee'), 'demo-msc-4', 'törölt'),
+        ];
+      }
       return <CashinEntry>[
-        CashinEntry(10000, DateTime(now.year + 1, now.month).millisecondsSinceEpoch, _demoText('DEMO befizetés 1', 'DEMO payment 1'), "1", 'aktív'),
-        CashinEntry(70, DateTime(now.year + 1, now.month).millisecondsSinceEpoch, _demoText('DEMO befizetés 2', 'DEMO payment 2'), "2", 'teljesített'),
-        CashinEntry(5000, DateTime(now.year, now.month - 1).millisecondsSinceEpoch, _demoText('DEMO befizetés 3', 'DEMO payment 3'), "3", 'törölt'),
+        CashinEntry(12500, now.add(const Duration(days: 12)).millisecondsSinceEpoch,
+            _demoText('Kollégiumi díj', 'Dormitory fee'), 'demo-bsc-1', 'aktív'),
+        CashinEntry(4500, now.subtract(const Duration(days: 25)).millisecondsSinceEpoch,
+            _demoText('Diákigazolvány matrica', 'Student ID sticker'), 'demo-bsc-2', 'teljesített'),
+        CashinEntry(-42000, now.subtract(const Duration(days: 10)).millisecondsSinceEpoch,
+            _demoText('Tanulmányi ösztöndíj', 'Academic scholarship'), 'demo-bsc-3', 'teljesített'),
+        CashinEntry(3500, now.subtract(const Duration(days: 18)).millisecondsSinceEpoch,
+            _demoText('Vizsgahalasztási díj', 'Exam deferral fee'), 'demo-bsc-4', 'érvénytelen'),
       ];
     }
     else if(storage.DataCache.getHasICSFile() ?? false){
@@ -2165,10 +2266,49 @@ class PeriodsRequest{
 
   static Future<List<PeriodEntry>?> getPeriods() async{
     if(storage.DataCache.getIsDemoAccount()!){
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
       final now = DateTime.now();
+      if (isSecond) {
+        return <PeriodEntry>[
+          PeriodEntry(
+            _demoText('MSc előzetes tárgyfelvétel', 'MSc preliminary course registration'),
+            now.subtract(const Duration(days: 45)).millisecondsSinceEpoch,
+            now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+            1,
+          ),
+          PeriodEntry(
+            _demoText('Szakdolgozati témajelentkezés (MSc)', 'MSc thesis topic registration'),
+            now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+            now.add(const Duration(days: 4)).millisecondsSinceEpoch,
+            1,
+          ),
+          PeriodEntry(
+            _demoText('Hétvégi vizsgajelentkezési időszak', 'Weekend exam registration period'),
+            now.add(const Duration(days: 10)).millisecondsSinceEpoch,
+            now.add(const Duration(days: 28)).millisecondsSinceEpoch,
+            1,
+          ),
+        ];
+      }
       return <PeriodEntry>[
-        PeriodEntry(_demoText('lejárt időszak', 'expired period'), DateTime(now.year - 1, now.month, now.day - 2).millisecondsSinceEpoch, DateTime(now.year - 1, now.month, now.day + 1).millisecondsSinceEpoch, 1),
-        PeriodEntry(_demoText('bejelentkezési időszak', 'enrolment period'), DateTime(now.year, now.month, now.day - 2).millisecondsSinceEpoch, DateTime(now.year, now.month, now.day +7).millisecondsSinceEpoch, 1),
+        PeriodEntry(
+          _demoText('Előzetes tárgyjelentkezési időszak', 'Preliminary subject registration'),
+          now.subtract(const Duration(days: 60)).millisecondsSinceEpoch,
+          now.subtract(const Duration(days: 42)).millisecondsSinceEpoch,
+          1,
+        ),
+        PeriodEntry(
+          _demoText('Bejelentkezési és tárgyfelvételi időszak', 'Enrolment & course registration period'),
+          now.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
+          now.add(const Duration(days: 6)).millisecondsSinceEpoch,
+          1,
+        ),
+        PeriodEntry(
+          _demoText('Vizsgajelentkezési időszak', 'Exam registration period'),
+          now.add(const Duration(days: 14)).millisecondsSinceEpoch,
+          now.add(const Duration(days: 35)).millisecondsSinceEpoch,
+          1,
+        ),
       ];
     }
     else if(storage.DataCache.getHasICSFile() ?? false){
@@ -2421,6 +2561,12 @@ class ProgressRequest{
   /// The breakdown fields alongside it are frequently null even on institutions that
   /// serve this endpoint, so only the headline requirement is trusted.
   static Future<int?> getRequiredCredits() async{
+    if (storage.DataCache.getIsDemoAccount() ?? false) {
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      final target = isSecond ? 120 : 180;
+      await storage.DataCache.setServerDegreeCreditTarget(target);
+      return target;
+    }
     final data = await ModernApi.fetchData(ModernApi.creditProgress);
     if(data is! Map) return null;
     final required = data['requiredCredit'];
@@ -2456,7 +2602,7 @@ class MailRequest{
     // Every other endpoint short-circuits for the demo account; this one did not,
     // so demo mode still fired a request at whatever the institute URL resolved to.
     if(storage.DataCache.getIsDemoAccount() ?? false){
-      return [2, 2, 2];
+      return [2, 3, 3];
     }
     try{
       if (storage.DataCache.getIsModernApi()/* ?? false*/) {
@@ -2495,13 +2641,141 @@ class MailRequest{
     }
   }
 
+  static List<MailEntry> _demoMails({required bool isSecondTraining}) {
+    final now = DateTime.now();
+    if (isSecondTraining) {
+      return <MailEntry>[
+        MailEntry(
+          _demoText('Hétvégi konzultációs teremrend – Mérnökinformatikus MSc', 'Weekend lab & consultation schedule – Computer Engineering MSc'),
+          _demoText('Koppints a péntek esti, szombati és vasárnapi teremlistához...', 'Tap to view the Friday evening, Saturday and Sunday schedule...'),
+          _demoText('VIK Tanulmányi Osztály', "VIK Registrar's Office"),
+          now.subtract(const Duration(minutes: 45)).millisecondsSinceEpoch,
+          false,
+          'demo-msc-1',
+        ),
+        MailEntry(
+          _demoText('Szakdolgozati témajelentkezés és kutatási ösztöndíj', 'MSc thesis registration & research fellowship notice'),
+          _demoText('A konzultációs és ösztöndíj-információk az üzenetben olvashatók.', 'See consultation deadlines and fellowship details inside.'),
+          'Prof. Dr. Balogh István',
+          now.subtract(const Duration(hours: 3)).millisecondsSinceEpoch,
+          false,
+          'demo-msc-2',
+        ),
+        MailEntry(
+          _demoText('Neptun mobilapp: 2FA és többképzéses váltás tippek', 'Neptun mobile guide: 2FA & multi-program switching'),
+          _demoText('Beépített 2FA hitelesítő és képzésváltó használata.', 'Using the built-in 2FA authenticator and program switcher.'),
+          _demoText('Neptun Rendszerüzemeltetés', 'Neptun System Admin'),
+          now.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
+          true,
+          'demo-msc-3',
+        ),
+      ];
+    }
+    return <MailEntry>[
+      MailEntry(
+        _demoText('Vizsgaidőszaki teremkiosztás és fontos határidők', 'Exam period room schedule & key deadlines'),
+        _demoText('Koppints a részletes terem- és időpont-táblázat megnyitásához...', 'Tap to open the full exam room & timetable table...'),
+        _demoText('IK Tanulmányi Hivatal', 'IK Academic Office'),
+        now.subtract(const Duration(minutes: 50)).millisecondsSinceEpoch,
+        false,
+        'demo-bsc-1',
+      ),
+      MailEntry(
+        _demoText('Tanulmányi ösztöndíj utalási értesítő', 'Academic scholarship payout notice'),
+        _demoText('A félévi ösztöndíj jóváírásának részletei.', 'Details of your semester scholarship disbursement.'),
+        _demoText('Ösztöndíjbizottság', 'Scholarship Committee'),
+        now.subtract(const Duration(hours: 4)).millisecondsSinceEpoch,
+        false,
+        'demo-bsc-2',
+      ),
+      MailEntry(
+        _demoText('Üdvözlünk az NHNK demóban!', 'Welcome to the NHNK demo!'),
+        _demoText('Több képzés, HTML levelek, statisztika és offline funkciók bemutatója.', 'Overview of multi-program support, HTML mail, statistics & offline tools.'),
+        _demoText('NHNK Csapat', 'NHNK Team'),
+        now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+        true,
+        'demo-bsc-3',
+      ),
+    ];
+  }
+
+  static String? _demoMailHtml(String id, bool isSecondTraining) {
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    if (isSecondTraining || id.startsWith('demo-msc-')) {
+      if (id == 'demo-msc-1') {
+        return hu
+            ? '<h3>Hétvégi levelező blokkok</h3>'
+              '<p>Tisztelt Hallgató! Az alábbi táblázat foglalja össze a <strong>Mérnökinformatikus MSc</strong> hétvégi jelenléti alkalmainak termeit:</p>'
+              '<table><tr><th>Nap</th><th>Idősáv</th><th>Tantárgy</th><th>Terem</th></tr>'
+              '<tr><td>Péntek</td><td>16:00–17:30</td><td>Elosztott rendszerek</td><td>Q-BF09</td></tr>'
+              '<tr><td>Szombat</td><td>08:30–12:00</td><td>Gépi tanulás</td><td>Q-A403 / IB-210</td></tr>'
+              '<tr><td>Vasárnap</td><td>09:00–12:30</td><td>Kutatásmódszertan</td><td>IE-312</td></tr></table>'
+              '<p>További információ: <a href="https://nhnk.hu">nhnk.hu</a></p>'
+            : '<h3>Weekend Part-time Sessions</h3>'
+              '<p>Dear Student, below is the room schedule for <strong>Computer Engineering MSc</strong> weekend blocks:</p>'
+              '<table><tr><th>Day</th><th>Time</th><th>Course</th><th>Room</th></tr>'
+              '<tr><td>Friday</td><td>16:00–17:30</td><td>Distributed Systems</td><td>Q-BF09</td></tr>'
+              '<tr><td>Saturday</td><td>08:30–12:00</td><td>Machine Learning</td><td>Q-A403 / IB-210</td></tr>'
+              '<tr><td>Sunday</td><td>09:00–12:30</td><td>Research Methodology</td><td>IE-312</td></tr></table>'
+              '<p>More info: <a href="https://nhnk.hu">nhnk.hu</a></p>';
+      }
+      if (id == 'demo-msc-2') {
+        return hu
+            ? '<p>Kedves Hallgató!</p>'
+              '<p>A félévben két határidőre érdemes figyelni:</p>'
+              '<ul><li><strong>Szakdolgozati témajelentkezés:</strong> online leadás a Neptunban a megadott időszakban.</li>'
+              '<li><strong>Kutatási ösztöndíj:</strong> a jóváírt kifizetést a <em>Befizetések / Kifizetések</em> fülön láthatod.</li></ul>'
+            : '<p>Dear Student,</p>'
+              '<p>Please keep these two milestones in mind this semester:</p>'
+              '<ul><li><strong>Thesis topic registration:</strong> submit online via Neptun before the window closes.</li>'
+              '<li><strong>Research fellowship:</strong> credited payouts appear under <em>Payments / Payouts</em>.</li></ul>';
+      }
+      return hu
+          ? '<p>Tipp: a bal oldali menüben bármikor átválthatsz a <strong>Programtervező informatikus BSc</strong> és a <strong>Mérnökinformatikus MSc</strong> között, valamint megnyithatod a beépített <strong>2FA kódgenerátort</strong>.</p>'
+          : '<p>Tip: use the drawer anytime to switch between <strong>Computer Science BSc</strong> and <strong>Computer Engineering MSc</strong>, or open the built-in <strong>2FA Authenticator</strong>.</p>';
+    }
+
+    if (id == 'demo-bsc-1') {
+      return hu
+          ? '<h3>Vizsgaidőszaki beosztás</h3>'
+            '<p>Kedves Hallgató! A legfontosabb közelgő vizsgák és termek összefoglalója:</p>'
+            '<table><tr><th>Tárgy</th><th>Típus</th><th>Terem</th><th>Kreditérték</th></tr>'
+            '<tr><td>Analízis I.</td><td>Kollokvium</td><td>A-201</td><td>5 kr</td></tr>'
+            '<tr><td>Diszkrét matematika</td><td>Kollokvium</td><td>A-105</td><td>4 kr</td></tr>'
+            '<tr><td>Számítógép-architektúrák</td><td>Vizsga</td><td>A-201</td><td>3 kr</td></tr></table>'
+            '<p>Bármelyik tárgyat megérintheted a <strong>Leckekönyv</strong> fülön a szellem-jegy szimulátorhoz, részletek: <a href="https://nhnk.hu">nhnk.hu</a>.</p>'
+          : '<h3>Exam Room Schedule</h3>'
+            '<p>Dear Student, here is the room summary for your upcoming BSc exams:</p>'
+            '<table><tr><th>Subject</th><th>Type</th><th>Room</th><th>Credits</th></tr>'
+            '<tr><td>Calculus I</td><td>Exam</td><td>A-201</td><td>5 cr</td></tr>'
+            '<tr><td>Discrete Mathematics</td><td>Exam</td><td>A-105</td><td>4 cr</td></tr>'
+            '<tr><td>Computer Architecture</td><td>Exam</td><td>A-201</td><td>3 cr</td></tr></table>'
+            '<p>Tap any subject in the <strong>Markbook</strong> tab to try the Ghost Grade simulator, or visit <a href="https://nhnk.hu">nhnk.hu</a>.</p>';
+    }
+    if (id == 'demo-bsc-2') {
+      return hu
+          ? '<p>Értesítünk, hogy a <strong>42 000 Ft</strong> összegű tanulmányi ösztöndíjad feldolgozása megtörtént.</p>'
+            '<ul><li>A tételt a <strong>Befizetések</strong> fül alján (Kifizetések / Ösztöndíjak) találod.</li>'
+            '<li>A korábbi <em>érvénytelen</em> státuszú vizsgahalasztási díj nem terheli az egyenlegedet.</li></ul>'
+          : '<p>Your <strong>42,000 HUF</strong> academic scholarship payout has been processed.</p>'
+            '<ul><li>Check the bottom of the <strong>Payments</strong> tab (Payouts / Scholarships).</li>'
+            '<li>Cancelled / <em>invalid</em> items are excluded from your spent total.</li></ul>';
+    }
+    return hu
+        ? '<p>Fedezd fel az NHNK minden funkcióját demó módban:</p>'
+          '<ul><li><strong>Bal oldali menü → Képzés váltása:</strong> válts át a hétvégi órarendű MSc képzésre!</li>'
+          '<li><strong>Órarend jobb felső megosztás gomb:</strong> PNG export és szervermentes közös lyukasóra QR.</li>'
+          '<li><strong>Statisztika, Közelgő (+ saját ZH), Kérvények, Dokumentumok, 2FA kódgenerátor.</strong></li></ul>'
+        : '<p>Explore every NHNK feature in Demo mode:</p>'
+          '<ul><li><strong>Drawer → Switch program:</strong> switch to the weekend-schedule MSc track!</li>'
+          '<li><strong>Top-right Share button:</strong> clean timetable PNG &amp; zero-server free-slot QR comparator.</li>'
+          '<li><strong>Statistics, Upcoming (+ personal exams), Requests, Documents, 2FA Authenticator.</strong></li></ul>';
+  }
+
   static Future<List<MailEntry>?> getMails(int page) async{
     if(storage.DataCache.getIsDemoAccount()!){
-      final now = DateTime.now();
-      return <MailEntry>[
-        MailEntry(_demoText('Tárgy', 'Subject line'), _demoText('Szöveg', 'Message body'), _demoText('DEMO feladó', 'DEMO sender'), now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch, false, "0"),
-        MailEntry('DEMO', 'Demo Demo Demo', _demoText('DEMO feladó', 'DEMO sender'), now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch, false, "1"),
-      ];
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      return _demoMails(isSecondTraining: isSecond);
     }
     else if(storage.DataCache.getHasICSFile() ?? false){
       return [];
@@ -2658,7 +2932,10 @@ class MailRequest{
   }
 
   static Future<MailContent> openMail(String messageId, String oldDetails) async{
-    if(storage.DataCache.getIsDemoAccount() ?? false) return MailContent(oldDetails, true);
+    if(storage.DataCache.getIsDemoAccount() ?? false) {
+      final isSecond = await TrainingSwitcher.isDemoSecondTraining();
+      return MailContent(oldDetails, true, html: _demoMailHtml(messageId, isSecond));
+    }
     if(!storage.DataCache.getIsModernApi()){
       return MailContent(oldDetails, await setMailRead(messageId));
     }
@@ -2930,15 +3207,41 @@ class MailRequest{
 
     static Future<SubjectDetails?> fetch(Subject subject) async{
       if(storage.DataCache.getIsDemoAccount() ?? false){
+        final isMsc = subject.code.startsWith('DEMO-MSC') || await TrainingSwitcher.isDemoSecondTraining();
         return SubjectDetails(
           requirementType: subject.requirementType,
-          resultType: '',
-          teacher: _demoText('DEMO Oktató', 'DEMO Lecturer'),
-          department: _demoText('DEMO Tanszék', 'DEMO Department'),
-          preRequirement: '',
-          hoursPerWeek: {_demoText('Elmélet', 'Lecture'): 2},
-          hoursPerTerm: {_demoText('Elmélet', 'Lecture'): 24},
-          description: _demoText('Ez egy bemutató tantárgy.', 'This is a sample subject.'),
+          resultType: _demoText(
+            subject.grade > 0 || !subject.completed ? 'Ötfokozatú érdemjegy' : 'Aláírás',
+            subject.grade > 0 || !subject.completed ? 'Five-grade scale' : 'Signature',
+          ),
+          teacher: isMsc
+              ? _demoText('Prof. Dr. Balogh István / Dr. Takács Eszter', 'Prof. Dr. István Balogh / Dr. Eszter Takács')
+              : _demoText('Dr. Kovács Anna / Dr. Szabó Béla', 'Dr. Anna Kovács / Dr. Béla Szabó'),
+          department: isMsc
+              ? _demoText('Mérnökinformatika Tanszék (VIK)', 'Dept. of Computer Engineering (VIK)')
+              : _demoText('Algoritmusok és Programozás Tanszék (IK)', 'Dept. of Algorithms & Programming (IK)'),
+          preRequirement: isMsc
+              ? _demoText('BSc diploma vagy alapozó algoritmusok', 'BSc degree or Core Algorithms')
+              : (subject.code == 'DEMO-MAT101' || subject.code == 'DEMO-INF102'
+                  ? _demoText('Nincs előkövetelmény', 'No prerequisite')
+                  : _demoText('Analízis I. vagy Programozás alapjai', 'Calculus I or Intro to Programming')),
+          hoursPerWeek: {
+            _demoText('Előadás', 'Lecture'): 2,
+            _demoText('Gyakorlat / Labor', 'Lab / Practice'): 2,
+          },
+          hoursPerTerm: {
+            _demoText('Előadás', 'Lecture'): 28,
+            _demoText('Gyakorlat / Labor', 'Lab / Practice'): 28,
+          },
+          description: isMsc
+              ? _demoText(
+                  'Hétvégi blokkosított mesterképzési kurzus (${subject.code.isEmpty ? "MSc" : subject.code}): esettanulmányok, laborfeladatok és projektmunka.',
+                  'Weekend-block MSc course (${subject.code.isEmpty ? "MSc" : subject.code}): case studies, labs, and project work.',
+                )
+              : _demoText(
+                  'Alapképzési törzstárgy (${subject.code.isEmpty ? "BSc" : subject.code}): heti előadásokkal, gyakorlatokkal és félévközi számonkéréssel.',
+                  'Core BSc course (${subject.code.isEmpty ? "BSc" : subject.code}): weekly lectures, hands-on labs, and midterm assessments.',
+                ),
           thematicsAvailable: false,
         );
       }

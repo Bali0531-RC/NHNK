@@ -8,6 +8,7 @@ import 'package:nhnk/haptics.dart';
 import 'package:nhnk/language.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../biometric_lock.dart';
+import '../manual_exams.dart';
 import '../storage.dart';
 import '../startup_trace.dart';
 import 'main_page.dart' as main_page;
@@ -77,6 +78,26 @@ class _SplitterState extends State<Splitter>{
           await DataCache.setInstituteUrl('');
           await DataCache.setHasLogin(1);
           await DataCache.setHasAcceptedTerms(1);
+          final existingExams = await ManualExams.load();
+          if (existingExams.isEmpty) {
+            final isHu = AppStrings.getCurrentLangCode() == 'hu';
+            final targetDay = DateTime.now().add(const Duration(days: 5));
+            final zhDate = DateTime(targetDay.year, targetDay.month, targetDay.day, 14, 0);
+            await ManualExams.save(
+              ManualExam(
+                id: 'demo-zh-1',
+                title: isHu ? 'Adatbázisok 1. ZH' : 'Databases Midterm #1',
+                dateMs: zhDate.millisecondsSinceEpoch,
+                notes: isHu
+                    ? 'L-112 terem · SQL lekérdezések és normalizálás'
+                    : 'Room L-112 · SQL queries & normalization',
+                subjectTitle: isHu ? 'Adatbázisok' : 'Databases',
+                remindEveningBefore: false,
+                remindOneHourBefore: false,
+              ),
+              reschedule: false,
+            );
+          }
           if (!context.mounted) return;
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(builder: (context) => const main_page.HomePage()),

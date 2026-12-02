@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../language.dart';
 import '../storage.dart' as storage;
 import 'api_coms.dart';
+import 'training_switcher.dart';
 
 class DetailRow {
   final String key;
@@ -446,7 +447,7 @@ class NeptunExtrasApi {
 
   static Future<StudentProfile?> getProfile({bool force = false}) async {
     if (storage.DataCache.getIsDemoAccount() ?? false) {
-      return _demoProfile();
+      return _demoProfile(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
     }
     final prefs = await SharedPreferences.getInstance();
     if (!force && !storage.DataCache.getHasNetwork()) {
@@ -536,7 +537,7 @@ class NeptunExtrasApi {
 
   static Future<CollectiveAccount?> getCollectiveAccount({bool force = false}) async {
     if (storage.DataCache.getIsDemoAccount() ?? false) {
-      return _demoCollectiveAccount();
+      return _demoCollectiveAccount(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
     }
     final prefs = await SharedPreferences.getInstance();
     if ((!force && !storage.DataCache.getHasNetwork()) || !storage.DataCache.getIsModernApi()) {
@@ -603,7 +604,9 @@ class NeptunExtrasApi {
   }
 
   static Future<List<NeptunListItem>> getRequestTemplates({bool force = false}) async {
-    if (storage.DataCache.getIsDemoAccount() ?? false) return _demoRequestTemplates();
+    if (storage.DataCache.getIsDemoAccount() ?? false) {
+      return _demoRequestTemplates(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
+    }
     return _cachedListFetch(
       cacheKey: 'ExtrasCache_req_templates',
       path: 'RequestForm/GetStudentRequestFormTemplates?$_pageParams&sortAndPage.templateName=asc',
@@ -618,7 +621,9 @@ class NeptunExtrasApi {
   }
 
   static Future<List<NeptunListItem>> getSubmittedRequests({bool force = false}) async {
-    if (storage.DataCache.getIsDemoAccount() ?? false) return _demoSubmittedRequests();
+    if (storage.DataCache.getIsDemoAccount() ?? false) {
+      return _demoSubmittedRequests(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
+    }
     return _cachedListFetch(
       cacheKey: 'ExtrasCache_req_submitted',
       path: 'RequestForm/GetSubmittedRequestForms?$_pageParams&sortAndPage.submissionDate=desc',
@@ -633,7 +638,9 @@ class NeptunExtrasApi {
   }
 
   static Future<List<NeptunListItem>> getDocuments(DocumentKind kind, {bool force = false}) async {
-    if (storage.DataCache.getIsDemoAccount() ?? false) return _demoDocuments(kind);
+    if (storage.DataCache.getIsDemoAccount() ?? false) {
+      return _demoDocuments(kind, isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
+    }
     final path = switch (kind) {
       DocumentKind.official => 'DocumentContainer/GetDocumentsUploadedForStudent?$_pageParams',
       DocumentKind.uploaded => 'DocumentContainer/GetDocumentsUploadedByStudent?$_pageParams',
@@ -656,7 +663,9 @@ class NeptunExtrasApi {
   }
 
   static Future<List<NeptunListItem>> getQuestionnaires({required bool finished, bool force = false}) async {
-    if (storage.DataCache.getIsDemoAccount() ?? false) return _demoQuestionnaires(finished);
+    if (storage.DataCache.getIsDemoAccount() ?? false) {
+      return _demoQuestionnaires(finished, isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
+    }
     final endpoint = finished ? 'Questionnaires/GetFinishedQuestionnaires' : 'Questionnaires/GetQuestionnaires';
     return _cachedListFetch(
       cacheKey: 'ExtrasCache_q_${finished ? "done" : "open"}',
@@ -677,7 +686,7 @@ class NeptunExtrasApi {
 
   // ---- Demo fixtures -------------------------------------------------------------------
 
-  static StudentProfile _demoProfile() => StudentProfile(
+  static StudentProfile _demoProfile({bool isSecondTraining = false}) => StudentProfile(
         name: _isHu ? 'Minta Hallgató' : 'Demo Student',
         code: 'DEMO01',
         avatarBase64: null,
@@ -689,12 +698,16 @@ class NeptunExtrasApi {
           DetailRow(
             key: 'trainingName',
             label: _isHu ? 'Képzés' : 'Program',
-            value: _isHu ? 'Mérnökinformatikus BSc' : 'Computer Science Engineering BSc',
+            value: isSecondTraining
+                ? (_isHu ? 'Mérnökinformatikus MSc (Levelező)' : 'Computer Engineering MSc (Part-time)')
+                : (_isHu ? 'Programtervező informatikus BSc (Nappali)' : 'Computer Science BSc (Full-time)'),
           ),
           DetailRow(
             key: 'financing',
             label: _isHu ? 'Finanszírozás' : 'Financing',
-            value: _isHu ? 'Állami ösztöndíjas' : 'State scholarship',
+            value: isSecondTraining
+                ? (_isHu ? 'Önköltséges' : 'Self-funded')
+                : (_isHu ? 'Állami ösztöndíjas' : 'State scholarship'),
           ),
         ],
         documents: [
@@ -718,18 +731,20 @@ class NeptunExtrasApi {
         ],
       );
 
-  static CollectiveAccount _demoCollectiveAccount() => const CollectiveAccount(
-        balance: 12500,
+  static CollectiveAccount _demoCollectiveAccount({bool isSecondTraining = false}) => CollectiveAccount(
+        balance: isSecondTraining ? 48000 : 12500,
         currency: 'HUF',
         bankAccount: '10032000-01426768-00000000',
       );
 
-  static List<NeptunListItem> _demoRequestTemplates() {
+  static List<NeptunListItem> _demoRequestTemplates({bool isSecondTraining = false}) {
     final futureMs = DateTime.now().add(const Duration(days: 20)).millisecondsSinceEpoch;
     return [
       NeptunListItem(
-        id: 'demo-tpl-1',
-        title: _isHu ? 'Hallgatói jogviszony-igazolás igénylése' : 'Enrollment certificate request',
+        id: isSecondTraining ? 'demo-msc-tpl-1' : 'demo-tpl-1',
+        title: isSecondTraining
+            ? (_isHu ? 'Szakdolgozati témabejelentő kérelem' : 'Thesis topic registration request')
+            : (_isHu ? 'Hallgatói jogviszony-igazolás igénylése' : 'Enrollment certificate request'),
         subtitle: _isHu ? 'Tanulmányi osztály' : 'Registrar',
         dateMs: futureMs,
         status: _isHu ? 'Elérhető' : 'Available',
@@ -737,7 +752,9 @@ class NeptunExtrasApi {
           DetailRow(
             key: 'description',
             label: _isHu ? 'Leírás' : 'Description',
-            value: _isHu ? 'Hivatalos aktív jogviszony-igazolás kiállítása.' : 'Official active student status certificate.',
+            value: isSecondTraining
+                ? (_isHu ? 'MSc záróvizsga-téma és konzulens jóváhagyása.' : 'MSc thesis topic and supervisor approval.')
+                : (_isHu ? 'Hivatalos aktív jogviszony-igazolás kiállítása.' : 'Official active student status certificate.'),
           ),
         ],
       ),
@@ -752,13 +769,15 @@ class NeptunExtrasApi {
     ];
   }
 
-  static List<NeptunListItem> _demoSubmittedRequests() {
+  static List<NeptunListItem> _demoSubmittedRequests({bool isSecondTraining = false}) {
     final pastMs = DateTime.now().subtract(const Duration(days: 12)).millisecondsSinceEpoch;
     return [
       NeptunListItem(
-        id: 'demo-sub-1',
-        title: _isHu ? 'Kreditátviteli kérelem' : 'Credit transfer request',
-        subtitle: '2026/27/1',
+        id: isSecondTraining ? 'demo-msc-sub-1' : 'demo-sub-1',
+        title: isSecondTraining
+            ? (_isHu ? 'Részletfizetési kérelem (MSc)' : 'Tuition installment request (MSc)')
+            : (_isHu ? 'Kreditátviteli kérelem' : 'Credit transfer request'),
+        subtitle: isSecondTraining ? '2026/27/1' : '2025/26/2',
         dateMs: pastMs,
         status: _isHu ? 'Elfogadva' : 'Approved',
         rows: [
@@ -772,13 +791,15 @@ class NeptunExtrasApi {
     ];
   }
 
-  static List<NeptunListItem> _demoDocuments(DocumentKind kind) {
+  static List<NeptunListItem> _demoDocuments(DocumentKind kind, {bool isSecondTraining = false}) {
     final ms = DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch;
     return switch (kind) {
       DocumentKind.official => [
           NeptunListItem(
-            id: 'demo-doc-off-1',
-            title: _isHu ? 'Jogviszony_igazolas_2026.pdf' : 'Student_Status_2026.pdf',
+            id: isSecondTraining ? 'demo-msc-doc-off-1' : 'demo-doc-off-1',
+            title: isSecondTraining
+                ? (_isHu ? 'MSc_Hetvegi_laborbelepo_2026.pdf' : 'MSc_Weekend_Lab_Pass_2026.pdf')
+                : (_isHu ? 'Jogviszony_igazolas_2026.pdf' : 'Student_Status_2026.pdf'),
             subtitle: _isHu ? 'Hivatalos igazolás' : 'Official certificate',
             dateMs: ms,
             status: _isHu ? 'Hitelesített' : 'Certified',
@@ -814,7 +835,7 @@ class NeptunExtrasApi {
     };
   }
 
-  static List<NeptunListItem> _demoQuestionnaires(bool finished) {
+  static List<NeptunListItem> _demoQuestionnaires(bool finished, {bool isSecondTraining = false}) {
     final ms = DateTime.now().add(Duration(days: finished ? -10 : 14)).millisecondsSinceEpoch;
     if (finished) {
       return [
@@ -830,8 +851,10 @@ class NeptunExtrasApi {
     }
     return [
       NeptunListItem(
-        id: 'demo-q-open-1',
-        title: _isHu ? 'Hallgatói elégedettségi felmérés' : 'Student satisfaction survey',
+        id: isSecondTraining ? 'demo-msc-q-open-1' : 'demo-q-open-1',
+        title: isSecondTraining
+            ? (_isHu ? 'Levelező képzési elégedettségi felmérés' : 'Part-time MSc program survey')
+            : (_isHu ? 'Hallgatói elégedettségi felmérés' : 'Student satisfaction survey'),
         subtitle: '2026/27/1',
         dateMs: ms,
         status: _isHu ? 'Kitöltendő' : 'To fill',

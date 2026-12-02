@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nhnk/API/api_coms.dart';
+import 'package:nhnk/API/neptun_extras_api.dart';
 import 'package:nhnk/API/training_switcher.dart';
 import 'package:nhnk/Misc/app_drawer.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import 'package:nhnk/storage.dart' as storage;
+import 'package:nhnk/timetable_share.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -156,5 +159,69 @@ void main() {
 
     expect(selected?.id, 'tr-msc');
     expect(succeeded, isTrue);
+  });
+
+  test('demo mode exposes distinct BSc (Mon-Fri) and MSc (weekend) schedules, grades, payments, mail, and profile', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await storage.DataCache.setIsDemoAccount(1);
+    await storage.DataCache.setUsername('DEMO01');
+    TrainingSwitcher.invalidateCache();
+
+    final trainings = await TrainingSwitcher.fetchTrainings(forceRefresh: true);
+    expect(trainings.length, 2);
+    expect(trainings[0].id, 'demo-bsc');
+    expect(trainings[1].id, 'demo-msc');
+    expect(await TrainingSwitcher.isDemoSecondTraining(), isFalse);
+
+    // Program 1 (BSc): Mon-Fri timetable, 180 required credits, scholarship + cancelled payment, HTML mail
+    final bscCalJson = await CalendarRequest.makeCalendarRequest(
+      CalendarRequest.getCalendarOneWeekJSON('DEMO', 'DEMO', 1),
+    );
+    final bscEntries = CalendarRequest.getCalendarEntriesFromJSON(bscCalJson);
+    final bscGrid = TimetableGridModel.fromEntries(bscEntries);
+    expect(bscGrid.visibleWeekdays, [1, 2, 3, 4, 5]);
+    expect(await ProgressRequest.getRequiredCredits(), 180);
+
+    final bscPayments = await CashinRequest.getAllCashins() ?? [];
+    expect(bscPayments.any((p) => p.isPayout), isTrue);
+    expect(bscPayments.any((p) => p.isCancelled), isTrue);
+
+    final bscMails = await MailRequest.getMails(1) ?? [];
+    expect(bscMails.length, 3);
+    final bscMailBody = await MailRequest.openMail(bscMails.first.ID, bscMails.first.detail);
+    expect(bscMailBody.html, contains('<table>'));
+
+    final bscProfile = await NeptunExtrasApi.getProfile();
+    expect(bscProfile?.rows.any((r) => r.key == 'trainingName' && r.value.contains('BSc')), isTrue);
+
+    // Language switch fallback preserves active MSc training by code prefix.
+    expect(await TrainingSwitcher.switchTo(trainings[1]), isTrue);
+    expect(await TrainingSwitcher.isDemoSecondTraining(), isTrue);
+    final enVersionMsc = const StudentTraining(
+      id: 'demo-msc',
+      name: 'Computer Engineering MSc',
+      code: 'MSc-MI',
+    );
+    final resolvedAcrossLang = TrainingSwitcher.resolveActive(
+      [trainings[0], enVersionMsc],
+      preferredKey: trainings[1].stableKey,
+    );
+    expect(resolvedAcrossLang?.id, 'demo-msc');
+
+    // Program 2 (MSc): Weekend classes (Sat+Sun), 120 required credits, MSc subjects & profile
+    final mscCalJson = await CalendarRequest.makeCalendarRequest(
+      CalendarRequest.getCalendarOneWeekJSON('DEMO', 'DEMO', 1),
+    );
+    final mscEntries = CalendarRequest.getCalendarEntriesFromJSON(mscCalJson);
+    final mscGrid = TimetableGridModel.fromEntries(mscEntries);
+    expect(mscGrid.visibleWeekdays, [1, 2, 3, 4, 5, 6, 7]);
+    expect(await ProgressRequest.getRequiredCredits(), 120);
+
+    final mscSubjects = await MarkbookRequest.getMarkbookSubjects() ?? [];
+    expect(mscSubjects.any((s) => s.code.startsWith('DEMO-MSC')), isTrue);
+
+    final mscProfile = await NeptunExtrasApi.getProfile();
+    expect(mscProfile?.rows.any((r) => r.key == 'trainingName' && r.value.contains('MSc')), isTrue);
   });
 }
