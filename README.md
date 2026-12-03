@@ -5,7 +5,7 @@
 [![Letöltések](https://img.shields.io/github/downloads/Bali0531-RC/NHNK/total?style=for-the-badge&color=blue)](https://github.com/Bali0531-RC/NHNK/releases)
 [![Legújabb kiadás](https://img.shields.io/github/v/release/Bali0531-RC/NHNK?style=for-the-badge&color=green)](https://github.com/Bali0531-RC/NHNK/releases/latest)
 [![Google Play](https://img.shields.io/badge/Google_Play-Elérhető-34A853?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=hu.bali0531.nhnk.app)
-[![App Store](https://img.shields.io/badge/App_Store-Előrendelhető_(Nov_30)-0D96F6?style=for-the-badge&logo=app-store&logoColor=white)](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595)
+[![App Store](https://img.shields.io/badge/App_Store-Elérhető-0D96F6?style=for-the-badge&logo=app-store&logoColor=white)](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595)
 
 Weboldal (élő böngészős demóval): **https://nhnk.hu**
 
@@ -45,7 +45,7 @@ A projekt két dedikált, egymással azonos Neptun API-t és biztonsági modellt
 
 - **Android — Google Play Áruház (ajánlott):** [**NHNK Kliens Neptunhoz a Google Play-en**](https://play.google.com/store/apps/details?id=hu.bali0531.nhnk.app) *(automatikus áruházi frissítésekkel; fejlesztő és kiadó: **Turi Balázs – `Bali0531`**)*.
 - **Android — GitHub Releases (APK sideload):** [**Legújabb kiadás letöltése**](https://github.com/Bali0531-RC/NHNK/releases/latest). A legtöbb mai telefonra az `arm64-v8a` APK kell. Beépített frissítéskezelőt tartalmaz, vagy bekötheted [Obtainium](https://github.com/ImranR98/Obtainium)-ba is.
-- **iOS (iPhone) — Apple App Store:** [**NHNK – Uni Schedule & Grades az App Store-ban**](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595). Natív iOS alkalmazás (`ios-app/`, Expo / React Native, SF Symbols, iOS Keychain; fejlesztő és App Store kiadó: **Béres Marcell – `mp_bmx`**). **Kizárólag a hivatalos Apple App Store-ból tölthető le** *(v1.0.0 megjelenés: **2026. november 30.** — az áruházi adatlap már él és előrendelhető; GitHubon aláíratlan `.ipa` nem készül).*
+- **iOS (iPhone) — Apple App Store:** [**NHNK – Uni Schedule & Grades az App Store-ban**](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595). Natív iOS alkalmazás (`ios-app/`, Expo / React Native, SF Symbols, iOS Keychain; fejlesztő és App Store kiadó: **Béres Marcell – `mp_bmx`**). **Kizárólag a hivatalos Apple App Store-ból tölthető le** *(v1.0.0 megjelent: **2026. november 30.**; GitHubon aláíratlan `.ipa` nem készül).*
 - **Webes kipróbálás (telepítés nélkül):** [**https://nhnk.hu**](https://nhnk.hu) — a nyitóoldalon lévő interaktív demóban közvetlenül a böngészőben próbálhatod ki az alkalmazást.
 
 ## Funkciók
@@ -56,12 +56,23 @@ A projekt két dedikált, egymással azonos Neptun API-t és biztonsági modellt
 - **Órák elrejtése:** Ha egy tárgy előadására nem jársz be, elrejtheted az órarendből, a widgetről és az emlékeztetőkből is.
 - **Közelgő események (Upcoming):** A következő 8 hét vizsgái, számonkérései és bejelentkezési/regisztrációs időszakai egyetlen átlátható listában.
 - **Naptárexport és fallback:** Ha a Neptun API üres hetet ad vissza, az app a naptár-exportból pótolja az órákat; az órarendedet szabványos `.ics` fájlként bármikor ki is exportálhatod a telefonod naptárába.
+- **Hétvégi órarend (2.1.1):** A szombati és vasárnapi órák is megjelennek.
+- **Natív naptár-szinkron (Android, 2.1.1):** Az órarend idempotens módon, duplikáció nélkül szinkronizálható a telefon naptárába.
+- **Órarend-megosztás (2.1.1):** Órarend PNG-exportja, valamint offline közös szabad idősávok keresése QR-kóddal, szerver nélkül.
+- **Csendes mód órák alatt (Android, 2.1.1):** Opcionális automatikus rezgő / Ne zavarjanak mód az órák idejére.
 
 **Jegyek, Tárgyoldal és Statisztika**
 - **Tárgyak részletes oldala (2.0.5+):** Egy tárgyra koppintva megnyílik a számonkérés típusa, oktató, tanszék, heti óraszámok, leírás, és **PDF-ben letölthető a tárgytematika (szillabusz)**.
 - **Szellemjegyek (Ghost grades):** Írj be előre egy még meg nem szerzett jegyet (akár 0 kredites tárgyra is), és azonnal látod, hogyan változna a súlyozott átlagod és a kreditindexed.
 - **Statisztika és Diplomahaladás:** Féléves és halmozott átlagok, jegymegoszlás, valamint kredithaladás a képzésed – Neptunból automatikusan kiolvasott – kreditkövetelményéhez képest.
 - **Átlagszámító:** Kiszámolja, milyen átlagot kell hoznod a hátralévő kreditekből a célod eléréséhez.
+- **Kézi ZH-k (2.1.0):** Saját zárthelyik felvétele fényképes / fájl-mellékletekkel.
+
+**Ügyintézés (2.1.0+)**
+- **Több képzés kezelése (2.1.1):** Több párhuzamos képzésnél a menüből váltható az aktív program, a gyorsítótár érvénytelenítésével és az utolsó képzés automatikus visszaállításával.
+- **Profil, Befizetés (Top-Up), Kérelmek, Dokumentumok, Kérdőívek:** az iOS-sel azonos funkciókészlet Androidon is.
+- **HTML levelek:** Formázott Neptun-üzenetek megjelenítése; a linkek csak `http(s)` / `mailto` sémát nyitnak meg, és az eltérő szöveget és célt mutató (adathalász jellegű) linkeknél az app megerősítést kér.
+- **ELTE Q-ter belépés (2.1.1):** API-szintű OuterLogin és automatikus 2FA az ELTE-hez.
 
 **Értesítések (Push-szerver nélkül, közvetlenül a készüléken)**
 - **Háttérbeli jegy- és üzenetfigyelés:** Állítható gyakorisággal (15 perc – 12 óra) ellenőrzi az új jegyeket és üzeneteket, ismétlődő riasztások nélkül, visszanézhető értesítési előzményekkel.
@@ -70,7 +81,9 @@ A projekt két dedikált, egymással azonos Neptun API-t és biztonsági modellt
 
 **Biztonság, Pénzügyek és Megjelenés**
 - **Biometrikus / PIN zárolás (2.0.7+):** Megnyitáskor alapértelmezetten ujjlenyomatot, arcfelismerést vagy képernyőzárat kér (első indításkor és a Beállítások → Biztonság menüben bármikor kikapcsolható).
-- **Kétlépcsős azonosítás (2FA / TOTP):** Opcionálisan elmenthető titkos kulcs (`flutter_secure_storage` hardveres AES-GCM + RSA-OAEP tárolóban), amivel a lejáró munkamenetet az app magától megújítja.
+- **Kétlépcsős azonosítás (2FA / TOTP):** Opcionálisan elmenthető titkos kulcs (`flutter_secure_storage` hardveres AES-GCM + RSA-OAEP tárolóban), amivel a lejáró munkamenetet az app magától megújítja. A beépített hitelesítő oldal (2.1.1) élő visszaszámlálóval és QR-exporttal is használható.
+- **Helyi biztonsági mentés (2.1.0+):** Beállítások exportálhatók és visszaállíthatók `.nhnk` fájlból. A mentés nem tartalmaz jelszót vagy tokent, és visszaállításkor csak engedélyezett, ellenőrzött beállítások kerülnek vissza.
+- **Neptun-leállás figyelő (2.1.1):** Opcionális értesítés, ha a Neptun újra elérhető az offline sáv után.
 - **Okos Fizetések fül:** Állami ösztöndíjas hallgatóknál a Fizetések fül alapból rejtve marad, hacsak nincs tényleges befizetnivaló (Beállításokban visszakapcsolható), a törölt tételeket pedig nem számolja bele a költésekbe.
 - **Valódi fekete OLED téma:** `#000000` háttér OLED kijelzőkhöz (WCAG AA kontraszt-ellenőrzéssel), több beépített színpaletta, állítható betűméret, magyar és angol nyelv.
 - **Offline mód és Szerver Failover:** Hálózat nélkül a legutóbb letöltött adatok megmaradnak; többkiszolgálós egyetemeknél pedig automatikusan átvált a tartalék szerverre, ha az elsődleges nem válaszol.
@@ -79,7 +92,11 @@ A projekt két dedikált, egymással azonos Neptun API-t és biztonsági modellt
 
 Részletes kiadási jegyzetek minden verzióhoz: **https://github.com/Bali0531-RC/NHNK/releases**
 
-- **2.0 (2.0.0 – 2.0.10):**
+- **2.1 (2.1.0 – 2.1.1):**
+  - **2.1.1:** Több képzés közti váltás, ELTE Q-ter OuterLogin és automatikus 2FA, beépített TOTP hitelesítő oldal, hétvégi órarend, natív naptár-szinkron, órarend PNG-export és közös szabad idősáv QR-összehasonlító, csendes mód órák alatt, helyi `.nhnk` mentés/visszaállítás, Neptun-leállás figyelő, Sectigo OV R36 köztes CA a Semmelweis Neptunhoz, rendezett félév-sorrend és érvénytelen fizetési státuszok kezelése, valamint több biztonsági keményítés (lásd [SECURITY.md](SECURITY.md)).
+  - **2.1.0:** Hibajavítások és iOS funkcióparitás: Profil, Befizetés, Kérelmek, Dokumentumok, Kérdőívek, kézi ZH-k, HTML levelek.
+- **2.0 (2.0.0 – 2.0.12):**
+  - **2.0.11 – 2.0.12:** Duplikált olvasatlan-levél értesítések megszüntetése (JSON gyorsítótár, szerverfüggetlen előzmények).
   - **2.0.8 – 2.0.10:** Automatikus, öngyógyító natív kulcsmigráció (`RSA-PKCS1`/`AES-CBC` → `RSA-OAEP`/`AES-GCM`), sérült munkamenet automatikus felismerése egyérintéses tiszta OOBE újrakezdéssel, teljes `FlutterSecureStorage` + `AndroidKeyStore` törlés kijelentkezéskor, valamint a Statisztika és Közelgő fül javítása.
   - **2.0.7:** Biometrikus / képernyőzáras alkalmazászár (alapból bekapcsolva, első indításkor és a Beállításokban kapcsolható), teljes stack frissítés (Flutter 3.47, AGP 9.4, Gradle 9.8, Kotlin 2.4), R8 erőforrás-optimalizálás és automatizált Google Play kiadási pipeline.
   - **2.0.6:** Új, saját NHNK alkalmazásikon és indítóképernyő minden platformon.
@@ -101,7 +118,7 @@ Részletes kiadási jegyzetek minden verzióhoz: **https://github.com/Bali0531-R
 | **Live Updates / Live Activities & Okosóra nézet** | Óra előtt 15 perccel élő visszaszámláló a lezárt képernyőn (Android Live Updates / iOS Dynamic Island) és okosórán a következő órád termével. | **2027 ősz – tél (v2.3)** |
 | **Mintatanterv-gráf & Ütközésmentes órarend-tervező** | Interaktív előkövetelmény-térkép (csúszásszimulációval), féléves ösztöndíj-szimulátor és offline/helyi órarend-tervező (pl. minimum lyukasóra / szabad nap optimalizálással; automatikus Neptun tárgyfelvétel vagy beküldés nélkül). | **2027 vége – 2028 tavasz** |
 | **NHNK v3.0 Architektúra & Offline-First motor** | A maradék örökölt (legacy) kód teljes kiváltása tiszta Repository architektúrára, strukturált helyi adatbázisra és egységes, akadálymentes (WCAG AAA) komponenskönyvtárra. | **2028 (v3.0)** |
-| **Hivatalos iOS App Store kiadás (`ios-app/`)** | Dedikált natív iOS kliens (Expo / React Native, SF Symbols, iOS Keychain), fejlesztő és App Store kiadó: **Béres Marcell (`mp_bmx`)**. | **[Előrendelhető az App Store-ban](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595) — Megjelenés: 2026. nov. 30. (v1.0.0)** |
+| **Hivatalos iOS App Store kiadás (`ios-app/`)** | Dedikált natív iOS kliens (Expo / React Native, SF Symbols, iOS Keychain), fejlesztő és App Store kiadó: **Béres Marcell (`mp_bmx`)**. | **[Elérhető az App Store-ban](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595) — megjelent: 2026. nov. 30. (v1.0.0)** |
 
 ## Hibabejelentés
 
@@ -176,7 +193,7 @@ NHNK consists of two dedicated native clients sharing the same Neptun API layer 
 
 - **Android — Google Play (recommended):** [**NHNK on Google Play**](https://play.google.com/store/apps/details?id=hu.bali0531.nhnk.app) *(automatic updates via Play Store; developed and published by **Balázs Turi – `Bali0531`**)*.
 - **Android — GitHub Releases (sideload):** [**Latest release**](https://github.com/Bali0531-RC/NHNK/releases/latest). Most current phones need the `arm64-v8a` APK. Includes an in-app updater and works with [Obtainium](https://github.com/ImranR98/Obtainium).
-- **iOS (iPhone) — Apple App Store:** [**NHNK – Uni Schedule & Grades on the App Store**](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595). Native iOS application (`ios-app/`, Expo / React Native, SF Symbols, iOS Keychain; developed and published on the App Store by **Marcell Béres – `mp_bmx`**). **Distributed exclusively through the official Apple App Store** *(v1.0.0 release date: **November 30, 2026** — storefront live now for pre-order; unsigned `.ipa` builds are no longer distributed on GitHub).*
+- **iOS (iPhone) — Apple App Store:** [**NHNK – Uni Schedule & Grades on the App Store**](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595). Native iOS application (`ios-app/`, Expo / React Native, SF Symbols, iOS Keychain; developed and published on the App Store by **Marcell Béres – `mp_bmx`**). **Distributed exclusively through the official Apple App Store** *(v1.0.0 released on **November 30, 2026**; unsigned `.ipa` builds are not distributed on GitHub).*
 - **Try in browser (no install):** [**https://nhnk.hu**](https://nhnk.hu) — runs the interactive demo directly in your browser.
 
 ## Features
@@ -187,12 +204,23 @@ NHNK consists of two dedicated native clients sharing the same Neptun API layer 
 - **Hide classes:** Hide specific courses from the timetable, widget, and reminders.
 - **Upcoming view:** Unified 8-week lookahead for exams, task deadlines, and registration periods.
 - **`.ics` fallback & export:** Automatically fills in missing timetable weeks from the calendar export, and exports your timetable as a standard `.ics` file.
+- **Weekend timetable (2.1.1):** Saturday and Sunday classes are shown too.
+- **Native calendar sync (Android, 2.1.1):** Idempotent, duplicate-free sync of your timetable into the phone calendar.
+- **Timetable sharing (2.1.1):** PNG export of your timetable and an offline common-free-slot comparator via QR code, no server involved.
+- **Silent mode during classes (Android, 2.1.1):** Optional automatic vibrate / Do Not Disturb during scheduled classes.
 
 **Grades, Subjects & Statistics**
 - **Subject details (2.0.5+):** Tap any subject to view its assessment type, lecturer, department, weekly hours, description, and download the **course syllabus as a PDF**.
 - **Ghost grades:** Pencil in hypothetical marks (including on 0-credit courses) to see how they affect your weighted average and credit index.
 - **Statistics & Degree Progress:** Semester and cumulative averages, grade distribution, and credit progress against your degree requirement (fetched automatically from Neptun).
 - **Target average calculator:** Calculates the exact average needed on your remaining credits to hit your target GPA.
+- **Manual exams (2.1.0):** Add your own tests with photo / file attachments.
+
+**Administration (2.1.0+)**
+- **Multiple programs (2.1.1):** If you study several programs in parallel, switch the active one from the drawer, with cache invalidation and automatic restore of the last one used.
+- **Profile, Top-Up, Requests, Documents, Questionnaires:** the same feature set as iOS, now on Android too.
+- **HTML mail:** Formatted Neptun messages are rendered; links only open `http(s)` / `mailto`, and links whose visible text and real target differ (phishing-style) ask for confirmation first.
+- **ELTE Q-ter login (2.1.1):** API-level OuterLogin and automatic 2FA for ELTE.
 
 **Notifications (On-device, no push server)**
 - **Background grade & message checks:** Configurable polling interval (15 min – 12 hours) with deduplication and persistent notification history.
@@ -202,7 +230,9 @@ NHNK consists of two dedicated native clients sharing the same Neptun API layer 
 
 **Security & Appearance**
 - **Biometric / PIN lock (2.0.7+):** Prompts for fingerprint, face unlock, or device screen lock on launch by default (with an opt-out toggle during first-run setup and under Settings → Security).
-- **Two-factor authentication (2FA / TOTP):** Optional stored TOTP secret in hardware-backed `flutter_secure_storage` (AES-GCM + RSA-OAEP) for automatic session renewal.
+- **Two-factor authentication (2FA / TOTP):** Optional stored TOTP secret in hardware-backed `flutter_secure_storage` (AES-GCM + RSA-OAEP) for automatic session renewal. A built-in authenticator page (2.1.1) offers a live countdown and QR export.
+- **Local backup (2.1.0+):** Export and restore settings as a `.nhnk` file. Backups never contain passwords or tokens, and restore only writes allowlisted, validated settings.
+- **Neptun outage watch (2.1.1):** Optional notification when Neptun is reachable again after the offline banner.
 - **Smart Payments tab:** Automatically stays hidden for full state-scholarship students unless there is an active balance due.
 - **True black OLED theme (`#000000`)**, multiple colour palettes, adjustable font scaling, and full Hungarian/English support (including translated demo mode fixtures).
 
@@ -210,7 +240,11 @@ NHNK consists of two dedicated native clients sharing the same Neptun API layer 
 
 Full release notes: **https://github.com/Bali0531-RC/NHNK/releases**
 
-- **2.0 (2.0.0 – 2.0.10):**
+- **2.1 (2.1.0 – 2.1.1):**
+  - **2.1.1:** Multi-program switching, ELTE Q-ter OuterLogin with automatic 2FA, built-in TOTP authenticator page, weekend timetable, native calendar sync, timetable PNG export and free-slot QR comparator, silent mode during classes, local `.nhnk` backup/restore, Neptun outage watch, bundled Sectigo OV R36 intermediate CA for Semmelweis Neptun, chronological term sorting and invalid payment statuses treated as cancelled, plus several security hardenings (see [SECURITY.md](SECURITY.md)).
+  - **2.1.0:** Bug fixes and iOS feature parity: Profile, Top-Up, Requests, Documents, Questionnaires, manual exams, HTML mail.
+- **2.0 (2.0.0 – 2.0.12):**
+  - **2.0.11 – 2.0.12:** Fixed duplicate unread-mail notifications (JSON cache, host-independent history).
   - **2.0.8 – 2.0.10:** Self-healing native legacy-to-v11 credential migration (`RSA-PKCS1`/`AES-CBC` → `RSA-OAEP`/`AES-GCM`), automatic corrupted-session detection with one-tap clean OOBE reset, complete `FlutterSecureStorage` + `AndroidKeyStore` wipe on logout, and Statistics / Upcoming fixes.
   - **2.0.7:** Default biometric / screen-lock protection (with onboarding opt-out and settings toggle), full stack upgrade (Flutter 3.47, AGP 9.4, Gradle 9.8, Kotlin 2.4), R8 resource shrinking, and automated Google Play production release pipeline.
   - **2.0.6:** Redesigned custom NHNK app icon and splash assets across all platforms.
@@ -232,7 +266,7 @@ Full release notes: **https://github.com/Bali0531-RC/NHNK/releases**
 | **Live Updates / Live Activities & Watch Companion** | Lock-screen live countdown (Android Live Updates / iOS Dynamic Island) and smartwatch view showing your next room 15 minutes before class. | **Late 2027 (v2.3)** |
 | **Curriculum Graph & Clash-Free Schedule Planner** | Interactive prerequisite DAG map (with delay impact simulation), scholarship simulator, and offline/local clash-free schedule planner (e.g. minimize gaps / free day optimization; read-only planning with no automated Neptun registration or submissions). | **Late 2027 – Spring 2028** |
 | **NHNK v3.0 Architecture & Offline-First Engine** | Complete replacement of remaining legacy code with a clean Repository architecture, structured local database, and unified WCAG AAA component library. | **2028 (v3.0)** |
-| **Official iOS App Store Release (`ios-app/`)** | Dedicated native iOS client (Expo / React Native, SF Symbols, iOS Keychain) developed and published on the App Store by **Marcell Béres (`mp_bmx`)**. | **[Pre-order on the App Store](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595) — Releases Nov 30, 2026 (v1.0.0)** |
+| **Official iOS App Store Release (`ios-app/`)** | Dedicated native iOS client (Expo / React Native, SF Symbols, iOS Keychain) developed and published on the App Store by **Marcell Béres (`mp_bmx`)**. | **[Available on the App Store](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595) — released Nov 30, 2026 (v1.0.0)** |
 
 ## Building & Testing
 
