@@ -314,4 +314,37 @@ void main() {
     expect(retry.accessToken, 'JWT_RETRY');
     expect(retry.resolvedBaseUrl, 'https://hallgato4.neptun.elte.hu');
   });
+
+  test('findStudentWebHref ignores the external Atlassian docs link and help links', () {
+    const html = '''
+<a class="dropdown-item" href="/oktig/hweb-new">Új hallgatói web</a>
+<a class="dropdown-item" target="_blank" href="https://campuscodeworks.atlassian.net/wiki/spaces/NHDHU20263">Neptun hallgatói web dokumentáció</a>
+<a class="dropdown-item" href="/oktig/hweb">Neptun hallgatói web kiegészítő dokumentáció</a>
+<a href="/Redirect/HallgatoWeb">Hallgatói web</a>
+''';
+    expect(ElteHtmlParser.findStudentWebHref(html), '/Redirect/HallgatoWeb');
+  });
+
+  test('session cookies are never sent to non-ELTE hosts and such redirects are refused', () async {
+    final seen = <String>[];
+    final mock = MockClient((req) async {
+      seen.add('${req.url.host} cookie=${req.headers['Cookie']}');
+      if (req.url.toString() == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('<html></html>', 302, headers: {
+          'set-cookie': '.Potlap.Session=S1; path=/',
+          'location': 'https://example.com/steal',
+        });
+      }
+      return http.Response('', 200);
+    });
+    final out = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'pw',
+      client: mock,
+    );
+    expect(out.status, ElteAuthStatus.networkError);
+    expect(seen.length, 1);
+    expect(seen.any((s) => s.startsWith('example.com')), isFalse);
+  });
 }

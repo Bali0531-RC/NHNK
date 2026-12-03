@@ -257,6 +257,14 @@ class ElteHtmlParser {
         continue;
       }
       final hrefLower = href.toLowerCase();
+      // Never pick links that leave ELTE Neptun hosts (e.g. the Atlassian
+      // documentation link in the help menu).
+      final parsedHref = Uri.tryParse(href);
+      if (parsedHref != null &&
+          parsedHref.hasAuthority &&
+          !ElteOuterLogin.isElteUrl(href)) {
+        continue;
+      }
       if (hrefLower.endsWith('.pdf') ||
           hrefLower.contains('/oktig/') ||
           RegExp(r'(?:^|[/=_-])oweb(?:$|[/?#._-])').hasMatch(hrefLower) ||
@@ -266,7 +274,7 @@ class ElteHtmlParser {
 
       final text = _stripTags(m.group(2) ?? '').trim();
       if (RegExp(
-        r'\b(hallgat[oó]i\s+web|student\s+web)\b',
+        r'^(hallgat[oó]i\s+web|student\s+web)$',
         caseSensitive: false,
       ).hasMatch(text)) {
         return href;
@@ -693,6 +701,9 @@ class ElteOuterLogin {
     }
 
     final targetUri = currentUri.resolve(href);
+    if (!ElteOuterLogin.isElteUrl(targetUri.toString())) {
+      return const ElteAuthOutcome(status: ElteAuthStatus.failed);
+    }
     final immediate = ElteHtmlParser.extractOuterLoginTarget(targetUri);
     if (immediate != null) {
       return await _exchangeOuterLogin(
@@ -829,7 +840,10 @@ class ElteOuterLogin {
             'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
         ..headers['User-Agent'] = 'NHNK/2.1';
 
-      final cookieHeader = cookies.toHeader();
+      // Session cookies must never leave ELTE Neptun hosts.
+      final cookieHeader = ElteOuterLogin.isElteUrl(currentUri.toString())
+          ? cookies.toHeader()
+          : '';
       if (cookieHeader.isNotEmpty) {
         req.headers['Cookie'] = cookieHeader;
       }
@@ -839,7 +853,9 @@ class ElteOuterLogin {
 
       final streamed = await client.send(req).timeout(_timeout);
       final resp = await http.Response.fromStream(streamed);
-      cookies.addFromSetCookieHeader(resp.headers['set-cookie']);
+      if (ElteOuterLogin.isElteUrl(currentUri.toString())) {
+        cookies.addFromSetCookieHeader(resp.headers['set-cookie']);
+      }
 
       final isRedirect = resp.statusCode == 301 ||
           resp.statusCode == 302 ||
@@ -865,6 +881,10 @@ class ElteOuterLogin {
       }
 
       final nextUri = currentUri.resolve(location.trim());
+      if (nextUri.scheme != 'https' ||
+          !ElteOuterLogin.isElteUrl(nextUri.toString())) {
+        throw StateError('Refusing redirect to non-ELTE host');
+      }
       final target = ElteHtmlParser.extractOuterLoginTarget(nextUri);
       if (target != null) {
         return _RedirectHopResult(
