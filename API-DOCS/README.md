@@ -9,6 +9,7 @@ Observed client-side interoperability notes for the modern Neptun web API.
 | --- | --- |
 | [endpoints.md](endpoints.md) | Every route observed on the modern web client, 180 of them |
 | [schemas.md](schemas.md) | Confirmed response shapes for the routes we depend on |
+| [elte-auth.md](elte-auth.md) | ELTE's separate login flow (Q-tér portal + OuterLogin), for porting to other clients |
 | [discovery.md](discovery.md) | How the list was produced, and how to redo it |
 
 ## The two APIs

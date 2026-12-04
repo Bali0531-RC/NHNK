@@ -347,4 +347,49 @@ void main() {
     expect(seen.length, 1);
     expect(seen.any((s) => s.startsWith('example.com')), isFalse);
   });
+
+  test('Real post-login nav: ToNeptunHWeb load-balancer link redirects to hallgatoN with guid', () async {
+    const homeHtml = '''
+<nav class="navbar"><div class="container"><div class="navbar-nav align-items-center">
+  <a class="nav-link" href="/">Hirdetések</a>
+  <a class="nav-link" href="/ToNeptunWeb/ToNeptunHWeb">Hallgatói web</a>
+</div>
+<a class="dropdown-item" href="/oktig/hweb-new">Új hallgatói web</a>
+<a class="dropdown-item" target="_blank" href="https://campuscodeworks.atlassian.net/wiki/spaces/NHDHU20263">Neptun hallgatói web dokumentáció</a>
+</div></nav>
+''';
+    expect(ElteHtmlParser.findStudentWebHref(homeHtml), '/ToNeptunWeb/ToNeptunHWeb');
+
+    final mock = MockClient((req) async {
+      final path = req.url.path;
+      if (req.method == 'GET' && path == '/Account/Login') {
+        return http.Response(_loginPageHtml, 200, headers: {'set-cookie': '.Potlap.Session=S1; path=/'});
+      }
+      if (req.method == 'POST' && path == '/Account/Login') {
+        return http.Response('', 302, headers: {'location': '/', 'set-cookie': '.Potlap.Session=S2; path=/'});
+      }
+      if (req.method == 'GET' && req.url.toString() == 'https://neptun.elte.hu/') {
+        return http.Response(homeHtml, 200);
+      }
+      if (req.method == 'GET' && path == '/ToNeptunWeb/ToNeptunHWeb') {
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
+        return http.Response('', 302, headers: {'location': 'https://hallgato5.neptun.elte.hu/outerlogin?guid=LB-GUID'});
+      }
+      if (req.method == 'POST' && req.url.toString() == 'https://hallgato5.neptun.elte.hu/api/Account/OuterLogin') {
+        expect((jsonDecode(req.body) as Map)['guid'], 'LB-GUID');
+        return http.Response(jsonEncode({'data': {'accessToken': 'JWT_LB'}}), 200);
+      }
+      return http.Response('Unexpected ${req.method} ${req.url}', 500);
+    });
+
+    final out = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'pw',
+      client: mock,
+    );
+    expect(out.status, ElteAuthStatus.ok);
+    expect(out.accessToken, 'JWT_LB');
+    expect(out.resolvedBaseUrl, 'https://hallgato5.neptun.elte.hu');
+  });
 }
