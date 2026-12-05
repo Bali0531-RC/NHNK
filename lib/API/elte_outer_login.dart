@@ -248,6 +248,31 @@ class ElteHtmlParser {
     return null;
   }
 
+  /// The "Hallgatói web" hand-over form. In a real ELTE session
+  /// `/ToNeptunWeb/ToNeptunHWeb` is entered with a **POST** of
+  /// `NeptunWebType=HWeb`, `NeptunWebIndex=` (empty) and the antiforgery
+  /// token; only that POST answers with the 302 to `hallgatoN…?GUID=…`.
+  /// A plain GET of the same URL returns a page carrying this form.
+  static ElteHtmlForm? findStudentWebForm(String html) {
+    for (final form in _parseForms(html)) {
+      final actionLower = form.action.toLowerCase();
+      if (actionLower.contains('setlanguage') ||
+          actionLower.contains('settheme') ||
+          actionLower.contains('logout')) {
+        continue;
+      }
+      final hasType = form.hiddenFields.keys
+          .any((k) => k.toLowerCase() == 'neptunwebtype');
+      if (hasType || actionLower.contains('toneptunhweb')) {
+        return ElteHtmlForm(
+          action: form.action,
+          hiddenFields: form.hiddenFields,
+        );
+      }
+    }
+    return null;
+  }
+
   static String? findStudentWebHref(String html) {
     String? fallbackHref;
     for (final m in _anchorPattern.allMatches(html)) {
@@ -692,6 +717,16 @@ class ElteOuterLogin {
       );
     }
 
+    final directForm = ElteHtmlParser.findStudentWebForm(html);
+    if (directForm != null) {
+      return await _postStudentWebForm(
+        form: directForm,
+        pageUri: currentUri,
+        cookies: cookies,
+        client: client,
+      );
+    }
+
     final href = ElteHtmlParser.findStudentWebHref(html);
     if (href == null || href.isEmpty) {
       return ElteAuthOutcome(
@@ -739,6 +774,65 @@ class ElteOuterLogin {
       );
     }
 
+    // A GET of ToNeptunHWeb returns the hand-over form; the guid redirect
+    // only comes from POSTing it.
+    final form = ElteHtmlParser.findStudentWebForm(hop.response.body);
+    if (form != null) {
+      return await _postStudentWebForm(
+        form: form,
+        pageUri: hop.finalUri,
+        cookies: cookies,
+        client: client,
+      );
+    }
+
+    return ElteAuthOutcome(
+      status: ElteAuthStatus.failed,
+      message: ElteHtmlParser.extractValidationError(hop.response.body),
+    );
+  }
+
+  static Future<ElteAuthOutcome> _postStudentWebForm({
+    required ElteHtmlForm form,
+    required Uri pageUri,
+    required ElteCookieJar cookies,
+    required http.Client client,
+  }) async {
+    final postUri = _resolveAction(pageUri, form.action);
+    if (postUri.scheme != 'https' || !isElteUrl(postUri.toString())) {
+      return const ElteAuthOutcome(status: ElteAuthStatus.failed);
+    }
+    // Same fields a real browser sends (HAR): type HWeb, empty index, token.
+    final fields = <String, String>{
+      'NeptunWebType': 'HWeb',
+      'NeptunWebIndex': '',
+      ...form.hiddenFields,
+    };
+    final hop = await _sendFollowRedirects(
+      client: client,
+      method: 'POST',
+      uri: postUri,
+      cookies: cookies,
+      formFields: fields,
+    );
+    if (hop.outerLoginTarget != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: hop.outerLoginTarget!.baseUrl,
+        guid: hop.outerLoginTarget!.guid,
+        client: client,
+      );
+    }
+    final fromBody = ElteHtmlParser.extractOuterLoginTargetFromHtml(
+      hop.response.body,
+      hop.finalUri,
+    );
+    if (fromBody != null) {
+      return await _exchangeOuterLogin(
+        targetBaseUrl: fromBody.baseUrl,
+        guid: fromBody.guid,
+        client: client,
+      );
+    }
     return ElteAuthOutcome(
       status: ElteAuthStatus.failed,
       message: ElteHtmlParser.extractValidationError(hop.response.body),
