@@ -1,3 +1,4 @@
+import 'package:fluttertoast/fluttertoast.dart';
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
@@ -214,6 +215,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     api.InstitutesRequest.onCorruptedSessionDetected = () {
       if (mounted) {
         _showCorruptedSessionDialog();
+      }
+    };
+
+    api.InstitutesRequest.onTwoFactorNeededForRenewal = () {
+      if (mounted) {
+        _promptRenewalTwoFactor();
+      } else {
+        api.InstitutesRequest.renewalPromptGate.closed(succeeded: false);
       }
     };
 
@@ -492,6 +501,46 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       );
       PopupWidgetHandler.doPopup(context);
     });
+  }
+
+  /// The session expired and the silent re-login stopped at the 2FA step (no stored TOTP
+  /// secret). Ask for a code here, otherwise every request keeps failing.
+  void _promptRenewalTwoFactor() {
+    final gate = api.InstitutesRequest.renewalPromptGate;
+    if (PopupWidgetHandler.isOpen) {
+      // Another popup is up; try again after the snooze rather than stacking them.
+      gate.closed(succeeded: false, snooze: const Duration(seconds: 20));
+      return;
+    }
+    var succeeded = false;
+    PopupWidgetHandler(
+      mode: 9,
+      callback: (kod) async {
+        final username = storage.DataCache.getUsername();
+        final password = await storage.DataCache.getPassword();
+        if (username == null || password == null) return;
+        final ok = await api.InstitutesRequest.submitTwoFactorCode(username, password, kod.toString());
+        if (ok) {
+          succeeded = true;
+          if (mounted) {
+            PopupWidgetHandler.closePopup(context);
+            Future.microtask(() => onCalendarRefresh(false));
+          }
+        } else {
+          Fluttertoast.showToast(
+            msg: AppStrings.getCurrentLangCode() == 'hu'
+                ? "Hibás vagy lejárt kód, próbáld újra"
+                : "Wrong or expired code, try again",
+            toastLength: Toast.LENGTH_LONG,
+            gravity: ToastGravity.SNACKBAR,
+            backgroundColor: AppColors.getTheme().rootBackground,
+            textColor: AppColors.getTheme().textColor,
+          );
+        }
+      },
+      onCloseCallback: () => gate.closed(succeeded: succeeded),
+    );
+    PopupWidgetHandler.doPopup(context);
   }
 
   void _showCorruptedSessionDialog() {
@@ -2135,6 +2184,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
     api.InstitutesRequest.onCorruptedSessionDetected = null;
+    api.InstitutesRequest.onTwoFactorNeededForRenewal = null;
     _calendarTimer?.cancel();
     _calendarTimer = null;
     calendarEntries.clear();
