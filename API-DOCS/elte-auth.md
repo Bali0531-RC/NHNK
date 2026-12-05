@@ -6,7 +6,7 @@ After the exchange everything is the regular modern Neptun API (see [endpoints.m
 
 Reference implementation (Android/Flutter): `lib/API/elte_outer_login.dart`, wired in through `lib/API/api_coms.dart` (`_tryElteLogin`, `submitTwoFactorCode`). Tests: `test/elte_outer_login_test.dart`. Context: GitHub issue #1.
 
-> Status legend: **[verified]** = observed on the live site without credentials (login page, failed login, OuterLogin with a bogus guid, Angular bundle source). **[reported]** = from a real user's screenshots/HTML in issue #1. **[inferred]** = not yet observed; the parser is written defensively around it.
+> Status legend: **[verified]** = observed on the live site without credentials (login page, failed login, OuterLogin with a bogus guid, Angular bundle source). **[HAR]** = observed in a real browser capture of a full portal login with 2FA (Dec 2026; covers steps 1–3 and the post-login page, **not** steps 4–5). **[reported]** = from a real user's screenshots/HTML in issue #1. **[inferred]** = not yet observed; the parser is written defensively around it.
 
 ## When to use this flow
 
@@ -22,10 +22,11 @@ isElteUrl(url) = host == "neptun.elte.hu" || host.endsWith(".neptun.elte.hu")
  1. GET  https://neptun.elte.hu/Account/Login            -> login form + antiforgery cookie/token
  2. POST https://neptun.elte.hu/Account/Login            -> bad creds: 200 + error HTML
         (LoginName, Password, ReturnUrl, __RequestVerificationToken)
-                                                          good creds: 2FA page (or redirect to it)
- 3. POST <2FA form action>                               -> TOTP code (+ hidden fields)
+                                                          good creds: 302 -> /Account/Login2FA?NeptunCode=<code>&Key=<key>   [HAR]
+ 2b. GET https://neptun.elte.hu/Account/Login2FA?...      -> 200, TOTP form                                                   [HAR]
+ 3. POST https://neptun.elte.hu/Account/Login2FA         -> 9 hidden/visible fields incl. TOTPCode
                                                           wrong code: 2FA page again + error
-                                                          good code: 302 -> https://neptun.elte.hu/
+                                                          good code: 302 -> / (portal home)                                    [HAR]
  4. GET  https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb -> 302 -> https://hallgatoN.neptun.elte.hu/...?guid=<GUID>   (N = 2..5)
  5. POST https://hallgatoN.neptun.elte.hu/api/Account/OuterLogin   {"guid": "<GUID>", "lcid": 1038}
                                                          -> {"data": {"accessToken": "...", "sessionTimeoutInMinutes": N, ...}}
@@ -59,17 +60,18 @@ Login form fields:
 
 Identify the login form by "has inputs named `LoginName` and `Password`" (case-insensitive), not by position. Always send **all hidden fields found in the form** plus the two credentials, rather than hard-coding the field list.
 
-### 2. `POST /Account/Login` [verified for failure, reported for success]
+### 2. `POST /Account/Login` [verified for failure, HAR for success]
 
 `application/x-www-form-urlencoded`.
 
 - **Wrong credentials:** HTTP 200, the same login form is rendered again, and the markup contains
   `<div class="text-danger validation-summary-errors"><ul><li>Hibás azonosító vagy jelszó. Próbálja újra!</li>`.
   Detect failure by "response again contains a login form", and show the text of `.validation-summary-errors` / `.alert-danger` / `.field-validation-error` if present.
-- **Correct credentials:** the user lands on a TOTP page (screenshot in issue #1). The server may answer with a 302 to a 2FA URL or render it directly. Follow redirects manually (see "HTTP client requirements") until you get a non-redirect response, and remember the **final URL**: relative form actions resolve against it. [inferred: exact 2FA URL; the Android tests use `/Account/VerifyTotp` as a stand-in]
-- Do not assume a fixed 2FA path. Detect the 2FA page structurally (below).
+- **Correct credentials [HAR]:** the server answers **302** with a *relative* `Location: /Account/Login2FA?NeptunCode=<neptun code>&Key=<opaque key>` (no body that matters). The `Key` is a per-attempt token that is also echoed in the 2FA form's hidden fields, so treat it like a secret and never log the URL. Follow the redirect (GET, with cookies) and remember the **final URL** of the 2FA page: relative form actions resolve against it.
+- Fixed form fields on the login POST [HAR]: `LoginName`, `Password`, `ReturnUrl` (empty), `__RequestVerificationToken`. The login form also has an unnamed `<input type="submit" value="Belépés">`, which is **not** sent.
+- Still detect the 2FA page structurally (below) instead of relying on the exact path, in case the portal changes it.
 
-### 3. 2FA page [reported]
+### 3. 2FA page `/Account/Login2FA` [HAR]
 
 Screenshot shows: heading "Belépés", a field labelled "TOTP kód", a "Belépés" submit button, a link "Új TOTP párosítás", and an alternative **E-mail** button (a separate form that sends a one-time code by mail).
 
@@ -81,16 +83,37 @@ Parsing rules (as implemented in `ElteHtmlParser.findTwoFactorForm`):
 4. The e-mail fallback form has only hidden inputs, so it is naturally skipped.
 5. Submit: all hidden fields of that form (antiforgery token, any `RememberDevice`-style flags) + `<codeField> = <6 digit code>` as form-urlencoded, to the form `action` resolved against the 2FA page URL.
 
-The real name of the code field is **not yet confirmed** [inferred]; never hard-code it.
+Real form, from the HAR (all hidden fields are echoed back unchanged; only `TOTPCode` is typed by the user):
+
+| Field | Type | Value / notes |
+|---|---|---|
+| `Phase` | hidden | `RequestTOTP` |
+| `Rendered` | hidden | opaque server value, echo as is |
+| `NeptunCode` | hidden | the user's Neptun code |
+| `Key` | hidden | opaque per-attempt key (same one as in the page URL) |
+| `ReturnUrl` | hidden | empty |
+| `HasTOTP` / `HasEmail` | hidden | `True` / `True` |
+| `CodePrefix` | hidden | empty |
+| `TOTPCode` | text | the visible code field: `maxlength=6`, `pattern=\d{6}`, digits only |
+| `__RequestVerificationToken` | hidden | antiforgery; **changes** on every render of the page |
+
+The request is `application/x-www-form-urlencoded`, `POST https://neptun.elte.hu/Account/Login2FA`. The page also contains two **named submit buttons that must not be sent**: `GetTOTPPairing=true` ("Új TOTP párosítás", starts re-pairing) and `GetEmail=true` ("E-mail", sends an emergency code by mail). They are `<button>`s, not `<input>`s, so the parser naturally ignores them; a client that serialises the whole form (like a browser) must leave them out. The code field name is still detected by pattern (`TOTPCode` matches `totp|code`), not hard-coded.
 
 Outcomes of the 2FA POST:
 
 - **Wrong/expired code:** the 2FA page is rendered again (200) with a validation error. Keep the *new* form (its antiforgery token changes) and let the user retry.
-- **Success:** 302 to `https://neptun.elte.hu/` (the announcements page, "Hirdetések" with a "Hallgatói web" nav item) [reported].
+- **Success [HAR]:** 302 with `Location: /` to the portal home (announcements, "Hirdetések"), then `GET /` returns 200 with the navbar below.
+
+Post-login navbar [HAR] (also contains a help menu with `/oktig/hweb-new` "Új hallgatói web", an Atlassian docs link and `/oktig/oweb` pages, which must **not** be picked; plus a "Q-tér" link to `/Qter`):
+
+```html
+<a class="nav-link" href="/">Hirdetések</a>
+<a class="nav-link" href="/ToNeptunWeb/ToNeptunHWeb">Hallgatói web</a>
+```
 
 **Auto-2FA:** if the user stored a TOTP secret (same secret the app already uses for standard Neptun 2FA), generate the code locally and submit it immediately, so login stays single-tap. If the automatic code is rejected, fall back to asking the user (the pending session is kept).
 
-### 4. Getting the guid [reported + verified endpoints]
+### 4. Getting the guid [navbar link: HAR; redirect: still unobserved]
 
 On the post-login page the navbar contains (from a real session, issue #1):
 
@@ -197,15 +220,21 @@ Outcome enum used by the Android code: `ok | twoFactorRequired | failed | networ
 
 The Android tests contain ready-made fake HTML for the login page, error page, 2FA page and post-login nav, plus mocked redirect chains for: interactive 2FA, silent auto-2FA with a fixed-time TOTP, retry after a wrong code, the real post-login nav (`/ToNeptunWeb/ToNeptunHWeb` → `hallgato5` guid), and "cookies never reach a non-ELTE host". Port those scenarios 1:1 (see `test/elte_outer_login_test.dart`).
 
+The last two tests use markup copied verbatim from the HAR (placeholders for tokens/keys): the real login form, the real `Login2FA` form, the real navbar, and the exact redirect chain `POST /Account/Login` → `302 /Account/Login2FA?NeptunCode=…&Key=…` → `POST /Account/Login2FA` (nine fields, no `GetEmail`/`GetTOTPPairing`) → `302 /` → `/ToNeptunWeb/ToNeptunHWeb` → `hallgatoN` guid → `OuterLogin`. The `ToNeptunHWeb` → guid hop and `OuterLogin` are mocked, as they are not in the capture.
+
 ## Still unverified (needs a real ELTE account)
 
-- Exact 2FA URL and the real name of the TOTP input field.
-- Whether the guid is in the `Location` of `ToNeptunHWeb` (expected) or delivered another way.
+Verified by the Dec 2026 HAR (no longer open): the 2FA URL (`/Account/Login2FA?NeptunCode=&Key=`), the TOTP field name (`TOTPCode`), that the login POST redirects to the 2FA page instead of rendering it inline, and that a correct code yields `302 /`.
+
+Still open (the HAR ends at the portal home page, and Chrome removes cookies from exports, so no cookie names were captured either):
+
+- The `Location` of `GET /ToNeptunWeb/ToNeptunHWeb` (expected: `https://hallgatoN.neptun.elte.hu/outerlogin?guid=…`) and which `hallgatoN` it picks.
+- The `OuterLogin` request/response on a real, valid guid, and the `sess-guid` refresh cookie.
 - Guid lifetime and whether it is strictly single-use.
-- Whether the login POST redirects straight to the 2FA page or renders it inline (both are handled).
+- What a **wrong** TOTP code looks like (2FA page re-rendered with HTTP 200 vs. a redirect), and the real validation-message markup there.
 - Behaviour for accounts without 2FA configured, and the "Új TOTP párosítás" (pairing) flow, which is intentionally not automated.
 
-If you can capture the `Location` header of `ToNeptunHWeb` (browser DevTools → Network, guid redacted) and the 2FA form's input name, please add them here.
+To close these, capture a HAR (DevTools → Network, **Preserve log**) that continues past the portal home page: click "Hallgatói web" and let the student web load. The `ToNeptunHWeb` 302 and the `OuterLogin` POST are the two entries needed. Redact guids, JWTs and credentials before sharing it.
 
 ## Safety and privacy
 
