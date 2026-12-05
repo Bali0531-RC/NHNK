@@ -537,4 +537,79 @@ void main() {
     expect(step2.accessToken, 'JWT_REAL');
     expect(step2.resolvedBaseUrl, 'https://hallgato4.neptun.elte.hu');
   });
+
+  // The GET page of /ToNeptunWeb/ToNeptunHWeb is NOT in the HAR; this markup is
+  // reconstructed from the POST the browser sent (type HWeb, empty index, token).
+  const handOverForm = r'''
+<form method="post" action="/ToNeptunWeb/ToNeptunHWeb">
+    <input type="hidden" name="NeptunWebType" value="HWeb" />
+    <input type="hidden" name="NeptunWebIndex" value="" />
+    <button type="submit">Hallgatói web</button>
+<input name="__RequestVerificationToken" type="hidden" value="HANDOVER_CSRF" /></form>''';
+
+  test('findStudentWebForm picks the NeptunWebType hand-over form and skips language/theme forms', () {
+    final form = ElteHtmlParser.findStudentWebForm('<html>$realLangForm$handOverForm</html>');
+    expect(form, isNotNull);
+    expect(form!.action, '/ToNeptunWeb/ToNeptunHWeb');
+    expect(form.hiddenFields['NeptunWebType'], 'HWeb');
+    expect(form.hiddenFields['__RequestVerificationToken'], 'HANDOVER_CSRF');
+    expect(ElteHtmlParser.findStudentWebForm('<html>$realLangForm$realLoginForm</html>'), isNull);
+  });
+
+  test('Real hand-over: GET ToNeptunHWeb gives a form, POST of it 302s to hallgato1 ?GUID=&languageid=, OuterLogin ok', () async {
+    final mock = MockClient((req) async {
+      final url = req.url.toString();
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('<html>$realLangForm$realLoginForm</html>', 200,
+            headers: {'set-cookie': '.Potlap.Session=S1; path=/; httponly'});
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('', 302, headers: {'location': '/', 'set-cookie': '.Potlap.Session=S2; path=/'});
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/') {
+        return http.Response('<html>$realHomeNav</html>', 200);
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
+        return http.Response('<html>$realLangForm$handOverForm</html>', 200);
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
+        expect(req.bodyFields, {
+          'NeptunWebType': 'HWeb',
+          'NeptunWebIndex': '',
+          '__RequestVerificationToken': 'HANDOVER_CSRF',
+        });
+        return http.Response('', 302, headers: {
+          'location': 'https://hallgato1.neptun.elte.hu/outerlogin?GUID=UPPER-GUID&languageid=1038',
+        });
+      }
+      if (req.method == 'POST' && url == 'https://hallgato1.neptun.elte.hu/api/Account/OuterLogin') {
+        expect((jsonDecode(req.body) as Map)['guid'], 'UPPER-GUID');
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'userName': 'x',
+              'accessToken': 'JWT_POST',
+              'isCaptchaRequired': false,
+              'isTwoFactorRequired': false,
+              'sessionTimeoutInMinutes': 30,
+            },
+            'notification': [],
+          }),
+          200,
+        );
+      }
+      return http.Response('Unexpected ${req.method} $url', 500);
+    });
+
+    final out = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'pw',
+      client: mock,
+    );
+    expect(out.status, ElteAuthStatus.ok);
+    expect(out.accessToken, 'JWT_POST');
+    expect(out.resolvedBaseUrl, 'https://hallgato1.neptun.elte.hu');
+  });
 }

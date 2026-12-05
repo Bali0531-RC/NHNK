@@ -6,7 +6,7 @@ After the exchange everything is the regular modern Neptun API (see [endpoints.m
 
 Reference implementation (Android/Flutter): `lib/API/elte_outer_login.dart`, wired in through `lib/API/api_coms.dart` (`_tryElteLogin`, `submitTwoFactorCode`). Tests: `test/elte_outer_login_test.dart`. Context: GitHub issue #1.
 
-> Status legend: **[verified]** = observed on the live site without credentials (login page, failed login, OuterLogin with a bogus guid, Angular bundle source). **[HAR]** = observed in a real browser capture of a full portal login with 2FA (Dec 2026; covers steps 1–3 and the post-login page, **not** steps 4–5). **[reported]** = from a real user's screenshots/HTML in issue #1. **[inferred]** = not yet observed; the parser is written defensively around it.
+> Status legend: **[verified]** = observed on the live site without credentials (login page, failed login, OuterLogin with a bogus guid, Angular bundle source). **[HAR]** = observed in real browser captures (Dec 2026): one for the portal login with 2FA (steps 1–3, post-login page), one for the hand-over and student web (steps 4–5). **[reported]** = from a real user's screenshots/HTML in issue #1. **[inferred]** = not yet observed; the parser is written defensively around it.
 
 ## When to use this flow
 
@@ -27,7 +27,9 @@ isElteUrl(url) = host == "neptun.elte.hu" || host.endsWith(".neptun.elte.hu")
  3. POST https://neptun.elte.hu/Account/Login2FA         -> 9 hidden/visible fields incl. TOTPCode
                                                           wrong code: 2FA page again + error
                                                           good code: 302 -> / (portal home)                                    [HAR]
- 4. GET  https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb -> 302 -> https://hallgatoN.neptun.elte.hu/...?guid=<GUID>   (N = 2..5)
+ 4. GET  https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb -> 200, page with the hand-over form                             [inferred, see 4]
+    POST https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb -> 302 -> https://hallgato1.neptun.elte.hu/outerlogin?GUID=<GUID>&languageid=<id>   [HAR]
+        (NeptunWebType=HWeb, NeptunWebIndex=<empty>, __RequestVerificationToken)
  5. POST https://hallgatoN.neptun.elte.hu/api/Account/OuterLogin   {"guid": "<GUID>", "lcid": 1038}
                                                          -> {"data": {"accessToken": "...", "sessionTimeoutInMinutes": N, ...}}
  6. Store accessToken + the resolved hallgatoN base URL; continue as a normal modern-API session.
@@ -113,7 +115,7 @@ Post-login navbar [HAR] (also contains a help menu with `/oktig/hweb-new` "Új h
 
 **Auto-2FA:** if the user stored a TOTP secret (same secret the app already uses for standard Neptun 2FA), generate the code locally and submit it immediately, so login stays single-tap. If the automatic code is rejected, fall back to asking the user (the pending session is kept).
 
-### 4. Getting the guid [navbar link: HAR; redirect: still unobserved]
+### 4. Getting the guid [POST + redirect: HAR]
 
 On the post-login page the navbar contains (from a real session, issue #1):
 
@@ -124,16 +126,18 @@ On the post-login page the navbar contains (from a real session, issue #1):
 </div>
 ```
 
-`/ToNeptunWeb/ToNeptunHWeb` is a **load-balancer endpoint**: it redirects to one of `hallgato2` … `hallgato5` (hosts `hallgato1`–`hallgato4` currently resolve; the Android code accepts any `*.neptun.elte.hu`). The redirect `Location` carries the guid as a query parameter (`guid` or `GUID`), matching the Angular route `/outerlogin?guid=…`. [inferred: the exact Location shape; confirmed only that the SPA reads `guid`/`GUID` from the query string]
+**The hand-over is a POST [HAR].** The browser sends `POST /ToNeptunWeb/ToNeptunHWeb` (`application/x-www-form-urlencoded`, `Origin: https://neptun.elte.hu`, `Referer: https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb`, portal cookies) with the fields `NeptunWebType=HWeb`, `NeptunWebIndex=` (empty) and `__RequestVerificationToken`. The answer is an empty-bodied `302` with `Location: https://hallgato1.neptun.elte.hu/outerlogin?GUID=<36-char guid>&languageid=<id>`. Note the query key is upper-case **`GUID`**. The navbar link is a plain `GET` of the same URL, and since the `Referer` of the POST is that URL, the GET evidently returns a page holding this form. That page is **not** in either capture, so the exact markup is unobserved; the Android code finds the form by its `NeptunWebType` hidden field (or an action containing `ToNeptunHWeb`) and always sends `NeptunWebType=HWeb`, `NeptunWebIndex=''` plus every hidden field it finds. A client that only does the GET will not get the guid.
 
-Algorithm used on Android (be tolerant, any of these may be how it turns out):
+`/ToNeptunWeb/ToNeptunHWeb` is a **load-balancer endpoint**: it redirects to one of `hallgato2` … `hallgato5` (hosts `hallgato1`–`hallgato4` currently resolve; the Android code accepts any `*.neptun.elte.hu`). The redirect `Location` carries the guid as a query parameter (`GUID` observed; `guid` also accepted), matching the Angular route `/outerlogin?guid=…`. The HAR landed on `hallgato1`; other `hallgatoN` hosts are still possible.
+
+Algorithm used on Android (be tolerant, any of these may be how it turns out). Step 3 now ends with POSTing the hand-over form whenever the page (portal home, or the GET of `ToNeptunHWeb`) carries one:
 
 1. If any redirect `Location` in steps 2–3 already points at `*.neptun.elte.hu` with a `guid` param, use it.
 2. Otherwise scan the page for a guid URL: `<meta http-equiv=refresh>`, `window.location = "…"`, or any `<a href>` that is a `*.neptun.elte.hu` URL with a `guid`.
 3. Otherwise find the "Hallgatói web" anchor and GET it **with the portal cookies**. Anchor matching: the trimmed link text must be **exactly** `Hallgatói web` / `Student web` (case-insensitive). Do not use substring matching: the help menu contains "Neptun hallgatói web dokumentáció" linking to `campuscodeworks.atlassian.net`, and `/oktig/hweb*` help pages. Also skip `.pdf`, `/oktig/`, `oweb`, `oktatoi`, and any absolute href that is not an ELTE Neptun host.
 4. Follow redirects; the first hop whose target is `*.neptun.elte.hu` with a `guid` query yields `(baseUrl = scheme://host, guid)`. **Stop there. Do not load that page.**
 
-### 5. `POST {hallgatoN}/api/Account/OuterLogin` [verified]
+### 5. `POST {hallgatoN}/api/Account/OuterLogin` [HAR + verified]
 
 ```http
 POST https://hallgato5.neptun.elte.hu/api/Account/OuterLogin
@@ -150,7 +154,7 @@ Success: HTTP 200
 { "data": { "accessToken": "<JWT>", "sessionTimeoutInMinutes": 0 }, "notification": [] }
 ```
 
-(only `data.accessToken` and `data.sessionTimeoutInMinutes` were read from the SPA source; the Android code also tolerates a top-level `accessToken`.) The response also sets the usual refresh cookie (`sess-guid=…`), which `Account/GetNewTokens` later needs, exactly as with standard Neptun logins. Persist it with the same cookie handling the iOS app already uses after `Authenticate`.
+Real response shape [HAR]: `data` = `{ userName, accessToken, isCaptchaRequired, isTwoFactorRequired, sessionTimeoutInMinutes }` (`false`/`false` on a normal ELTE login), `notification: []`. The request has no `Authorization` header; the SPA also sends `X-Return-Url` on API calls, which is not needed. The Android code also tolerates a top-level `accessToken`. The response also sets the usual refresh cookie (`sess-guid=…`), which `Account/GetNewTokens` later needs, exactly as with standard Neptun logins. Persist it with the same cookie handling the iOS app already uses after `Authenticate`.
 
 Failure (bogus guid, verified): the server answered **HTTP 302** with a JSON body
 
@@ -196,7 +200,7 @@ Outcome enum used by the Android code: `ok | twoFactorRequired | failed | networ
 
 1. **Cookie handling.** Steps 1–4 need a cookie jar. The Android code uses its own in-memory jar because `package:http` hands over `Set-Cookie` as one comma-joined string; if you build your own jar, do not split on every comma (cookie `expires=Thu, 01 Jan 1970 …` contains one). Deleted cookies have `expires` in 1970 or `Max-Age<=0` or an empty value. The portal cookies are `HttpOnly`, so the cookie jar must be on the native side or manual.
    - If you rely on the system cookie store (`NSHTTPCookieStorage`, which React Native `fetch` uses), **clear all cookies for `neptun.elte.hu` before step 1** so a stale session from a previous login or account cannot leak in. Because system cookies are domain-scoped, this also gives you the "never send portal cookies off ELTE hosts" rule for free. A manual jar must enforce it itself.
-2. **Redirects.** React Native `fetch` on iOS follows redirects automatically and `redirect: 'manual'` is not honored. That is fine here: you only need the **final URL** (`response.url`) of step 4. Following `ToNeptunHWeb` lands on `https://hallgatoN.neptun.elte.hu/outerlogin?guid=<GUID>` (the SPA shell, plain HTML, no JS executed by `fetch`, so the guid is **not consumed**). Read the guid from `response.url`, then call `OuterLogin` yourself. If the final URL carries no guid, fall back to scanning the body (step 4.2). For steps 2–3, if automatic following hides a needed intermediate redirect, use `response.url` as the base for resolving the next form `action`.
+2. **Redirects.** React Native `fetch` on iOS follows redirects automatically and `redirect: 'manual'` is not honored. That is fine here: you only need the **final URL** (`response.url`) of step 4. The guid comes from the **POST** to `ToNeptunHWeb` (step 4): with automatic redirects, that POST ends on `https://hallgatoN.neptun.elte.hu/outerlogin?GUID=<GUID>&languageid=…` (the SPA shell, plain HTML, no JS executed by `fetch`, so the guid is **not consumed**). Read the guid from `response.url` (key `GUID`, match case-insensitively), then call `OuterLogin` yourself. A bare GET of `ToNeptunHWeb` does not get you there. If the final URL carries no guid, fall back to scanning the body (step 4.2). For steps 2–3, if automatic following hides a needed intermediate redirect, use `response.url` as the base for resolving the next form `action`.
    - If you need manual redirect control (e.g. to cap hops or inspect `Location`), use a native `URLSession` delegate (`willPerformHTTPRedirection`) via an Expo module.
 3. **Security rules (mirrors commit `001fd58`):**
    - Only talk to `https://` hosts that pass `isElteUrl`. Abort (treat as network error) on any redirect that leaves ELTE Neptun hosts or downgrades to http.
@@ -224,17 +228,17 @@ The last two tests use markup copied verbatim from the HAR (placeholders for tok
 
 ## Still unverified (needs a real ELTE account)
 
-Verified by the Dec 2026 HAR (no longer open): the 2FA URL (`/Account/Login2FA?NeptunCode=&Key=`), the TOTP field name (`TOTPCode`), that the login POST redirects to the 2FA page instead of rendering it inline, and that a correct code yields `302 /`.
+Verified by the Dec 2026 HARs (no longer open): 2FA URL and field names, `302 /` after a correct code, the `ToNeptunHWeb` POST and its redirect to `hallgato1…?GUID=`, and the `OuterLogin` request/response shape.
 
-Still open (the HAR ends at the portal home page, and Chrome removes cookies from exports, so no cookie names were captured either):
+Still open (Chrome removes cookies from exports, so no cookie names were captured either):
 
-- The `Location` of `GET /ToNeptunWeb/ToNeptunHWeb` (expected: `https://hallgatoN.neptun.elte.hu/outerlogin?guid=…`) and which `hallgatoN` it picks.
-- The `OuterLogin` request/response on a real, valid guid, and the `sess-guid` refresh cookie.
-- Guid lifetime and whether it is strictly single-use.
-- What a **wrong** TOTP code looks like (2FA page re-rendered with HTTP 200 vs. a redirect), and the real validation-message markup there.
-- Behaviour for accounts without 2FA configured, and the "Új TOTP párosítás" (pairing) flow, which is intentionally not automated.
+- The markup of the **GET** `/ToNeptunWeb/ToNeptunHWeb` page (form is inferred from the POST; it may auto-submit via JS).
+- The refresh cookie (`sess-guid`?) set by `OuterLogin`, and `Account/GetNewTokens` behaviour for ELTE.
+- Whether hosts other than `hallgato1` appear (load balancing), guid lifetime and single-use.
+- What a **wrong** TOTP code looks like (2FA page re-rendered with HTTP 200 vs. redirect) and its validation-message markup.
+- Accounts without 2FA, and "Új TOTP párosítás" (pairing), which is intentionally not automated.
 
-To close these, capture a HAR (DevTools → Network, **Preserve log**) that continues past the portal home page: click "Hallgatói web" and let the student web load. The `ToNeptunHWeb` 302 and the `OuterLogin` POST are the two entries needed. Redact guids, JWTs and credentials before sharing it.
+To close the first item, capture the `GET /ToNeptunWeb/ToNeptunHWeb` response (click "Hallgatói web" with **Preserve log** on, from the portal home) and, if possible, a `GetNewTokens` call later in the same session. Redact guids, JWTs and credentials before sharing.
 
 ## Safety and privacy
 
