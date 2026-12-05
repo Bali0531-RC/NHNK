@@ -353,6 +353,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         return;
       }
       final firstWeekOfSemester = await api.InstitutesRequest.getFirstStudyweek();
+      // A failed fetch (null) used to be cached as 0 for a day, which skewed the study
+      // week number until the next refresh. Leave the flag unset so it is retried.
+      if (firstWeekOfSemester == null) return;
       storage.DataCache.setHasCachedFirstWeekEpoch(1);
       await storage.DataCache.setFirstWeekEpoch(firstWeekOfSemester);
     }).whenComplete((){
