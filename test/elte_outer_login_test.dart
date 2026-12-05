@@ -392,4 +392,149 @@ void main() {
     expect(out.accessToken, 'JWT_LB');
     expect(out.resolvedBaseUrl, 'https://hallgato5.neptun.elte.hu');
   });
+
+  // ---- Fixtures captured from a real neptun.elte.hu session (HAR, Dec 2026). ----
+  // Values (tokens, keys, codes) are replaced with placeholders; markup is verbatim.
+
+  const realLoginForm = r'''
+<form action="/Account/Login" method="post">
+    <div class="form-group">
+        <label class="form-label" for="LoginName">Azonosító</label>
+        <input class="form-control" autofocus="autofocus" autocomplete="username" type="text" data-val="true" data-val-length="The field Azonosító must be a string with a minimum length of 2 and a maximum length of 16." data-val-length-max="16" data-val-length-min="2" data-val-regex="Az azonosító hibás!" data-val-regex-pattern="^[a-zA-Z][a-zA-Z0-9._]{1,13}$" data-val-required="Az azonosító megadása kötelező!" id="LoginName" maxlength="16" name="LoginName" value="" />
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="Password">Jelszó</label>
+        <input class="form-control" autocomplete="current-password" type="password" data-val="true" data-val-length-max="255" data-val-length-min="1" data-val-required="A jelszó megadása kötelező!" id="Password" maxlength="255" name="Password" />
+    </div>
+    <div class="form-group">
+        <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="" />
+        <input type="submit" value="Belépés" class="btn btn-primary" />
+    </div>
+<input name="__RequestVerificationToken" type="hidden" value="REAL_LOGIN_CSRF" /></form>''';
+
+  const realTwoFactorForm = r'''
+<form action="/Account/Login2FA" method="post">
+    <input type="hidden" data-val="true" data-val-required="The Phase field is required." id="Phase" name="Phase" value="RequestTOTP" />
+    <input type="hidden" value="RENDERED_VALUE" data-val="true" data-val-required="The Rendered field is required." id="Rendered" name="Rendered" />
+    <input type="hidden" id="NeptunCode" name="NeptunCode" value="ABC123" />
+    <input type="hidden" data-val="true" data-val-required="The Key field is required." id="Key" name="Key" value="KEY_VALUE" />
+    <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="" />
+    <input type="hidden" data-val="true" data-val-required="The HasTOTP field is required." id="HasTOTP" name="HasTOTP" value="True" />
+    <input type="hidden" data-val="true" data-val-required="The HasEmail field is required." id="HasEmail" name="HasEmail" value="True" />
+    <input type="hidden" id="CodePrefix" name="CodePrefix" value="" />
+    <div class="row"><div class="form-group col-md-4">
+        <label class="form-label" for="TOTPCode">TOTP kód</label> <a href="javascript:void(0);" data-bs-toggle="tooltip" data-bs-html="true" class="tooltip-link" title="A korábban párosított TOTP alkalmazás (pl. Microsoft Authenticator) által generált kód."><i class="bi-question-circle"></i></a>
+        <input class="form-control" autofocus inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" type="text" data-val="true" data-val-length="The field TOTP kód must be a string with a maximum length of 6." data-val-length-max="6" data-val-regex="A TOTP kód csak számjegyekből állhat!" data-val-regex-pattern="^\d*$" id="TOTPCode" maxlength="6" name="TOTPCode" value="" />
+    </div></div>
+    <div class="form-group"><button type="submit" class="btn btn-primary">Belépés</button></div>
+    <div class="form-group"><button type="submit" name="GetTOTPPairing" value="true" class="btn btn-link p-0" formnovalidate>Új TOTP párosítás</button></div>
+    <hr />
+    <div class="form-group"><button type="submit" name="GetEmail" value="true" class="btn btn-secondary" formnovalidate>E-mail</button></div>
+<input name="__RequestVerificationToken" type="hidden" value="REAL_2FA_CSRF" /></form>''';
+
+  const realLangForm = r'''
+<form method="post" id="selectLanguageForm" action="/Home/SetLanguage">
+    <input type="hidden" name="returnUrl" value="/" />
+    <input type="hidden" name="culture" value="en" />
+    <button type="submit" class="btn btn-link nav-link" title="Switch language to English"><img src="/img/flag_en.png" alt="Angol zászló" /></button>
+<input name="__RequestVerificationToken" type="hidden" value="REAL_LANG_CSRF" /></form>''';
+
+  const realHomeNav = r'''
+<div class="navbar-nav align-items-center">
+    <a class="nav-link" href="/">Hirdetések</a>
+    <a class="nav-link" href="/ToNeptunWeb/ToNeptunHWeb">Hallgatói web</a>
+</div>''';
+
+  test('Real ELTE markup: login form, Login2FA form (TOTPCode) and nav are parsed correctly', () {
+    final login = ElteHtmlParser.findLoginForm('<html>$realLangForm$realLoginForm</html>');
+    expect(login, isNotNull);
+    expect(login!.action, '/Account/Login');
+    expect(login.hiddenFields.keys.toSet(), {'ReturnUrl', '__RequestVerificationToken'});
+    expect(login.hiddenFields['__RequestVerificationToken'], 'REAL_LOGIN_CSRF');
+
+    final twoFactor =
+        ElteHtmlParser.findTwoFactorForm('<html>$realLangForm$realTwoFactorForm</html>');
+    expect(twoFactor, isNotNull);
+    expect(twoFactor!.action, '/Account/Login2FA');
+    expect(twoFactor.codeFieldName, 'TOTPCode');
+    expect(twoFactor.hiddenFields.keys.toSet(), {
+      'Phase', 'Rendered', 'NeptunCode', 'Key', 'ReturnUrl',
+      'HasTOTP', 'HasEmail', 'CodePrefix', '__RequestVerificationToken',
+    });
+    expect(twoFactor.hiddenFields['Phase'], 'RequestTOTP');
+    // Submit buttons (GetEmail / GetTOTPPairing) must never be echoed back.
+    expect(twoFactor.hiddenFields.containsKey('GetEmail'), isFalse);
+    expect(twoFactor.hiddenFields.containsKey('GetTOTPPairing'), isFalse);
+    // The login page itself must not be mistaken for a 2FA page (type=submit is not a text input).
+    expect(ElteHtmlParser.findTwoFactorForm('<html>$realLangForm$realLoginForm</html>'), isNull);
+
+    expect(ElteHtmlParser.findStudentWebHref(realHomeNav), '/ToNeptunWeb/ToNeptunHWeb');
+  });
+
+  test('Real ELTE chain: login 302 -> Login2FA?NeptunCode&Key -> POST Login2FA -> 302 / -> ToNeptunHWeb -> OuterLogin', () async {
+    final mock = MockClient((req) async {
+      final url = req.url.toString();
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('<html>$realLangForm$realLoginForm</html>', 200,
+            headers: {'set-cookie': '.Potlap.Antiforgery=A1; path=/; samesite=strict; httponly, .Potlap.Session=S1; path=/; httponly'});
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
+        expect(req.bodyFields.keys.toSet(), {'LoginName', 'Password', 'ReturnUrl', '__RequestVerificationToken'});
+        expect(req.bodyFields['__RequestVerificationToken'], 'REAL_LOGIN_CSRF');
+        return http.Response('', 302, headers: {
+          'location': '/Account/Login2FA?NeptunCode=ABC123&Key=KEY_VALUE',
+          'set-cookie': '.Potlap.Session=S2; path=/; httponly',
+        });
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login2FA?NeptunCode=ABC123&Key=KEY_VALUE') {
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
+        return http.Response('<html>$realLangForm$realTwoFactorForm</html>', 200);
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login2FA') {
+        // Exactly the nine fields the browser sent; no GetEmail / GetTOTPPairing.
+        expect(req.bodyFields.keys.toSet(), {
+          'Phase', 'Rendered', 'NeptunCode', 'Key', 'ReturnUrl',
+          'HasTOTP', 'HasEmail', 'CodePrefix', 'TOTPCode', '__RequestVerificationToken',
+        });
+        expect(req.bodyFields['TOTPCode'], '123456');
+        expect(req.bodyFields['__RequestVerificationToken'], 'REAL_2FA_CSRF');
+        expect(req.bodyFields['Key'], 'KEY_VALUE');
+        return http.Response('', 302, headers: {
+          'location': '/',
+          'set-cookie': '.Potlap.Session=S3; path=/; httponly',
+        });
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/') {
+        return http.Response('<html>$realHomeNav</html>', 200);
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
+        expect(req.headers['Cookie'], contains('.Potlap.Session=S3'));
+        return http.Response('', 302,
+            headers: {'location': 'https://hallgato4.neptun.elte.hu/outerlogin?guid=REAL-GUID'});
+      }
+      if (req.method == 'POST' && url == 'https://hallgato4.neptun.elte.hu/api/Account/OuterLogin') {
+        expect((jsonDecode(req.body) as Map)['guid'], 'REAL-GUID');
+        return http.Response(jsonEncode({'data': {'accessToken': 'JWT_REAL'}}), 200);
+      }
+      return http.Response('Unexpected ${req.method} $url', 500);
+    });
+
+    final step1 = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'pw',
+      client: mock,
+    );
+    expect(step1.status, ElteAuthStatus.twoFactorRequired);
+    expect(step1.pendingSession!.twoFactorPageUri.path, '/Account/Login2FA');
+
+    final step2 = await ElteOuterLogin.completeTwoFactor(
+      pending: step1.pendingSession!,
+      code: '123456',
+      client: mock,
+    );
+    expect(step2.status, ElteAuthStatus.ok);
+    expect(step2.accessToken, 'JWT_REAL');
+    expect(step2.resolvedBaseUrl, 'https://hallgato4.neptun.elte.hu');
+  });
 }
