@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nhnk/API/diag_log.dart';
+import 'package:nhnk/API/elte_http_client_io.dart' show createElteHttpClient;
 import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/totp.dart';
 
@@ -768,4 +769,37 @@ void main() {
     DiagLog.clear();
     DiagLog.debugForceEnabled(false);
   });
+
+  test('A TLS failure is reported with its reason and the host, not just the type', () async {
+    final mock = MockClient((req) async {
+      throw _FakeHandshake(
+        'HandshakeException: Handshake error in client (OS Error: \n\tCERTIFICATE_VERIFY_FAILED: '
+        'unable to get local issuer certificate(handshake.cc:393))',
+      );
+    });
+    final out = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'pw',
+      client: mock,
+    );
+    expect(out.status, ElteAuthStatus.networkError);
+    expect(out.diagnostics, contains('HandshakeException'));
+    expect(out.diagnostics, contains('CERTIFICATE_VERIFY_FAILED'));
+    expect(out.diagnostics, contains('unable to get local issuer certificate'));
+    expect(out.diagnostics, contains('@ GET neptun.elte.hu/Account/Login'));
+  });
+
+  test('ELTE client with the bundled HARICA root can be created', () {
+    final c = createElteHttpClient();
+    expect(c, isNotNull);
+    c.close();
+  });
+}
+
+class _FakeHandshake implements Exception {
+  final String text;
+  _FakeHandshake(this.text);
+  @override
+  String toString() => text;
 }

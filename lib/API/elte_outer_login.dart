@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'diag_log.dart';
+import 'elte_http_client_stub.dart'
+    if (dart.library.io) 'elte_http_client_io.dart';
 import 'totp.dart';
 
 enum ElteAuthStatus { ok, twoFactorRequired, failed, networkError }
@@ -520,8 +522,20 @@ class ElteOuterLogin {
 
   static String _diag() => _trail.join(' > ');
 
-  static String _excLabel(Object e) =>
-      e is StateError ? 'StateError(${e.message})' : e.runtimeType.toString();
+  static String _lastRequest = '';
+
+  /// Exception type plus the reason (e.g. the TLS error text such as
+  /// `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`), and the
+  /// request that was in flight. Query strings are stripped by the sanitizer.
+  static String _excLabel(Object e) {
+    final type = e.runtimeType.toString();
+    final at = _lastRequest.isEmpty ? '' : ' @ $_lastRequest';
+    if (e is StateError) return 'StateError(${e.message})$at';
+    var detail = e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (detail.length > 200) detail = detail.substring(0, 200);
+    detail = DiagLog.sanitize(detail);
+    return (detail.startsWith(type) ? detail : '$type: $detail') + at;
+  }
 
   static Future<ElteAuthOutcome> startLogin({
     required String baseUrl,
@@ -560,7 +574,7 @@ class ElteOuterLogin {
     DateTime? now,
   }) async {
     final ownClient = client == null;
-    final httpClient = client ?? http.Client();
+    final httpClient = client ?? createElteHttpClient();
     final cookies = ElteCookieJar();
 
     try {
@@ -748,7 +762,7 @@ class ElteOuterLogin {
     }
 
     final ownClient = client == null;
-    final httpClient = client ?? http.Client();
+    final httpClient = client ?? createElteHttpClient();
     final cookies = pending.cookies.clone();
 
     try {
@@ -976,6 +990,7 @@ class ElteOuterLogin {
   }) async {
     final uri = Uri.parse('$targetBaseUrl/api/Account/OuterLogin');
     DiagLog.addSecret(guid);
+    _lastRequest = 'POST ${uri.host}${uri.path}';
     _log('OuterLogin POST ${uri.host}${uri.path} guidLen=${guid.length} lcid=1038');
     final resp = await client
         .post(
@@ -1064,6 +1079,7 @@ class ElteOuterLogin {
     var currentFields = formFields;
 
     for (var hop = 0; hop < _maxRedirectHops; hop++) {
+      _lastRequest = '$currentMethod ${currentUri.host}${currentUri.path}';
       _log('-> $currentMethod ${currentUri.host}${currentUri.path} '
           'fields=[${currentMethod == 'POST' ? (currentFields?.keys.join(',') ?? '') : ''}]');
       final req = http.Request(currentMethod, currentUri)
