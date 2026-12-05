@@ -6,6 +6,17 @@ import 'package:http/testing.dart';
 import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/totp.dart';
 
+/// Real ELTE pages contain characters outside Latin-1 (e.g. "ő" in "kötelező").
+/// `http.Response(String, …)` encodes as Latin-1 without a charset header and would
+/// throw inside the mock, which `startLogin` reports as a network error.
+http.Response _utf8Html(String html, {int status = 200, Map<String, String>? headers}) {
+  return http.Response(
+    html,
+    status,
+    headers: {'content-type': 'text/html; charset=utf-8', ...?headers},
+  );
+}
+
 const String _loginPageHtml = '''
 <html><body>
   <form method="post" id="selectLanguageForm" action="/Home/SetLanguage">
@@ -475,8 +486,7 @@ void main() {
     final mock = MockClient((req) async {
       final url = req.url.toString();
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
-        return http.Response('<html>$realLangForm$realLoginForm</html>', 200,
-            headers: {'set-cookie': '.Potlap.Antiforgery=A1; path=/; samesite=strict; httponly, .Potlap.Session=S1; path=/; httponly'});
+        return _utf8Html('<html>$realLangForm$realLoginForm</html>', headers: {'set-cookie': '.Potlap.Antiforgery=A1; path=/; samesite=strict; httponly, .Potlap.Session=S1; path=/; httponly'});
       }
       if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
         expect(req.bodyFields.keys.toSet(), {'LoginName', 'Password', 'ReturnUrl', '__RequestVerificationToken'});
@@ -488,7 +498,7 @@ void main() {
       }
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login2FA?NeptunCode=ABC123&Key=KEY_VALUE') {
         expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
-        return http.Response('<html>$realLangForm$realTwoFactorForm</html>', 200);
+        return _utf8Html('<html>$realLangForm$realTwoFactorForm</html>');
       }
       if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login2FA') {
         // Exactly the nine fields the browser sent; no GetEmail / GetTOTPPairing.
@@ -505,7 +515,7 @@ void main() {
         });
       }
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/') {
-        return http.Response('<html>$realHomeNav</html>', 200);
+        return _utf8Html('<html>$realHomeNav</html>');
       }
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
         expect(req.headers['Cookie'], contains('.Potlap.Session=S3'));
@@ -560,17 +570,16 @@ void main() {
     final mock = MockClient((req) async {
       final url = req.url.toString();
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
-        return http.Response('<html>$realLangForm$realLoginForm</html>', 200,
-            headers: {'set-cookie': '.Potlap.Session=S1; path=/; httponly'});
+        return _utf8Html('<html>$realLangForm$realLoginForm</html>', headers: {'set-cookie': '.Potlap.Session=S1; path=/; httponly'});
       }
       if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
         return http.Response('', 302, headers: {'location': '/', 'set-cookie': '.Potlap.Session=S2; path=/'});
       }
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/') {
-        return http.Response('<html>$realHomeNav</html>', 200);
+        return _utf8Html('<html>$realHomeNav</html>');
       }
       if (req.method == 'GET' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
-        return http.Response('<html>$realLangForm$handOverForm</html>', 200);
+        return _utf8Html('<html>$realLangForm$handOverForm</html>');
       }
       if (req.method == 'POST' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
         expect(req.headers['Cookie'], contains('.Potlap.Session=S2'));
