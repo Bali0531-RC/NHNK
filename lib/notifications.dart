@@ -53,14 +53,23 @@ class AppNotifications {
   static Future<void>? _initialization;
   static const String _scheduledPrefix = 'nhnk:scheduled:';
 
-  static Future<void> initialize() async {
-    await initializeHeadless();
-    if (AppPlatform.isAndroid) {
+  /// Plugin setup only, no permission prompt. Anything that loads data must use this
+  /// (or [initializeHeadless]) and never wait on [requestPermission]: the system
+  /// dialog blocks until the user answers it, and on a first launch that used to hold
+  /// back the whole home screen (blank screen until the app was restarted).
+  static Future<void> initialize() => initializeHeadless();
+
+  /// Asks for the notification permission (Android 13+). Fire and forget, after the
+  /// first frame: it must never delay or block anything else.
+  static Future<void> requestPermission() async {
+    if (!AppPlatform.isAndroid) return;
+    try {
+      await initializeHeadless();
       await _localnotifs
           .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>()
           ?.requestNotificationsPermission();
-    }
+    } catch (_) {}
   }
 
   /// Asked for at the moment the user turns background checks on, where the trip to

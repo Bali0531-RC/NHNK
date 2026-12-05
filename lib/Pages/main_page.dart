@@ -361,7 +361,17 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       });
     });
 
-    AppNotifications.initialize().then((_){
+    // The permission dialog is asked for separately, once the first frame is on
+    // screen. Loading used to wait for the user's answer to it, so on a first launch
+    // the home screen stayed blank until the app was closed and reopened.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) AppNotifications.requestPermission();
+      });
+    });
+
+    // A failing notification setup must not take the whole home screen with it.
+    AppNotifications.initialize().catchError((Object _) {}).then((_){
       Future.delayed(Duration.zero, () async{
         await fetchCalendar();
         StartupTrace.mark('fetchCalendar');
