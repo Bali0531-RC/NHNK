@@ -1,0 +1,129 @@
+name: Signed Pre-release
+
+# Builds release-signed GitHub-flavor APKs from any branch/commit and publishes them as a
+# GitHub *pre-release*, for handing a testable build to someone. It never touches Google Play:
+#   - manual trigger only (Actions -> Signed Pre-release -> Run workflow, pick a branch)
+#   - tags are `beta-*`, which do not match release.yml's `v*` trigger
+#   - only the `github` flavor is built (no .aab), and no Play credentials are read
+# The in-app updater asks GitHub for /releases/latest, which never returns pre-releases, so
+# nobody is offered a beta by the updater.
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'Short note for the release body (what to test)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prerelease-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prerelease:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Flutter SDK
+        uses: flutter-actions/setup-flutter@c7fdb36b173fc3e88e5c5a3733c2b66bd9ac91a1 # v3.7
+        with:
+          version: 3.47.7
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Test
+        run: flutter test --no-pub
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set. An unsigned/debug-signed pre-release could not be installed over a real install."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed APKs
+        env:
+          NHNK_KEYSTORE: ${{ runner.temp }}/release.jks
+          NHNK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NHNK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NHNK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github
+          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github
+
+      - name: Verify nothing is debug-signed
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+            echo "== $apk"
+            if "$BUILD_TOOLS/apksigner" verify --print-certs "$apk" | grep -q "CN=Android Debug"; then
+              echo "::error::$apk is debug-signed"
+              exit 1
+            fi
+          done
+
+      - name: Stage assets
+        id: stage
+        run: |
+          SHORT=$(git rev-parse --short=7 HEAD)
+          TAG="beta-$(date -u +%Y%m%d-%H%M)-${SHORT}"
+          APK_DIR=build/app/outputs/flutter-apk
+          mkdir -p dist
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            cp "$APK_DIR/app-${abi}-github-release.apk" "dist/NHNK-${TAG}-${abi}.apk"
+          done
+          cp "$APK_DIR/app-github-release.apk" "dist/NHNK-${TAG}-universal.apk"
+          (cd dist && sha256sum $(ls | grep -E '\.apk$') > SHA256SUMS.txt)
+          ls -lh dist
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.stage.outputs.tag }}
+          NOTE: ${{ inputs.note }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          {
+            echo "**Tesztbuild / Test build (pre-release)** – nem végleges kiadás, nem kerül a Google Play-re."
+            echo "Not a final release; not published to Google Play."
+            echo
+            echo "- Branch: \`${BRANCH}\`"
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+            if [ -n "$NOTE" ]; then
+              echo
+              echo "### Mit tesztelj / What to test"
+              echo
+              printf '%s\n' "$NOTE"
+            fi
+            echo
+            echo "Telepítés / Install: legtöbb mai telefonon az \`arm64-v8a\` APK a jó; ha bizonytalan vagy, a \`universal\` mindig működik."
+            echo "Same signing key as official releases, so it installs over an existing NHNK. Do not downgrade (versionCode)."
+          } > "$RUNNER_TEMP/notes.md"
+
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "NHNK test build $TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md"
