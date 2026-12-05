@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:nhnk/API/elte_outer_login.dart';
+import 'package:nhnk/API/renewal_prompt_gate.dart';
 import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/API/totp.dart';
 import 'package:nhnk/API/training_switcher.dart';
@@ -365,7 +366,17 @@ Future<http.Response?> _tryGet(Uri url) async {
               return;
             }
 
-            await InstitutesRequest.validateLoginCredentialsUrl(baseUrl, username, password);
+            // A code prompt is open (or was just dismissed): a new login would replace the
+            // portal session that code is meant for.
+            if (InstitutesRequest.renewalPromptGate.blocksRelogin) return;
+
+            final result = await InstitutesRequest.validateLoginCredentialsUrl(baseUrl, username, password);
+            // 2: the login needs a code and no stored secret could answer it. Ask the
+            // user instead of leaving every request failing until they sign in again.
+            final prompt = InstitutesRequest.onTwoFactorNeededForRenewal;
+            if (result == 2 && prompt != null && InstitutesRequest.renewalPromptGate.tryOpen()) {
+              prompt();
+            }
           }
         } catch (e) {
           debug.log("Hiba a munkamenet megújításakor: $e");
@@ -579,6 +590,13 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// credentials could not be decoded (e.g. after an unmigrated keystore or OEM
     /// cloud backup restore), so the UI can offer a one-tap clean OOBE reset.
     static void Function()? onCorruptedSessionDetected;
+
+    /// Set by the home screen. Called when a background session renewal fell back to a
+    /// full login and got as far as the 2FA prompt, which nobody could answer before.
+    static void Function()? onTwoFactorNeededForRenewal;
+
+    /// Keeps renewals from starting another login while that prompt is open.
+    static final RenewalPromptGate renewalPromptGate = RenewalPromptGate();
 
     /// Pulls the human readable part out of the `notification` envelope.
     ///
