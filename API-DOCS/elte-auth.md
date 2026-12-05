@@ -210,7 +210,7 @@ What the Android app does (`lib/API/elte_http_client_io.dart`, `lib/tls_certs_io
 - Hostname, expiry and signature checks stay on; the only change is one more trusted anchor. The trade-off is that on devices that lack the root, any certificate issued under it is accepted for any host.
 - Another failure with the same exception type is a **wrong device clock**: the ELTE leaf is valid from Aug 2026, so a phone with an earlier date fails with `certificate is not yet valid`. The diagnostics trail includes the TLS reason text, so the two are distinguishable.
 
-iOS/React Native: iOS ships the HARICA roots in recent versions; if an iOS device on an old OS shows the same failure, pinning/adding the root needs a native step, `fetch` cannot add trust anchors.
+iOS/React Native: not tested. Whether a given iOS version trusts the HARICA 2021 root has not been checked here. If an iOS device shows the same handshake failure, adding the root needs a native step (React Native `fetch` cannot add trust anchors).
 
 ## HTTP client requirements (important for iOS / React Native)
 
