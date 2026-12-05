@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
+import 'dart:typed_data' show Uint8List;
 import 'dart:math';
 import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:nhnk/API/diag_log.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/colors.dart';
@@ -1183,7 +1187,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
         // again. Say what the server actually said, and say when to stop.
         final serverSaid = api.InstitutesRequest.lastLoginMessage;
         final diag = api.InstitutesRequest.lastLoginDiagnostics;
-        final diagSuffix = (diag != null && diag.isNotEmpty) ? '\n[$diag]' : '';
+        final diagSuffix = (DiagLog.enabled && diag != null && diag.isNotEmpty) ? '\n[$diag]' : '';
         if(api.InstitutesRequest.lastLoginWasNetworkFailure){
           _showSnackbar(
               (AppStrings.getCurrentLangCode() == 'hu'
@@ -1262,6 +1266,70 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
       _displayDuration = Duration(seconds: displayDurationSec);
       _snackbarMessage = text;
     });
+  }
+
+  String _testLogText() => DiagLog.dump(
+        header: 'distribution=${const String.fromEnvironment('NHNK_DISTRIBUTION', defaultValue: 'unset')}',
+      );
+
+  Future<void> _copyTestLog() async {
+    await Clipboard.setData(ClipboardData(text: _testLogText()));
+    AppHaptics.lightImpact();
+    Fluttertoast.showToast(
+      msg: AppStrings.getCurrentLangCode() == 'hu' ? 'Napló a vágólapra másolva' : 'Log copied',
+    );
+  }
+
+  Future<void> _saveTestLog() async {
+    try {
+      final saved = await FilePicker.saveFile(
+        dialogTitle: AppStrings.getCurrentLangCode() == 'hu' ? 'Napló mentése' : 'Save log',
+        fileName: 'nhnk-teszt-naplo.txt',
+        mimeType: 'text/plain',
+        bytes: Uint8List.fromList(utf8.encode(_testLogText())),
+      );
+      if (saved != null) {
+        Fluttertoast.showToast(
+          msg: AppStrings.getCurrentLangCode() == 'hu' ? 'Napló elmentve' : 'Log saved',
+        );
+      }
+    } catch (_) {
+      // Saving is best effort; copying always works.
+      await _copyTestLog();
+    }
+  }
+
+  Widget _buildTestLogButtons() {
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final color = AppColors.getTheme().textColor.withValues(alpha: 0.75);
+    return Column(
+      children: [
+        Text(
+          hu
+              ? 'Tesztverzió: a napló nem tartalmaz jelszót, tokent vagy személyes adatot.'
+              : 'Test build: the log contains no passwords, tokens or personal data.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: color),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _copyTestLog,
+              icon: const Icon(Icons.copy_rounded, size: 16),
+              label: Text(hu ? 'Napló másolása' : 'Copy log'),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: _saveTestLog,
+              icon: const Icon(Icons.save_alt_rounded, size: 16),
+              label: Text(hu ? 'Mentés fájlba' : 'Save to file'),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   double _horizontalDrag = 0;
@@ -1569,6 +1637,12 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                                 ),
                               ),
                             ),
+                            // Pre-release test builds only (NHNK_DEBUG_LOG); compile-time
+                            // false everywhere else, so this never shows in a store build.
+                            if (DiagLog.enabled) ...[
+                              const SizedBox(height: 12),
+                              _buildTestLogButtons(),
+                            ],
                           ],
                         )
                     ],

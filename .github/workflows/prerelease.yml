@@ -68,8 +68,10 @@ jobs:
           NHNK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           NHNK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github
-          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github
+          # NHNK_DEBUG_LOG turns on the sanitized in-app step log with copy/save buttons.
+          # Only this workflow sets it; release.yml and betabuild.yml never do.
+          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
+          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
 
       - name: Verify nothing is debug-signed
         run: |
@@ -118,6 +120,10 @@ jobs:
             fi
             echo
             echo "Telepítés / Install: legtöbb mai telefonon az \`arm64-v8a\` APK a jó; ha bizonytalan vagy, a \`universal\` mindig működik."
+            echo
+            echo "Ebben a buildben van **Napló másolása / Mentés fájlba** gomb a bejelentkező képernyőn (jelszó, token, személyes adat nélkül). Hiba esetén küldd el a naplót."
+            echo "This build has **Copy log / Save to file** buttons on the login screen (sanitized: no passwords, tokens or personal data). If something fails, please send the log."
+            echo
             echo "Same signing key as official releases, so it installs over an existing NHNK. Do not downgrade (versionCode)."
           } > "$RUNNER_TEMP/notes.md"
 

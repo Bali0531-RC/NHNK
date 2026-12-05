@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nhnk/API/diag_log.dart';
 import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/totp.dart';
 
@@ -654,5 +655,117 @@ void main() {
     for (final secret in ['SECRET_KEY', 'SECRET_TOKEN', 'hunter2-secret', 'NeptunCode', '?']) {
       expect(d.contains(secret), isFalse, reason: 'diagnostics leaked "$secret": $d');
     }
+  });
+
+  test('DiagLog.sanitize removes secrets and token-like values', () {
+    DiagLog.debugForceEnabled(true);
+    DiagLog.clear();
+    DiagLog.addSecret('Hunter2-Secret');
+    DiagLog.addSecret('ABC123');
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
+    final out = DiagLog.sanitize(
+      'pw=hunter2-secret user=abc123 jwt=$jwt '
+      'guid=123e4567-e89b-12d3-a456-426614174000 mail=a.b@elte.hu '
+      'tok=${'A' * 40} code=XY12Z9 url=https://neptun.elte.hu/Account/Login2FA?NeptunCode=Q&Key=K',
+    );
+    for (final leaked in [
+      'unter2', 'ABC123', 'abc123', 'eyJ', '123e4567', 'a.b@', 'AAAAAAAA', 'XY12Z9', 'Key=K', 'NeptunCode',
+    ]) {
+      expect(out.contains(leaked), isFalse, reason: 'leaked "$leaked" in: $out');
+    }
+    expect(out, contains('https://neptun.elte.hu/Account/Login2FA?<query>'));
+    DiagLog.clear();
+    DiagLog.debugForceEnabled(false);
+  });
+
+  test('DiagLog is a no-op when disabled', () {
+    DiagLog.debugForceEnabled(false);
+    DiagLog.clear();
+    DiagLog.log('x', 'anything');
+    expect(DiagLog.hasEntries, isFalse);
+  });
+
+  test('Full ELTE chain with logging on: log shows the steps and contains no secret', () async {
+    DiagLog.debugForceEnabled(true);
+    DiagLog.clear();
+    const password = 'hunter2-secret';
+    final mock = MockClient((req) async {
+      final url = req.url.toString();
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
+        return _utf8Html('<html><head><title>Belépés</title></head>$realLangForm$realLoginForm</html>',
+            headers: {'set-cookie': '.Potlap.Session=SESSION_SECRET_VALUE_1234567; path=/; httponly'});
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('', 302, headers: {
+          'location': '/Account/Login2FA?NeptunCode=ABC123&Key=KEY_VALUE',
+        });
+      }
+      if (req.method == 'GET' && req.url.path == '/Account/Login2FA') {
+        return _utf8Html('<html>$realLangForm$realTwoFactorForm</html>');
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login2FA') {
+        return http.Response('', 302, headers: {'location': '/'});
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/') {
+        return _utf8Html('<html>$realHomeNav</html>');
+      }
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
+        return _utf8Html('<html>$realLangForm$handOverForm</html>');
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/ToNeptunWeb/ToNeptunHWeb') {
+        return http.Response('', 302, headers: {
+          'location': 'https://hallgato1.neptun.elte.hu/outerlogin?GUID=123e4567-e89b-12d3-a456-426614174000&languageid=1038',
+        });
+      }
+      if (req.method == 'POST' && url == 'https://hallgato1.neptun.elte.hu/api/Account/OuterLogin') {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'userName': 'ABC123',
+              'accessToken': 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl',
+              'isCaptchaRequired': false,
+              'isTwoFactorRequired': false,
+              'sessionTimeoutInMinutes': 30,
+            },
+            'notification': [],
+          }),
+          200,
+        );
+      }
+      return http.Response('Unexpected ${req.method} $url', 500);
+    });
+
+    final step1 = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: password,
+      client: mock,
+    );
+    expect(step1.status, ElteAuthStatus.twoFactorRequired);
+    final step2 = await ElteOuterLogin.completeTwoFactor(
+      pending: step1.pendingSession!,
+      code: '987654',
+      client: mock,
+    );
+    expect(step2.status, ElteAuthStatus.ok);
+
+    final dump = DiagLog.dump(header: 'test');
+    // The log is useful ...
+    for (final expected in [
+      'startLogin', '2FA form found', 'codeField=TOTPCode', 'Login2FA', 'ToNeptunHWeb',
+      'hand-over POST', 'OuterLogin response 200', 'accessToken:str', 'result=ok',
+      'NeptunWebType', 'GetEmail',
+    ]) {
+      expect(dump, contains(expected), reason: 'missing "$expected" in:\n$dump');
+    }
+    // ... and contains no secret, value or query string.
+    for (final leaked in [
+      password, 'ABC123', '987654', 'SESSION_SECRET_VALUE', 'KEY_VALUE', 'REAL_2FA_CSRF',
+      'REAL_LOGIN_CSRF', 'HANDOVER_CSRF', 'eyJhbGci', '123e4567', 'NeptunCode=', 'Key=',
+    ]) {
+      expect(dump.contains(leaked), isFalse, reason: 'leaked "$leaked" in:\n$dump');
+    }
+    DiagLog.clear();
+    DiagLog.debugForceEnabled(false);
   });
 }
