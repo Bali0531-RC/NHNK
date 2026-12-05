@@ -621,4 +621,38 @@ void main() {
     expect(out.accessToken, 'JWT_POST');
     expect(out.resolvedBaseUrl, 'https://hallgato1.neptun.elte.hu');
   });
+
+  test('Diagnostics trail names the failing step and never leaks queries, tokens or credentials', () async {
+    final mock = MockClient((req) async {
+      final url = req.url.toString();
+      if (req.method == 'GET' && url == 'https://neptun.elte.hu/Account/Login') {
+        return _utf8Html('<html>$realLangForm$realLoginForm</html>');
+      }
+      if (req.method == 'POST' && url == 'https://neptun.elte.hu/Account/Login') {
+        return http.Response('', 302, headers: {
+          'location': '/Account/Login2FA?NeptunCode=ABC123&Key=SECRET_KEY',
+        });
+      }
+      if (req.method == 'GET' && req.url.path == '/Account/Login2FA') {
+        // Server misbehaves: redirects off ELTE.
+        return http.Response('', 302, headers: {'location': 'http://evil.example.com/x?t=SECRET_TOKEN'});
+      }
+      return http.Response('Unexpected ${req.method} $url', 500);
+    });
+
+    final out = await ElteOuterLogin.startLogin(
+      baseUrl: 'https://hallgato1.neptun.elte.hu',
+      username: 'ABC123',
+      password: 'hunter2-secret',
+      client: mock,
+    );
+    expect(out.status, ElteAuthStatus.networkError);
+    final d = out.diagnostics!;
+    expect(d, contains('G neptun.elte.hu/Account/Login 200'));
+    expect(d, contains('P neptun.elte.hu/Account/Login 302->neptun.elte.hu/Account/Login2FA'));
+    expect(d, contains('StateError(Refusing redirect to http://evil.example.com)'));
+    for (final secret in ['SECRET_KEY', 'SECRET_TOKEN', 'hunter2-secret', 'NeptunCode', '?']) {
+      expect(d.contains(secret), isFalse, reason: 'diagnostics leaked "$secret": $d');
+    }
+  });
 }

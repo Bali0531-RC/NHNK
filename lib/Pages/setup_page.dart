@@ -1182,15 +1182,26 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
         // show every failure as a wrong password, so the obvious response was to try
         // again. Say what the server actually said, and say when to stop.
         final serverSaid = api.InstitutesRequest.lastLoginMessage;
+        final diag = api.InstitutesRequest.lastLoginDiagnostics;
+        final diagSuffix = (diag != null && diag.isNotEmpty) ? '\n[$diag]' : '';
         if(api.InstitutesRequest.lastLoginWasNetworkFailure){
           _showSnackbar(
-              AppStrings.getCurrentLangCode() == 'hu'
+              (AppStrings.getCurrentLangCode() == 'hu'
                   ? 'Nem sikerült elérni a Neptunt. Ez nem a jelszavadon múlik.'
-                  : 'Could not reach Neptun. This is not about your password.',
-              6);
+                  : 'Could not reach Neptun. This is not about your password.') +
+                  diagSuffix,
+              diagSuffix.isEmpty ? 6 : 15);
         }
         else if(serverSaid != null && serverSaid.isNotEmpty){
           _showSnackbar(serverSaid, 8);
+        }
+        else if(diagSuffix.isNotEmpty){
+          _showSnackbar(
+              (AppStrings.getCurrentLangCode() == 'hu'
+                  ? 'Az ELTE belépés nem sikerült.'
+                  : 'ELTE login failed.') +
+                  diagSuffix,
+              15);
         }
         else if(_failedAttempts >= 3){
           _showSnackbar(
