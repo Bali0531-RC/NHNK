@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'diag_log.dart';
 import 'totp.dart';
 
 enum ElteAuthStatus { ok, twoFactorRequired, failed, networkError }
@@ -43,6 +44,11 @@ class ElteAuthOutcome {
   final String? message;
   final EltePendingSession? pendingSession;
 
+  /// Step trail of the attempt (`G host/path 200 > P host/path 302->host/path …`).
+  /// Only methods, hosts, paths (never query strings), status codes and exception
+  /// types: safe to show to the user and to paste into a bug report.
+  final String? diagnostics;
+
   const ElteAuthOutcome({
     required this.status,
     this.accessToken,
@@ -50,7 +56,18 @@ class ElteAuthOutcome {
     this.outerLoginResponse,
     this.message,
     this.pendingSession,
+    this.diagnostics,
   });
+
+  ElteAuthOutcome withDiagnostics(String? text) => ElteAuthOutcome(
+        status: status,
+        accessToken: accessToken,
+        resolvedBaseUrl: resolvedBaseUrl,
+        outerLoginResponse: outerLoginResponse,
+        message: message,
+        pendingSession: pendingSession,
+        diagnostics: text,
+      );
 }
 
 /// Minimal in-memory cookie jar that safely handles comma-joined `set-cookie`
@@ -453,7 +470,88 @@ class ElteOuterLogin {
     return host == 'neptun.elte.hu' || host.endsWith('.neptun.elte.hu');
   }
 
+  static final List<String> _trail = <String>[];
+
+  static void _note(String step) {
+    if (_trail.length < 40) _trail.add(step);
+    DiagLog.log('step', step);
+  }
+
+  static void _log(String message) => DiagLog.log('elte', message);
+
+  /// Structure of a page, never its content: forms (action path, input names/types,
+  /// hidden field names with value *lengths*), named buttons, validation text.
+  static String _htmlSummary(String html) {
+    final title = RegExp(r'<title>([\s\S]*?)</title>', caseSensitive: false)
+        .firstMatch(html)
+        ?.group(1)
+        ?.trim();
+    final forms = ElteHtmlParser._parseForms(html).map((f) {
+      final inputs =
+          f.inputs.map((i) => '${i['name'] ?? '?'}:${i['type'] ?? 'text'}').join(',');
+      final hidden = f.hiddenFields.entries
+          .map((e) => '${e.key}(len=${e.value.length})')
+          .join(',');
+      return '{action=${f.action.split('?').first} inputs=[$inputs] hidden=[$hidden]}';
+    }).join(' ');
+    final buttons = RegExp(r'<button[^>]*\bname\s*=\s*"([^"]+)"', caseSensitive: false)
+        .allMatches(html)
+        .map((m) => m.group(1))
+        .join(',');
+    final anchors = RegExp(r'<a\b', caseSensitive: false).allMatches(html).length;
+    final err = ElteHtmlParser.extractValidationError(html);
+    return 'title="${title ?? ''}" len=${html.length} anchors=$anchors '
+        'forms=[$forms] buttons=[$buttons] validation="${err ?? ''}"';
+  }
+
+  static String _shape(dynamic o, [int depth = 0]) {
+    if (depth > 3) return '…';
+    if (o is Map) {
+      return '{${o.entries.map((e) => '${e.key}:${_shape(e.value, depth + 1)}').join(',')}}';
+    }
+    if (o is List) {
+      return o.isEmpty ? '[]' : '[${_shape(o.first, depth + 1)}x${o.length}]';
+    }
+    if (o is String) return 'str(${o.length})';
+    if (o is bool) return '$o';
+    if (o is num) return 'num';
+    return o == null ? 'null' : o.runtimeType.toString();
+  }
+
+  static String _diag() => _trail.join(' > ');
+
+  static String _excLabel(Object e) =>
+      e is StateError ? 'StateError(${e.message})' : e.runtimeType.toString();
+
   static Future<ElteAuthOutcome> startLogin({
+    required String baseUrl,
+    required String username,
+    required String password,
+    String? totpSecret,
+    http.Client? client,
+    DateTime? now,
+  }) async {
+    _trail.clear();
+    if (DiagLog.enabled) {
+      DiagLog.addSecret(username);
+      DiagLog.addSecret(password);
+      DiagLog.addSecret(totpSecret);
+      _log('===== startLogin base=${Uri.tryParse(baseUrl)?.host} '
+          'passwordLen=${password.length} totpSecretStored=${totpSecret != null && totpSecret.isNotEmpty}');
+    }
+    final outcome = await _startLoginImpl(
+      baseUrl: baseUrl,
+      username: username,
+      password: password,
+      totpSecret: totpSecret,
+      client: client,
+      now: now,
+    );
+    _log('startLogin result=${outcome.status.name} message="${outcome.message ?? ''}"');
+    return outcome.withDiagnostics(_diag());
+  }
+
+  static Future<ElteAuthOutcome> _startLoginImpl({
     required String baseUrl,
     required String username,
     required String password,
@@ -485,6 +583,7 @@ class ElteOuterLogin {
 
       final loginHtml = getLogin.response.body;
       final loginForm = ElteHtmlParser.findLoginForm(loginHtml);
+      _log('login form ${loginForm == null ? 'NOT found' : 'found action=${loginForm.action}'}');
       if (loginForm == null) {
         final existing2fa = ElteHtmlParser.findTwoFactorForm(loginHtml);
         if (existing2fa != null) {
@@ -543,6 +642,7 @@ class ElteOuterLogin {
       }
 
       if (ElteHtmlParser.findLoginForm(afterHtml) != null) {
+        _note('login form shown again');
         return ElteAuthOutcome(
           status: ElteAuthStatus.failed,
           message: ElteHtmlParser.extractValidationError(afterHtml),
@@ -550,6 +650,8 @@ class ElteOuterLogin {
       }
 
       final twoFactorForm = ElteHtmlParser.findTwoFactorForm(afterHtml);
+      _log('2FA form ${twoFactorForm == null ? 'NOT found' : 'found action=${twoFactorForm.action} codeField=${twoFactorForm.codeFieldName}'} '
+          'finalPath=${postLogin.finalUri.path}');
       if (twoFactorForm != null) {
         return await _handleTwoFactorStep(
           cookies: cookies,
@@ -569,7 +671,8 @@ class ElteOuterLogin {
         cookies: cookies,
         client: httpClient,
       );
-    } catch (_) {
+    } catch (e) {
+      _note('EXC ${_excLabel(e)}');
       return const ElteAuthOutcome(status: ElteAuthStatus.networkError);
     } finally {
       if (ownClient) httpClient.close();
@@ -597,7 +700,7 @@ class ElteOuterLogin {
     if (totpSecret != null && totpSecret.isNotEmpty) {
       final code = Totp.generate(totpSecret, at: now);
       if (code != null) {
-        final auto = await completeTwoFactor(
+        final auto = await _completeTwoFactorImpl(
           pending: pending,
           code: code,
           client: client,
@@ -616,6 +719,25 @@ class ElteOuterLogin {
   }
 
   static Future<ElteAuthOutcome> completeTwoFactor({
+    required EltePendingSession pending,
+    required String code,
+    http.Client? client,
+  }) async {
+    _trail.clear();
+    DiagLog.addSecret(code);
+    _log('===== completeTwoFactor codeLen=${code.length} '
+        'field=${pending.twoFactorForm.codeFieldName} '
+        'hidden=[${pending.twoFactorForm.hiddenFields.keys.join(',')}]');
+    final outcome = await _completeTwoFactorImpl(
+      pending: pending,
+      code: code,
+      client: client,
+    );
+    _log('completeTwoFactor result=${outcome.status.name} message="${outcome.message ?? ''}"');
+    return outcome.withDiagnostics(_diag());
+  }
+
+  static Future<ElteAuthOutcome> _completeTwoFactorImpl({
     required EltePendingSession pending,
     required String code,
     http.Client? client,
@@ -694,7 +816,8 @@ class ElteOuterLogin {
         cookies: cookies,
         client: httpClient,
       );
-    } catch (_) {
+    } catch (e) {
+      _note('EXC ${_excLabel(e)}');
       return const ElteAuthOutcome(status: ElteAuthStatus.networkError);
     } finally {
       if (ownClient) httpClient.close();
@@ -718,6 +841,8 @@ class ElteOuterLogin {
     }
 
     final directForm = ElteHtmlParser.findStudentWebForm(html);
+    _log('student-web: formOnPage=${directForm != null} '
+        'hrefOnPage=${ElteHtmlParser.findStudentWebHref(html)?.split('?').first}');
     if (directForm != null) {
       return await _postStudentWebForm(
         form: directForm,
@@ -729,6 +854,7 @@ class ElteOuterLogin {
 
     final href = ElteHtmlParser.findStudentWebHref(html);
     if (href == null || href.isEmpty) {
+      _note('no student-web link or form on page');
       return ElteAuthOutcome(
         status: ElteAuthStatus.failed,
         message: ElteHtmlParser.extractValidationError(html),
@@ -777,6 +903,7 @@ class ElteOuterLogin {
     // A GET of ToNeptunHWeb returns the hand-over form; the guid redirect
     // only comes from POSTing it.
     final form = ElteHtmlParser.findStudentWebForm(hop.response.body);
+    _log('after student-web GET: formFound=${form != null}');
     if (form != null) {
       return await _postStudentWebForm(
         form: form,
@@ -786,6 +913,7 @@ class ElteOuterLogin {
       );
     }
 
+    _note('no guid and no hand-over form after student-web link');
     return ElteAuthOutcome(
       status: ElteAuthStatus.failed,
       message: ElteHtmlParser.extractValidationError(hop.response.body),
@@ -808,6 +936,7 @@ class ElteOuterLogin {
       'NeptunWebIndex': '',
       ...form.hiddenFields,
     };
+    _log('hand-over POST to ${postUri.host}${postUri.path} fields=[${fields.keys.join(',')}]');
     final hop = await _sendFollowRedirects(
       client: client,
       method: 'POST',
@@ -833,6 +962,7 @@ class ElteOuterLogin {
         client: client,
       );
     }
+    _note('no guid after hand-over POST');
     return ElteAuthOutcome(
       status: ElteAuthStatus.failed,
       message: ElteHtmlParser.extractValidationError(hop.response.body),
@@ -845,6 +975,8 @@ class ElteOuterLogin {
     required http.Client client,
   }) async {
     final uri = Uri.parse('$targetBaseUrl/api/Account/OuterLogin');
+    DiagLog.addSecret(guid);
+    _log('OuterLogin POST ${uri.host}${uri.path} guidLen=${guid.length} lcid=1038');
     final resp = await client
         .post(
           uri,
@@ -856,7 +988,9 @@ class ElteOuterLogin {
     dynamic decoded;
     try {
       decoded = jsonDecode(resp.body);
+      _log('OuterLogin response ${resp.statusCode} shape=${_shape(decoded)}');
     } catch (_) {
+      _log('OuterLogin response ${resp.statusCode} NOT JSON len=${resp.body.length}');
       return ElteAuthOutcome(
         status: resp.statusCode >= 500
             ? ElteAuthStatus.networkError
@@ -874,6 +1008,8 @@ class ElteOuterLogin {
       }
     }
 
+    DiagLog.addSecret(token);
+    _note('OuterLogin ${resp.statusCode} token=${token != null && token.isNotEmpty}');
     if (resp.statusCode == 200 && token != null && token.isNotEmpty) {
       return ElteAuthOutcome(
         status: ElteAuthStatus.ok,
@@ -928,6 +1064,8 @@ class ElteOuterLogin {
     var currentFields = formFields;
 
     for (var hop = 0; hop < _maxRedirectHops; hop++) {
+      _log('-> $currentMethod ${currentUri.host}${currentUri.path} '
+          'fields=[${currentMethod == 'POST' ? (currentFields?.keys.join(',') ?? '') : ''}]');
       final req = http.Request(currentMethod, currentUri)
         ..followRedirects = false
         ..headers['Accept'] =
@@ -951,6 +1089,15 @@ class ElteOuterLogin {
         cookies.addFromSetCookieHeader(resp.headers['set-cookie']);
       }
 
+      _log('<- ${resp.statusCode} ct=${resp.headers['content-type']} '
+          'len=${resp.bodyBytes.length} jar=[${cookies.cookies.keys.join(',')}] '
+          'location=${resp.headers['location'] ?? ''}');
+      if ((resp.headers['content-type'] ?? '').contains('html') &&
+          resp.statusCode < 300) {
+        _log('page ${_htmlSummary(resp.body)}');
+      }
+      final step = '${currentMethod == 'POST' ? 'P' : 'G'} '
+          '${currentUri.host}${currentUri.path} ${resp.statusCode}';
       final isRedirect = resp.statusCode == 301 ||
           resp.statusCode == 302 ||
           resp.statusCode == 303 ||
@@ -958,6 +1105,7 @@ class ElteOuterLogin {
           resp.statusCode == 308;
 
       if (!isRedirect) {
+        _note(step);
         return _RedirectHopResult(
           response: resp,
           finalUri: currentUri,
@@ -967,6 +1115,7 @@ class ElteOuterLogin {
 
       final location = resp.headers['location'];
       if (location == null || location.trim().isEmpty) {
+        _note('$step (no Location)');
         return _RedirectHopResult(
           response: resp,
           finalUri: currentUri,
@@ -975,9 +1124,10 @@ class ElteOuterLogin {
       }
 
       final nextUri = currentUri.resolve(location.trim());
+      _note('$step->${nextUri.host}${nextUri.path}');
       if (nextUri.scheme != 'https' ||
           !ElteOuterLogin.isElteUrl(nextUri.toString())) {
-        throw StateError('Refusing redirect to non-ELTE host');
+        throw StateError('Refusing redirect to ${nextUri.scheme}://${nextUri.host}');
       }
       final target = ElteHtmlParser.extractOuterLoginTarget(nextUri);
       if (target != null) {

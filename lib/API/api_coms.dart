@@ -571,6 +571,10 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// True when the attempt never got an answer, as opposed to being refused.
     static bool lastLoginWasNetworkFailure = false;
 
+    /// ELTE only: secret-free step trail of the last attempt (hosts, paths, status
+    /// codes, exception types), shown on failures so a bug report says which step broke.
+    static String? lastLoginDiagnostics;
+
     /// Invoked when a background/foreground session renewal discovers that stored
     /// credentials could not be decoded (e.g. after an unmigrated keystore or OEM
     /// cloud backup restore), so the UI can offer a one-tap clean OOBE reset.
@@ -685,6 +689,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     ) async {
       lastLoginMessage = null;
       lastLoginWasNetworkFailure = false;
+      lastLoginDiagnostics = null;
       _pendingElteSession = null;
 
       final secret = await storage.DataCache.getTotpSecret();
@@ -694,6 +699,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         password: password,
         totpSecret: secret,
       );
+      lastLoginDiagnostics = outcome.diagnostics;
 
       switch (outcome.status) {
         case ElteAuthStatus.ok:
@@ -715,6 +721,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<int> _tryModernLogin(String baseUrl, String username, String password) async {
       lastLoginMessage = null;
       lastLoginWasNetworkFailure = false;
+      lastLoginDiagnostics = null;
       try {
         final modernApiUrl = Uri.parse("$baseUrl/api/Account/Authenticate");
         final body = conv.jsonEncode({
@@ -856,6 +863,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
       _pendingElteSession = outcome.pendingSession ?? _pendingElteSession;
       lastLoginMessage = outcome.message;
+      lastLoginDiagnostics = outcome.diagnostics;
       return false;
     }
 
