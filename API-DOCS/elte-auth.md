@@ -6,6 +6,8 @@ After the exchange everything is the regular modern Neptun API (see [endpoints.m
 
 Reference implementation (Android/Flutter): `lib/API/elte_outer_login.dart`, wired in through `lib/API/api_coms.dart` (`_tryElteLogin`, `submitTwoFactorCode`). Tests: `test/elte_outer_login_test.dart`. Context: GitHub issue #1.
 
+> **Status (Dec 2026):** verified end-to-end on a real Android device with a real ELTE account: portal login, TOTP, hand-over, `OuterLogin`, and the normal modern API afterwards (timetable, subjects, periods, messages, profile data, upcoming, requests). The remaining open points are listed in [Still unverified](#still-unverified-needs-a-real-elte-account). The one thing that blocked the first real test was TLS trust, see [TLS trust (HARICA root)](#tls-trust-harica-root).
+>
 > Status legend: **[verified]** = observed on the live site without credentials (login page, failed login, OuterLogin with a bogus guid, Angular bundle source). **[HAR]** = observed in real browser captures (Dec 2026): one for the portal login with 2FA (steps 1–3, post-login page), one for the hand-over and student web (steps 4–5). **[reported]** = from a real user's screenshots/HTML in issue #1. **[inferred]** = not yet observed; the parser is written defensively around it.
 
 ## When to use this flow
@@ -196,6 +198,20 @@ start ──► GET login ──► login form? ──no──► 2FA form? ─�
 
 Outcome enum used by the Android code: `ok | twoFactorRequired | failed | networkError`. Keep the pending session in memory only (never persist cookies or antiforgery tokens).
 
+## TLS trust (HARICA root)
+
+Both `neptun.elte.hu` and `hallgatoN.neptun.elte.hu` present a **complete** chain: leaf → `GEANT TLS RSA 1` → **`HARICA TLS RSA Root CA 2021`** (self-signed, issued Feb 2021, valid to 2045, SHA-256 `D9:5D:0E:8E:DA:79:52:5B:F9:BE:B1:1B:14:D2:10:0D:32:94:98:5F:0C:62:D9:FA:BD:9C:D9:99:EC:CB:7B:1D`; checked Dec 2026, the leaf validates against this root alone). Nothing is misconfigured on ELTE's side.
+
+Devices whose OS root store predates the 2021 HARICA roots (seen on Android 13 / Xiaomi with an outdated store, and expected on older Android generally) do not know that root. A native HTTP client then fails with `HandshakeException: ... CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`, while desktop browsers (their own root stores) work, which is why the browser HARs showed no problem. The app reports that as "could not reach Neptun".
+
+What the Android app does (`lib/API/elte_http_client_io.dart`, `lib/tls_certs_io.dart`):
+
+- The public root is bundled as PEM and registered in the default `SecurityContext` at startup, next to the bundled Semmelweis intermediate. It has to be **app-wide**: the login client carries it too, but every call after the login (`GetNewTokens`, `SetLanguage`, timetable, ...) uses the default trust store, and a login-only fix shows up as "login works, then everything says Neptun is unreachable" (all caches stay "never", ~30 ms failures, 0 B downloaded).
+- Hostname, expiry and signature checks stay on; the only change is one more trusted anchor. The trade-off is that on devices that lack the root, any certificate issued under it is accepted for any host.
+- Another failure with the same exception type is a **wrong device clock**: the ELTE leaf is valid from Aug 2026, so a phone with an earlier date fails with `certificate is not yet valid`. The diagnostics trail includes the TLS reason text, so the two are distinguishable.
+
+iOS/React Native: iOS ships the HARICA roots in recent versions; if an iOS device on an old OS shows the same failure, pinning/adding the root needs a native step, `fetch` cannot add trust anchors.
+
 ## HTTP client requirements (important for iOS / React Native)
 
 1. **Cookie handling.** Steps 1–4 need a cookie jar. The Android code uses its own in-memory jar because `package:http` hands over `Set-Cookie` as one comma-joined string; if you build your own jar, do not split on every comma (cookie `expires=Thu, 01 Jan 1970 …` contains one). Deleted cookies have `expires` in 1970 or `Max-Age<=0` or an empty value. The portal cookies are `HttpOnly`, so the cookie jar must be on the native side or manual.
@@ -228,17 +244,22 @@ The last two tests use markup copied verbatim from the HAR (placeholders for tok
 
 ## Still unverified (needs a real ELTE account)
 
-Verified by the Dec 2026 HARs (no longer open): 2FA URL and field names, `302 /` after a correct code, the `ToNeptunHWeb` POST and its redirect to `hallgato1…?GUID=`, and the `OuterLogin` request/response shape.
+Verified (no longer open): 2FA URL and field names, `302 /` after a correct code, the `ToNeptunHWeb` POST and its redirect to `hallgato1…?GUID=`, the `OuterLogin` request/response shape, and that the whole chain plus the regular API works on a real Android device once TLS trust is fixed.
 
-Still open (Chrome removes cookies from exports, so no cookie names were captured either):
+Still open (Chrome removes cookies from HAR exports, so no cookie names were captured):
 
-- The markup of the **GET** `/ToNeptunWeb/ToNeptunHWeb` page (form is inferred from the POST; it may auto-submit via JS).
-- The refresh cookie (`sess-guid`?) set by `OuterLogin`, and `Account/GetNewTokens` behaviour for ELTE.
+- **Session renewal.** Whether `OuterLogin` sets a refresh cookie (`sess-guid`?) and whether `Account/GetNewTokens` works for ELTE sessions. Without it, an expired session needs the full ELTE flow again, which is silent only when a TOTP secret is stored; otherwise the user sees the code prompt. First real-world result is still to be reported.
+- The markup of the **GET** `/ToNeptunWeb/ToNeptunHWeb` page. The Android flow works end to end, but it is not known whether it took the form-POST path or a direct redirect; the form is inferred from the POST in the HAR.
 - Whether hosts other than `hallgato1` appear (load balancing), guid lifetime and single-use.
 - What a **wrong** TOTP code looks like (2FA page re-rendered with HTTP 200 vs. redirect) and its validation-message markup.
 - Accounts without 2FA, and "Új TOTP párosítás" (pairing), which is intentionally not automated.
+- **Documents.** The app lists the Documents tabs (official / uploaded / TR) but has no download/open for them; the file request the student web makes is not captured yet. Needs a HAR of opening one document (path, parameters, `content-type`, `content-disposition`; no document contents).
 
-To close the first item, capture the `GET /ToNeptunWeb/ToNeptunHWeb` response (click "Hallgatói web" with **Preserve log** on, from the portal home) and, if possible, a `GetNewTokens` call later in the same session. Redact guids, JWTs and credentials before sharing.
+To close the first items, capture a `GetNewTokens` call or an expired-session relogin, and the `GET /ToNeptunWeb/ToNeptunHWeb` response (click "Hallgatói web" with **Preserve log** on). Redact guids, JWTs and credentials before sharing.
+
+## Debugging a failing login on a device
+
+Signed pre-release builds (`.github/workflows/prerelease.yml`, GitHub *pre-release*, never Play) are compiled with `NHNK_DEBUG_LOG=true`. They show **Copy log** / **Save to file** on the login screen. The log (`lib/API/diag_log.dart`) holds only steps: methods, hosts, paths without query, status codes, redirect targets, cookie *names*, form/input/hidden field *names* with value lengths, JSON key shapes, and exception type + reason. Registered secrets (username, password, TOTP code, guid, token) and anything token-, JWT-, guid-, e-mail-, Neptun-code- or query-shaped are removed on write and again on export. Release and Play builds never enable it. The app's developer-mode diagnostics report is a second source (network calls with timings, cache state, startup trace).
 
 ## Safety and privacy
 
