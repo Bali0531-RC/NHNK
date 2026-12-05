@@ -41,6 +41,7 @@ class _SplitterState extends State<Splitter>{
       if(flag != null && !flag && DataCache.getHasNetwork() && DataCache.getHasLogin()!){
         Future.delayed(Duration.zero, () async{
           final firstWeekOfSemester = await api.InstitutesRequest.getFirstStudyweek();
+          if (firstWeekOfSemester == null) return; // failed fetch: do not cache it
           DataCache.setHasCachedFirstWeekEpoch(1);
           DataCache.setFirstWeekEpoch(firstWeekOfSemester);
         });

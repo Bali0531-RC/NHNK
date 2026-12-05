@@ -12,9 +12,11 @@ import 'package:http/io_client.dart';
 /// the 2021 HARICA roots (typically Android 11 and older without store updates) do
 /// not know it and fail with `HandshakeException: CERTIFICATE_VERIFY_FAILED`, while
 /// desktop browsers work. Trusting it here keeps full hostname, expiry and signature
-/// verification; it is added to a context used **only** for the ELTE login client,
-/// not app-wide.
-const String _harica2021RsaRootPem = '''
+/// verification. It is registered app-wide at startup (see tls_certs_io.dart), because
+/// every call after the login (token refresh, timetable, ...) goes through the default
+/// trust store; the login client below additionally carries it on its own, so the login
+/// works even if that registration failed.
+const String harica2021RsaRootPem = '''
 -----BEGIN CERTIFICATE-----
 MIIFpDCCA4ygAwIBAgIQOcqTHO9D88aOk8f0ZIk4fjANBgkqhkiG9w0BAQsFADBs
 MQswCQYDVQQGEwJHUjE3MDUGA1UECgwuSGVsbGVuaWMgQWNhZGVtaWMgYW5kIFJl
@@ -55,7 +57,7 @@ xw/ogM4cKGR0GQjTQuPOAF1/sdwTsOEFy9EgqoZ0njnnkf3/W9b3raYvAwtt41dU
 http.Client createElteHttpClient() {
   try {
     final context = SecurityContext(withTrustedRoots: true)
-      ..setTrustedCertificatesBytes(utf8.encode(_harica2021RsaRootPem));
+      ..setTrustedCertificatesBytes(utf8.encode(harica2021RsaRootPem));
     return IOClient(HttpClient(context: context));
   } catch (_) {
     return http.Client();
