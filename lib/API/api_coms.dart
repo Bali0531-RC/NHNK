@@ -721,6 +721,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<int> _tryModernLogin(String baseUrl, String username, String password) async {
       lastLoginMessage = null;
       lastLoginWasNetworkFailure = false;
+      lastLoginDiagnostics = null;
       try {
         final modernApiUrl = Uri.parse("$baseUrl/api/Account/Authenticate");
         final body = conv.jsonEncode({
