@@ -5,7 +5,10 @@ name: Assign iOS issues and PRs
 on:
   issues:
     types: [opened, edited, labeled]
-  pull_request_target: # no checkout of PR code here, only metadata is read
+  # pull_request_target is restricted on public repos by default. Plain pull_request
+  # works for branches in this repo; fork PRs get a read-only token, so the assignment
+  # step only warns there and they can be labelled "ios" by hand.
+  pull_request:
     types: [opened, edited, labeled]
 
 permissions:
