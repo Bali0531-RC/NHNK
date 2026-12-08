@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/API/api_coms.dart' as api;
 import 'package:nhnk/colors.dart';
+import 'package:nhnk/main.dart' show ThemeNotifier;
+import 'package:nhnk/manual_exams.dart';
 import 'package:nhnk/storage.dart' as storage;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -95,5 +97,74 @@ void main() {
     final palette = AppPalette.fromJson(jsonPayload, () {});
     expect(palette.secondary, const Color(0xFF224466));
     expect(palette.onSecondary, const Color(0xFFEEEEEE));
+  });
+
+  test('DataCache.fullCleanReset preserves custom saved exam dates by default', () async {
+    SharedPreferences.setMockInitialValues({
+      'HasLogin': 1,
+      'Username': 'TEST01',
+      'ClassEndOverrides_v1': '{"analizis|all":45}',
+      'HiddenClasses_abc': ['Testnevelés'],
+    });
+    ManualExams.resetForTest();
+    final exam = ManualExam(
+      id: 'keep-me',
+      title: 'Analízis ZH',
+      dateMs: DateTime(2026, 12, 15, 10, 0).millisecondsSinceEpoch,
+    );
+    await ManualExams.save(exam, reschedule: false);
+
+    await storage.DataCache.fullCleanReset();
+    ManualExams.resetForTest();
+
+    final restored = await ManualExams.load();
+    expect(restored.map((e) => e.id), ['keep-me']);
+    expect(await storage.getString('ClassEndOverrides_v1'), '{"analizis|all":45}');
+    expect(await storage.getStringList('HiddenClasses_abc'), ['Testnevelés']);
+    expect(storage.DataCache.getHasLogin(), isFalse);
+  });
+
+  test('TimePickerThemeData keeps selected hour/minute numbers visible in all built-in themes', () {
+    SharedPreferences.setMockInitialValues({});
+    AppColors.initialize();
+
+    for (final name in ['Light', 'Dark', 'OLED']) {
+      AppColors.refreshThemeIndexingWithPrefered(name);
+      final theme = ThemeNotifier.themeForCurrentPalette();
+      final scheme = theme.colorScheme;
+      expect(scheme.primaryContainer, isNot(equals(scheme.onPrimaryContainer)));
+
+      final tp = theme.timePickerTheme;
+      final selectedBg = WidgetStateProperty.resolveAs(
+        tp.hourMinuteColor,
+        {WidgetState.selected},
+      );
+      final selectedFg = WidgetStateProperty.resolveAs(
+        tp.hourMinuteTextColor,
+        {WidgetState.selected},
+      );
+      expect(selectedBg, isNotNull);
+      expect(selectedFg, isNotNull);
+      expect(selectedBg, isNot(equals(selectedFg)));
+    }
+  });
+
+  test('Built-in themes include custom palette+font themes in getThemesOnline', () async {
+    SharedPreferences.setMockInitialValues({});
+    await storage.DataCache.loadThemeOnly();
+    AppColors.initialize();
+
+    const styleNames = ['Midnight Serif', 'Terminal Mono', 'Warm Paper', 'Rose Quartz'];
+    final available = AppColors.getThemesOnline();
+    for (final name in styleNames) {
+      expect(available, contains(name));
+      expect(AppColors.followsSystemBrightness(name), isFalse);
+      AppColors.refreshThemeIndexingWithPrefered(name);
+      final palette = AppColors.getTheme();
+      final theme = ThemeNotifier.themeForCurrentPalette();
+      expect(palette.fontFamily, isNotNull);
+      expect(theme.scaffoldBackgroundColor, palette.rootBackground);
+      expect(theme.textTheme.bodyMedium?.fontFamily, palette.fontFamily);
+    }
   });
 }

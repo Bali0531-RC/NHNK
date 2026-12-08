@@ -42,8 +42,25 @@ class PopupWidgetHandler{
   final int mode;
 
   AnimationController? widgetAnimController;
+  Route<dynamic>? _activeRoute;
 
   static Duration animDuration = const Duration(milliseconds: 350);
+
+  /// Clears popup tracking state before a full-stack navigation (such as
+  /// `pushAndRemoveUntil` after 2FA login) so no delayed `Navigator.pop()`
+  /// fires later and pops the newly pushed destination route.
+  static void dismissBeforeNavigation() {
+    _hasPopupActive = false;
+    final instance = _instance;
+    if (instance == null) return;
+    instance._inUse = false;
+    instance._activeRoute = null;
+    if (instance._closeBlurCallback == null) {
+      HomePageState.showBlurPopup(false);
+    } else {
+      instance._closeBlurCallback!();
+    }
+  }
 
   PopupWidgetHandler({required this.mode, required this.callback, this.onCloseCallback}){
     if(_hasPopupActive){
@@ -77,35 +94,50 @@ class PopupWidgetHandler{
     }
     AppHaptics.lightImpact();
 
+    final instance = _instance!;
     Future.wait([
       PackageInfo.fromPlatform(),
       Language.getAllLanguages(),
     ]).then((values){
-      Navigator.of(context).push(
-          PageRouteBuilder(
-              pageBuilder: (context, anim, anim2) => PopupWidgetState(topPadding: MediaQuery.of(context).padding, mode: _instance!.mode, pinfo: values[0] as PackageInfo),
-              opaque: false,
-              // Mode 9 is a blocking login step: a tap meant to dismiss the keyboard
-              // used to hit the barrier and abandon the sign-in silently.
-              barrierDismissible: _instance!.mode != 9,
-              transitionDuration: PopupWidgetHandler.animDuration,
-              reverseTransitionDuration: Duration.zero,
-              fullscreenDialog: true,
-              transitionsBuilder: (_, __, ___, widget){
-                return widget;
-              }
-          )
-      ).then((_){
+      if (!context.mounted || !instance._inUse) {
+        instance._inUse = false;
+        PopupWidgetHandler._hasPopupActive = false;
+        instance._activeRoute = null;
+        if (instance._closeBlurCallback == null) {
+          HomePageState.showBlurPopup(false);
+        } else {
+          instance._closeBlurCallback!();
+        }
+        return;
+      }
+      final route = PageRouteBuilder(
+          pageBuilder: (context, anim, anim2) => PopupWidgetState(topPadding: MediaQuery.of(context).padding, mode: instance.mode, pinfo: values[0] as PackageInfo),
+          opaque: false,
+          // Mode 9 is a blocking login step: a tap meant to dismiss the keyboard
+          // used to hit the barrier and abandon the sign-in silently.
+          barrierDismissible: instance.mode != 9,
+          transitionDuration: PopupWidgetHandler.animDuration,
+          reverseTransitionDuration: Duration.zero,
+          fullscreenDialog: true,
+          transitionsBuilder: (_, __, ___, widget){
+            return widget;
+          }
+      );
+      instance._activeRoute = route;
+      Navigator.of(context).push(route).then((_){
+        if (instance._activeRoute == route) {
+          instance._activeRoute = null;
+        }
         // A barrier dismissal never reaches closePopup, which left these set and made
         // doPopup return early forever after, so no popup could open again.
-        if(_instance!._inUse){
-          _instance!._inUse = false;
+        if(instance._inUse){
+          instance._inUse = false;
           PopupWidgetHandler._hasPopupActive = false;
-          if(_instance!._closeBlurCallback == null){
+          if(instance._closeBlurCallback == null){
             HomePageState.showBlurPopup(false);
           }
           else{
-            _instance!._closeBlurCallback!();
+            instance._closeBlurCallback!();
           }
         }
       });
@@ -113,36 +145,53 @@ class PopupWidgetHandler{
   }
 
   static closePopup(BuildContext context){
-    if(!_instance!._inUse){
+    final instance = _instance;
+    if(instance == null || !instance._inUse){
       return;
     }
-    _instance!._inUse = false;
-    if(_instance!.widgetAnimController != null){
-      _instance!.widgetAnimController!.reverse(from: 1).whenComplete((){
-        PopupWidgetHandler._hasPopupActive = false;
-        Future.delayed(Duration.zero, (){
-          Navigator.of(context).pop();
-        });
-        if(_instance!._settingsLanguageCurrent != _instance!._settingsLanguagePrevious || _instance!._settingsThemesCurrent != _instance!._settingsThemesPrevious){
-          Navigator.popUntil(context, (route) => route.willHandlePopInternally);
-          Navigator.push(
-            context,
+    instance._inUse = false;
+    final route = instance._activeRoute;
+    final controller = instance.widgetAnimController;
+    void finishDismiss() {
+      PopupWidgetHandler._hasPopupActive = false;
+      if (instance._activeRoute == route) {
+        instance._activeRoute = null;
+      }
+      Future.delayed(Duration.zero, (){
+        if (!context.mounted) return;
+        final nav = Navigator.of(context);
+        if (route != null && route.isActive) {
+          if (route.isCurrent && nav.canPop()) {
+            nav.pop();
+          } else {
+            nav.removeRoute(route);
+          }
+        }
+        if (instance._settingsLanguageCurrent != instance._settingsLanguagePrevious ||
+            instance._settingsThemesCurrent != instance._settingsThemesPrevious) {
+          nav.pushAndRemoveUntil(
             MaterialPageRoute(builder: (context) => const Splitter()),
+            (route) => false,
           );
         }
-        _instance!.widgetAnimController!.dispose();
       });
     }
 
-    if(_instance!._closeBlurCallback == null){
+    if (controller != null) {
+      controller.reverse(from: 1).whenComplete(finishDismiss);
+    } else {
+      finishDismiss();
+    }
+
+    if(instance._closeBlurCallback == null){
       HomePageState.showBlurPopup(false);
     }
     else{
-      _instance!._closeBlurCallback!();
+      instance._closeBlurCallback!();
     }
 
-    if(PopupWidgetHandler._instance!.onCloseCallback != null){
-      PopupWidgetHandler._instance!.onCloseCallback!();
+    if(instance.onCloseCallback != null){
+      instance.onCloseCallback!();
     }
   }
 }
@@ -217,6 +266,15 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
     }
 
     _themesCurrSelect = AppColors.getTheme().paletteName;
+  }
+
+  @override
+  void dispose() {
+    if (PopupWidgetHandler._instance?.widgetAnimController == popupController) {
+      PopupWidgetHandler._instance!.widgetAnimController = null;
+    }
+    popupController.dispose();
+    super.dispose();
   }
 
   int selectionValue = -1;

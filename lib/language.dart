@@ -1513,8 +1513,12 @@ class LanguageManager{
       final idx = AppStrings.getAllLangCodes().indexOf(deviceLang);
       await DataCache.setUserSelectedLanguage(idx);
       AppStrings.initialize();
-      Navigator.popUntil(context, (route) => route.willHandlePopInternally);
-      Navigator.push(context, MaterialPageRoute(builder: (context) => const Splitter()));
+      PopupWidgetHandler.dismissBeforeNavigation();
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const Splitter()),
+        (route) => false,
+      );
     });
     PopupWidgetHandler.doPopup(context, blur: blur, closeBlur: closeBlur);
   }

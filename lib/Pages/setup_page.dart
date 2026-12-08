@@ -1130,10 +1130,6 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
               bool isOk = await api.InstitutesRequest.submitTwoFactorCode( _username.toUpperCase(), _password, kod.toString());
 
               if (isOk) {
-                if (mounted) {
-                  PopupWidgetHandler.closePopup(context);
-                }
-
                 // Mivel jó a kód, elmentjük az adatokat és beléptetjük
                 await storage.DataCache.setUsername(_username.toUpperCase());
                 await storage.DataCache.setPassword(_password);
@@ -1142,6 +1138,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                 }
                 await storage.DataCache.setHasLogin(1);
                 BiometricLock.markSessionUnlocked();
+                PopupWidgetHandler.dismissBeforeNavigation();
 
                 if (!mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(

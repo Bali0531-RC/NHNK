@@ -74,9 +74,49 @@ class ManualExams {
 
   static List<ManualExam> get items => List.unmodifiable(_items);
 
+  static Future<File?> _mirrorFile() async {
+    if (AppPlatform.isWeb) return null;
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      return File('${docsDir.path}/manual_exams.json');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _writeMirror(String encoded) async {
+    final target = await _mirrorFile();
+    if (target == null) return;
+    try {
+      final tmp = File('${target.path}.tmp');
+      await tmp.writeAsString(encoded, flush: true);
+      await tmp.rename(target.path);
+    } catch (_) {}
+  }
+
+  static Future<String?> _readMirror() async {
+    final target = await _mirrorFile();
+    if (target == null) return null;
+    try {
+      if (!await target.exists()) return null;
+      return await target.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<List<ManualExam>> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prefsKey);
+    var raw = prefs.getString(_prefsKey);
+    // If SharedPreferences lost the key (for example after an update or prefs
+    // recovery), fall back to the documents-directory mirror and re-hydrate.
+    if (raw == null) {
+      final mirrored = await _readMirror();
+      if (mirrored != null && mirrored.isNotEmpty) {
+        raw = mirrored;
+        await prefs.setString(_prefsKey, mirrored);
+      }
+    }
     if (raw == null || raw.isEmpty) {
       _items = [];
       return items;
@@ -98,8 +138,10 @@ class ManualExams {
   }
 
   static Future<void> _persist() async {
+    final encoded = jsonEncode(_items.map((e) => e.toJson()).toList());
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(_items.map((e) => e.toJson()).toList()));
+    await prefs.setString(_prefsKey, encoded);
+    await _writeMirror(encoded);
   }
 
   static Future<void> save(ManualExam exam, {bool reschedule = true}) async {

@@ -20,6 +20,8 @@ import '../Pages/profile_page.dart';
 import '../Pages/questionnaires_page.dart';
 import '../Pages/requests_page.dart';
 import '../Pages/statistics_page.dart';
+import '../Pages/subject_graph_page.dart';
+import '../Pages/teachers_page.dart';
 import '../Pages/upcoming_page.dart';
 import '../biometric_lock.dart';
 import '../class_silence.dart';
@@ -127,6 +129,36 @@ class AppDrawer extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (context) => const UpcomingPage()),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.school_rounded, color: theme.textColor),
+                    title: Text(
+                      _t('Oktatók', 'Teachers'),
+                      style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const TeachersPage()),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.account_tree_rounded, color: theme.textColor),
+                    title: Text(
+                      _t('Tárgygráf', 'Subject Graph'),
+                      style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const SubjectGraphPage()),
                       );
                     },
                   ),

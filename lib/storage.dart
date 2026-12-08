@@ -47,13 +47,56 @@ Future<List<String>?> getStringList(String key) async {
 }
 
 class DataCache{
-  static Future<void> dataWipe() async{
+  static bool _isPreservedUserDataKey(String key) {
+    return key == 'ManualExams_v1' ||
+        key == 'ClassEndOverrides_v1' ||
+        key == 'TeachersDirectory_v1' ||
+        key == 'SETTING_HiddenClassesInWidget' ||
+        key.startsWith('HiddenClasses_') ||
+        key.startsWith('HiddenClassesUser_');
+  }
+
+  static Map<String, Object> _snapshotPreservedUserKeys(SharedPreferences prefs) {
+    final saved = <String, Object>{};
+    for (final key in prefs.getKeys()) {
+      if (!_isPreservedUserDataKey(key)) continue;
+      final value = prefs.get(key);
+      if (value != null) saved[key] = value;
+    }
+    return saved;
+  }
+
+  static Future<void> _restorePreservedUserKeys(
+    SharedPreferences prefs,
+    Map<String, Object> saved,
+  ) async {
+    for (final entry in saved.entries) {
+      final value = entry.value;
+      if (value is String) {
+        await prefs.setString(entry.key, value);
+      } else if (value is int) {
+        await prefs.setInt(entry.key, value);
+      } else if (value is bool) {
+        await prefs.setBool(entry.key, value);
+      } else if (value is double) {
+        await prefs.setDouble(entry.key, value);
+      } else if (value is List) {
+        await prefs.setStringList(entry.key, value.map((e) => e.toString()).toList());
+      }
+    }
+  }
+
+  static Future<void> dataWipe({bool preserveUserDates = true}) async{
     try {
       await clearSecureData();
     } catch (_) {}
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final preserved = preserveUserDates ? _snapshotPreservedUserKeys(prefs) : const <String, Object>{};
     await prefs.clear();
     await prefs.reload();
+    if (preserved.isNotEmpty) {
+      await _restorePreservedUserKeys(prefs, preserved);
+    }
     await _instance._localWipe();
     await _clearWidget();
   }
@@ -70,7 +113,10 @@ class DataCache{
 
   /// Complete nuclear wipe of all SharedPreferences, FlutterSecureStorage, and Android
   /// KeyStore aliases, returning the app to a fresh first-launch OOBE state.
-  static Future<void> fullCleanReset() async {
+  ///
+  /// Preserves user-authored local dates (custom exams, class end overrides, and
+  /// hidden classes) by default so update-triggered session recovery never wipes them.
+  static Future<void> fullCleanReset({bool preserveUserDates = true}) async {
     if (AppPlatform.isAndroid) {
       try {
         await _legacySecureChannel.invokeMethod<bool>('hardResetSecureStorage');
@@ -88,8 +134,12 @@ class DataCache{
     _totpSecretPresent = false;
     _secureRead = null;
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final preserved = preserveUserDates ? _snapshotPreservedUserKeys(prefs) : const <String, Object>{};
     await prefs.clear();
     await prefs.reload();
+    if (preserved.isNotEmpty) {
+      await _restorePreservedUserKeys(prefs, preserved);
+    }
     await _instance._localWipe();
     _instance._hasLogin = false;
     _instance._hasAcceptedTerms = false;
@@ -113,8 +163,10 @@ class DataCache{
 
   static Future<void> _clearWidget() async{
     if(!AppPlatform.isAndroid) return;
-    await HomeWidget.saveWidgetData<String>('calendar_snapshot', null);
-    await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.TodayWidgetProvider');
+    try {
+      await HomeWidget.saveWidgetData<String>('calendar_snapshot', null);
+      await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.TodayWidgetProvider');
+    } catch (_) {}
   }
 
   Future<void> _localWipe() async{
