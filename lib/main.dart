@@ -143,6 +143,8 @@ class ThemeNotifier extends ChangeNotifier {
 
   static ThemeData _initialTheme(bool isDark) => _themeFor(isDark);
 
+  static ThemeData themeForCurrentPalette() => _themeFor(AppColors.isDarktheme());
+
   /// Without an explicit surface, Scaffold falls back to Material's own grey and the
   /// palette's background never reaches the biggest area on screen. That is what
   /// stopped the OLED theme from actually being black.
@@ -173,8 +175,46 @@ class ThemeNotifier extends ChangeNotifier {
           );
     return ThemeData(
       colorScheme: scheme,
+      fontFamily: palette.fontFamily,
+      fontFamilyFallback: palette.fontFamilyFallback,
       scaffoldBackgroundColor: palette.rootBackground,
       canvasColor: palette.rootBackground,
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: palette.rootBackground,
+        dialBackgroundColor: palette.textColor.withValues(alpha: 0.08),
+        dialHandColor: palette.primary,
+        dialTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return palette.onPrimary;
+          }
+          return palette.textColor;
+        }),
+        hourMinuteColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return palette.primary;
+          }
+          return palette.textColor.withValues(alpha: 0.08);
+        }),
+        hourMinuteTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return palette.onPrimary;
+          }
+          return palette.textColor;
+        }),
+        dayPeriodColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return palette.primary;
+          }
+          return Colors.transparent;
+        }),
+        dayPeriodTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return palette.onPrimary;
+          }
+          return palette.textColor;
+        }),
+        entryModeIconColor: palette.textColor,
+      ),
       useMaterial3: true,
     );
   }
