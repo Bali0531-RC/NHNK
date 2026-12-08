@@ -3016,7 +3016,17 @@ class MailRequest{
       return MailContent(oldDetails, await setMailRead(messageId));
     }
     try{
-      final posts = await _getPosts(messageId);
+      List<Map<String, dynamic>> posts;
+      try{
+        posts = await _getPosts(messageId);
+      } catch(e){
+        // Right after a cold start the stored access token is often already expired and
+        // the first call can fail in a way that does not look like a plain 401. Renew
+        // the session once and ask again, which is what pulling down to refresh did.
+        debug.log('Message posts failed, renewing session and retrying: $e');
+        await _APIRequest._renewSession();
+        posts = await _getPosts(messageId);
+      }
       if(posts.isEmpty) throw StateError('Empty message');
       final rawHtml = posts
           .map((post) => (post['htmlText'] as String? ?? '').trim())
@@ -3033,7 +3043,8 @@ class MailRequest{
         markedRead = await _markPostsRead(messageId, posts);
       } catch(_) {}
       return MailContent(text, markedRead, html: rawHtml.isEmpty ? null : rawHtml);
-    } catch(_){
+    } catch(e){
+      debug.log('Message could not be opened: $e');
       throw StateError(_demoText('Az üzenet nem tölthető le. Próbáld újra később.',
           'Could not load the message. Try again later.'));
     }
