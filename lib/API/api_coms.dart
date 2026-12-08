@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:nhnk/API/elte_outer_login.dart';
 import 'package:nhnk/API/renewal_prompt_gate.dart';
+import 'package:nhnk/study_week.dart';
 import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/API/totp.dart';
 import 'package:nhnk/API/training_switcher.dart';
@@ -937,44 +938,25 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<int?> getFirstStudyweek() async{
       final periods = await PeriodsRequest.getPeriods();
       if(storage.DataCache.getIsDemoAccount()!){
-        return DateTime(2024, 9, 1).millisecondsSinceEpoch;
+        return DateTime(2024, 9, 2).millisecondsSinceEpoch; // a Monday
       }
       final now = DateTime.now().millisecondsSinceEpoch;
       if(periods == null){
         return null;
       }
   
-      PeriodEntry? period;
-      int neededExtraWeeks = 0;
-      for (var item in periods){
-        if(item.name.toLowerCase().contains('végleges tárgyjelentkezés')){
-          if(item.startEpoch <= now && (period == null || item.startEpoch > period.startEpoch)){
-            period = item;
-            neededExtraWeeks = 0;
-          }
-        }
-      }
-      if(period == null){
-        for (var item in periods){
-          if(item.name.toLowerCase().contains('bejelentkezési időszak')){
-            if(item.startEpoch <= now && (period == null || item.startEpoch > period.startEpoch)){
-              period = item;
-              neededExtraWeeks = 1;
-            }
-          }
-        }
-        if(period == null){
-          return null;
-        }
-      }
-  
-      //final startDate = DateTime.fromMillisecondsSinceEpoch(period.startEpoch);
-      final date = DateTime.fromMillisecondsSinceEpoch(period.endEpoch);
-      int difference = date.weekday - DateTime.monday;
-
-      final roundedDate = date.subtract(Duration(days: difference)).add(Duration(days: 7 * neededExtraWeeks));
-
-      return roundedDate.millisecondsSinceEpoch;
+      // The study period ("Szorgalmi időszak") is Neptun's own statement of when
+      // teaching starts; registration periods are only a fallback guess. Same rule as
+      // the iOS app, in lib/study_week.dart.
+      final first = StudyWeek.firstStudyMonday([
+        for (final p in periods)
+          StudyPeriod(
+            p.name,
+            DateTime.fromMillisecondsSinceEpoch(p.startEpoch),
+            DateTime.fromMillisecondsSinceEpoch(p.endEpoch),
+          ),
+      ], DateTime.fromMillisecondsSinceEpoch(now));
+      return first?.millisecondsSinceEpoch;
     }
   }
 

@@ -2096,6 +2096,24 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             }
           },
         ));
+        // The barrier and the back button are disabled for this mode so a stray tap
+        // cannot abandon a sign-in, which left no way out at all: the code prompt shown
+        // when a session expires in the background trapped the user until the app was
+        // killed. Cancelling only closes the popup; the code callback is not called.
+        list.add(const SizedBox(height: 12));
+        list.add(TextButton(
+          onPressed: (){
+            if(!PopupWidgetHandler._instance!._inUse || !mounted){
+              return;
+            }
+            AppHaptics.lightImpact();
+            PopupWidgetHandler.closePopup(context);
+          },
+          child: Text(
+            hu2fa ? "Mégse" : "Cancel",
+            style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7), fontWeight: FontWeight.w700),
+          ),
+        ));
         return list;
       default:
         list.add(EmojiRichText(

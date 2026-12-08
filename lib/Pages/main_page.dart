@@ -30,6 +30,7 @@ import '../hidden_classes.dart';
 import '../mail_alerts.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
+import '../study_week.dart';
 import '../teachers.dart';
 import '../timetable_sync.dart';
 import '../TimetableElements/timetable_element_widget.dart' as t_table;
@@ -378,6 +379,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       await storage.DataCache.setFirstWeekEpoch(firstWeekOfSemester);
     }).whenComplete((){
       Future.delayed(const Duration(seconds: 1), (){
+        if (!mounted) return;
         setState(() {weeksSinceStart = calcPassedWeeks();});
       });
     });
@@ -2179,19 +2181,20 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   int calcPassedWeeks() {
     final epochsemester = storage.DataCache.getFirstWeekEpoch()!;
     final now = DateTime.now();
+    // Week 1 comes from Neptun's study period (see InstitutesRequest.getFirstStudyweek);
+    // the 1 September guess is only for when no period could be read.
     final determiner = epochsemester > 0 ? DateTime.fromMillisecondsSinceEpoch(epochsemester) : getClosestMondayTo(DateTime(now.year - (now.millisecondsSinceEpoch > DateTime(now.year, 9, 1).millisecondsSinceEpoch ? 0 : 1), 9, 1));
-    final yearlessNow = DateTime(1, now.month, now.day);
-    final sepOne = DateTime(yearlessNow.year - 1, determiner.month, determiner.day); // first week
-
-    final timepassSinceSepOne = Duration(milliseconds: (yearlessNow.millisecondsSinceEpoch - sepOne.millisecondsSinceEpoch));
-    final weeksPassed = timepassSinceSepOne.inDays / 7;
+    // Counted Monday to Monday on real dates. The old count compared month/day pairs
+    // moved into years 0 and 1, which put Sundays (and in spring, Saturdays as well)
+    // into the next week.
+    final shown = api.CalendarRequest.weekStartFor(currentWeekOffset);
     final userOffset = storage.DataCache.getUserWeekOffset()!;
-    return wrapStudyWeek((weeksPassed.floor() % 52) + (currentWeekOffset + userOffset));
+    return StudyWeek.wrap(StudyWeek.weekNumber(determiner, shown) + userOffset);
   }
 
   // Study weeks cycle 1..52, so paging past the end of the year rolls back to week 1
   // instead of running off the scale.
-  static int wrapStudyWeek(int week) => ((week - 1) % 52 + 52) % 52 + 1;
+  static int wrapStudyWeek(int week) => StudyWeek.wrap(week);
   
 
   @override

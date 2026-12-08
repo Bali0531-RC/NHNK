@@ -142,7 +142,9 @@ class TeachersDirectory {
     await prefs.setString(prefsKey, encoded);
   }
 
-  static Future<void> save(TeacherContact contact) async {
+  static Future<void> save(TeacherContact contact) => _serialized(() => _save(contact));
+
+  static Future<void> _save(TeacherContact contact) async {
     await loadSaved();
     final key = normalizeKey(contact.name);
     final idx = _saved.indexWhere(
@@ -156,16 +158,37 @@ class TeachersDirectory {
     await _persist();
   }
 
-  static Future<void> delete(String id) async {
+  static Future<void> delete(String id) => _serialized(() => _delete(id));
+
+  static Future<void> _delete(String id) async {
     await loadSaved();
     _saved.removeWhere((e) => e.id == id);
     await _persist();
   }
 
+  /// Saves and syncs share [_saved] and each reloads it before writing, so they run one
+  /// at a time: a timetable sync landing while the user saves an email would otherwise
+  /// write back the list it loaded before the edit.
+  static Future<void> _queue = Future<void>.value();
+
+  static Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+
   /// Merges teachers discovered from Neptun calendar entries into persisted storage
   /// right after login/refresh so cards are ready in the Teachers tab immediately,
   /// without overwriting any email, phone, office, or notes already saved by the student.
+  ///
+  /// Never throws: it runs inside timetable loading, which must not fail because of it.
   static Future<void> syncFromEntries(List<api.CalendarEntry> entries) async {
+    try {
+      await _serialized(() => _syncFromEntries(List.of(entries)));
+    } catch (_) {}
+  }
+
+  static Future<void> _syncFromEntries(List<api.CalendarEntry> entries) async {
     if (DataCache.getIsDemoAccount() ?? false) return;
     final discovered = extractFromEntries(entries);
     if (discovered.isEmpty) return;

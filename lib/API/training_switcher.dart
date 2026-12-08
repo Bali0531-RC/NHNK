@@ -316,6 +316,10 @@ class TrainingSwitcher {
       'HasCachedPeriods',
       'TermHistoryIds',
       'TermHistoryNames',
+      // Subject graph: curriculum and prerequisites belong to the training.
+      'SubjectGraphCache_v1',
+      'SubjectGraphCacheTime_v1',
+      'SubjectGraphCurriculumName_v1',
     ];
     for (final k in keysToRemove) {
       await prefs.remove(k);
