@@ -54,7 +54,7 @@ void main() {
     expect(extracted[1].subjects, ['Analízis I.', 'Diszkrét matematika']);
   });
 
-  test('TeachersDirectory persists saved email/phone and survives fullCleanReset', () async {
+  test('TeachersDirectory persists saved email/phone and is wiped by fullCleanReset (logout)', () async {
     await TeachersDirectory.save(
       const TeacherContact(
         id: 'custom_1',
@@ -69,10 +69,10 @@ void main() {
     await storage.DataCache.fullCleanReset();
     TeachersDirectory.resetForTest();
 
+    // Teachers' contact details are personal data and must not outlive a logout, or the
+    // next account on the same phone would inherit them.
     final restored = await TeachersDirectory.loadSaved();
-    expect(restored, hasLength(1));
-    expect(restored.first.email, 'teszt.elek@uni.hu');
-    expect(restored.first.phone, '+36 30 123 4567');
+    expect(restored, isEmpty);
   });
 
   test('TeachersDirectory.syncFromEntries creates cards on login and preserves user edits', () async {
