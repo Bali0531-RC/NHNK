@@ -1169,7 +1169,15 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                   _showNeptunServerError = false;
                 });
               }
-            }
+            },
+            // Cancelled without a valid code: let the user try the login again.
+            onCloseCallback: () {
+              if (!mounted) return;
+              setState(() {
+                _isLoading = false;
+                _canProceed = _password.isNotEmpty && _username.isNotEmpty;
+              });
+            },
         );
         PopupWidgetHandler.doPopup(context);
         return;
