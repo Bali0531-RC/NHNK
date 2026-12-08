@@ -226,6 +226,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }
     };
 
+    if (api.InstitutesRequest.twoFactorPromptPending) {
+      api.InstitutesRequest.twoFactorPromptPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (api.InstitutesRequest.renewalPromptGate.tryOpen()) _promptRenewalTwoFactor();
+      });
+    }
+
     Future.microtask(() async {
       if (await storage.DataCache.isSessionCorrupted()) {
         if (!mounted) return;

@@ -87,9 +87,31 @@ class _ManualExamPageState extends State<ManualExamPage> {
 
   Future<void> _pickTime() async {
     AppHaptics.lightImpact();
+    final theme = AppColors.getTheme();
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+      // The default picker colours left the selected hour/minute box in the accent
+      // colour with text of nearly the same colour, so the hour could not be read.
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          timePickerTheme: TimePickerThemeData(
+            backgroundColor: theme.rootBackground,
+            hourMinuteColor: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? theme.primary : theme.textColor.withValues(alpha: 0.12)),
+            hourMinuteTextColor: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? theme.onPrimary : theme.textColor),
+            dayPeriodTextColor: theme.textColor,
+            dialBackgroundColor: theme.textColor.withValues(alpha: 0.08),
+            dialHandColor: theme.primary,
+            dialTextColor: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? theme.onPrimary : theme.textColor),
+            entryModeIconColor: theme.textColor,
+            helpTextStyle: TextStyle(color: theme.textColor),
+          ),
+        ),
+        child: child!,
+      ),
     );
     if (picked == null || !mounted) return;
     setState(() {

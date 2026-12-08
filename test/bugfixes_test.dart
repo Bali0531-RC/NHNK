@@ -33,6 +33,16 @@ void main() {
     expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '{"data": []}'), isFalse);
   });
 
+  test('a portal login page where JSON was expected counts as an expired session', () {
+    // ELTE redirects an expired session to its login page; the client follows it and
+    // the request ends as a 200 with HTML.
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '<!DOCTYPE html>\n<html lang="hu"><head>'), isTrue);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '  <html><body>Login</body></html>'), isTrue);
+    // JSON that merely carries HTML inside a field is a normal response.
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '{"htmlText": "<html><p>hi</p></html>"}'), isFalse);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '[]'), isFalse);
+  });
+
   test('DataCache.setHasICSFile(false) stores 0 instead of 1', () async {
     SharedPreferences.setMockInitialValues({});
     await storage.DataCache.setHasICSFile(false);

@@ -290,6 +290,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     }
 
     static bool _isRefreshingToken = false;
+    static DateTime? _lastRenewalFinishedAt;
 
     static Future<bool> tryTokenRefresh() async {
       try {
@@ -341,6 +342,14 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     /// Renews the session once even when several requests hit a 401 together.
     static Future<void> _renewSession() async {
+      // Requests that failed together queue up here. The first renewal already replaced
+      // the tokens they retry with, so a second full login right behind it only
+      // creates another portal session (and, without a stored secret, another 2FA
+      // challenge) for nothing.
+      final last = _lastRenewalFinishedAt;
+      if (!_isRefreshingToken && last != null && DateTime.now().difference(last) < const Duration(seconds: 5)) {
+        return;
+      }
       if (!_isRefreshingToken) {
         _isRefreshingToken = true;
         try {
@@ -374,14 +383,19 @@ Future<http.Response?> _tryGet(Uri url) async {
             // 2: the login needs a code and no stored secret could answer it. Ask the
             // user instead of leaving every request failing until they sign in again.
             final prompt = InstitutesRequest.onTwoFactorNeededForRenewal;
-            if (result == 2 && prompt != null && InstitutesRequest.renewalPromptGate.tryOpen()) {
-              prompt();
+            if (result == 2) {
+              if (prompt == null) {
+                InstitutesRequest.twoFactorPromptPending = true;
+              } else if (InstitutesRequest.renewalPromptGate.tryOpen()) {
+                prompt();
+              }
             }
           }
         } catch (e) {
           debug.log("Hiba a munkamenet megújításakor: $e");
         } finally {
           _isRefreshingToken = false;
+          _lastRenewalFinishedAt = DateTime.now();
         }
       } else {
         debug.log("Egy másik fül már frissít, várakozás...");
@@ -598,6 +612,10 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// Keeps renewals from starting another login while that prompt is open.
     static final RenewalPromptGate renewalPromptGate = RenewalPromptGate();
 
+    /// A renewal needed a 2FA code before the home screen existed to ask for it (cold
+    /// start with an expired session). The home screen picks this up when it opens.
+    static bool twoFactorPromptPending = false;
+
     /// Pulls the human readable part out of the `notification` envelope.
     ///
     /// Entries have been seen as plain strings and as objects, so both are handled.
@@ -624,9 +642,20 @@ Future<http.Response?> _tryGet(Uri url) async {
       return messages.isEmpty ? null : messages.join(' ');
     }
 
+    /// A portal login/landing page where JSON was expected. ELTE answers an expired
+    /// session with a redirect to its login page, which the HTTP client follows, so the
+    /// request ends as a 200 carrying HTML instead of a 401.
+    static bool looksLikeHtmlPage(String body) {
+      final head = body.trimLeft();
+      if (!head.startsWith('<')) return false;
+      final start = head.substring(0, head.length < 300 ? head.length : 300).toLowerCase();
+      return start.contains('<!doctype html') || start.contains('<html');
+    }
+
     static bool isTopLevelAuthFailure(int statusCode, String body) {
       if (statusCode == 401) return true;
       if (body.trim().isEmpty) return false;
+      if (looksLikeHtmlPage(body)) return true;
       try {
         final decoded = conv.json.decode(body);
         if (decoded is Map) {
