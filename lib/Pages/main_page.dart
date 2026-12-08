@@ -30,6 +30,7 @@ import '../hidden_classes.dart';
 import '../mail_alerts.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
+import '../teachers.dart';
 import '../timetable_sync.dart';
 import '../TimetableElements/timetable_element_widget.dart' as t_table;
 import '../MarkbookElements/markbook_element_widget.dart' as mbook;
@@ -1763,6 +1764,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         await TimetableSync.writeCurrentWeek(calendarEntries);
         await _setupClassesNotifications(calendarEntries);
       }
+      await TeachersDirectory.syncFromEntries(calendarEntries);
 
       storage.DataCache.setHasCachedFirstWeekEpoch(1);
       return;
@@ -1784,9 +1786,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       storage.DataCache.setHasCachedFirstWeekEpoch(1);
       //auto get details
       api.CalendarRequest.fillMissingDetails(calendarEntries, () {
+        TeachersDirectory.syncFromEntries(calendarEntries);
         if (mounted) setState(() {});
       });
 
+      await TeachersDirectory.syncFromEntries(calendarEntries);
       await _setupClassesNotifications(calendarEntries);
       return;
     }
@@ -1815,9 +1819,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
     //automatic room finder lol
     api.CalendarRequest.fillMissingDetails(calendarEntries, () {
+      TeachersDirectory.syncFromEntries(calendarEntries);
       if (mounted) setState(() {});
     });
     //autofinder end
+
+    await TeachersDirectory.syncFromEntries(calendarEntries);
 
     if(currentWeekOffset == 1) {
       await TimetableSync.writeCurrentWeek(calendarEntries);

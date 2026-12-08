@@ -129,6 +129,107 @@ class AppColors{
         basedOnDark: true
     ));
 
+    // Built-in custom styles pairing curated color palettes with distinct fonts.
+    _appColors.add(AppPalette('Midnight Serif',
+        primary: Color.fromRGBO(0x7B, 0x8C, 0xDE, 1.0),
+        onPrimary: Color.fromRGBO(0x0D, 0x11, 0x1E, 1.0),
+        onPrimaryContainer: Color.fromRGBO(0xB4, 0xC0, 0xF5, 1.0),
+        secondary: Color.fromRGBO(0x98, 0xA6, 0xEC, 1.0),
+        onSecondary: Color.fromRGBO(0x0D, 0x11, 0x1E, 1.0),
+        onSecondaryContainer: Color.fromRGBO(0x98, 0xA6, 0xEC, 1.0),
+        grade1: Color.fromRGBO(0xFF, 0x6B, 0x81, 1.0),
+        grade2: Color.fromRGBO(0xF5, 0x9E, 0xAB, 1.0),
+        grade3: Color.fromRGBO(0xFF, 0xE0, 0x82, 1.0),
+        grade4: Color.fromRGBO(0xB9, 0xE3, 0xC6, 1.0),
+        grade5: Color.fromRGBO(0x7E, 0xE0, 0xA8, 1.0),
+        navbarStatusBarColor: Color.fromRGBO(0x0A, 0x0E, 0x1A, 1.0),
+        navbarNavibarColor: Color.fromRGBO(0x0F, 0x14, 0x24, 1.0),
+        rootBackground: Color.fromRGBO(0x11, 0x16, 0x25, 1.0),
+        textColor: Color.fromRGBO(0xF2, 0xF4, 0xF8, 1.0),
+        buttonEnabled: Color.fromRGBO(0x25, 0x2F, 0x4D, 1.0),
+        buttonDisabled: Color.fromRGBO(0x18, 0x1F, 0x33, 1.0),
+        errorRed: Color.fromRGBO(0xFF, 0x8A, 0x9A, 1.0),
+        currentClassGreen: Color.fromRGBO(0x7E, 0xE0, 0xA8, 1.0),
+        basedOnDark: true,
+        fontFamily: 'serif',
+        fontFamilyFallback: const ['Georgia', 'Noto Serif', 'Times New Roman'],
+    ));
+
+    _appColors.add(AppPalette('Terminal Mono',
+        primary: Color.fromRGBO(0x34, 0xD3, 0x99, 1.0),
+        onPrimary: Color.fromRGBO(0x06, 0x1A, 0x12, 1.0),
+        onPrimaryContainer: Color.fromRGBO(0x6E, 0xE7, 0xB7, 1.0),
+        secondary: Color.fromRGBO(0x5C, 0xE1, 0xA8, 1.0),
+        onSecondary: Color.fromRGBO(0x06, 0x1A, 0x12, 1.0),
+        onSecondaryContainer: Color.fromRGBO(0x5C, 0xE1, 0xA8, 1.0),
+        grade1: Color.fromRGBO(0xFF, 0x6E, 0x6E, 1.0),
+        grade2: Color.fromRGBO(0xF6, 0xA5, 0x99, 1.0),
+        grade3: Color.fromRGBO(0xFF, 0xE5, 0x7F, 1.0),
+        grade4: Color.fromRGBO(0xA7, 0xF3, 0xD0, 1.0),
+        grade5: Color.fromRGBO(0x69, 0xF0, 0xAE, 1.0),
+        navbarStatusBarColor: Color.fromRGBO(0x08, 0x0C, 0x0A, 1.0),
+        navbarNavibarColor: Color.fromRGBO(0x0C, 0x12, 0x10, 1.0),
+        rootBackground: Color.fromRGBO(0x0E, 0x14, 0x12, 1.0),
+        textColor: Color.fromRGBO(0xE6, 0xF4, 0xEC, 1.0),
+        buttonEnabled: Color.fromRGBO(0x1B, 0x33, 0x2B, 1.0),
+        buttonDisabled: Color.fromRGBO(0x12, 0x21, 0x1C, 1.0),
+        errorRed: Color.fromRGBO(0xFF, 0x8A, 0x80, 1.0),
+        currentClassGreen: Color.fromRGBO(0x69, 0xF0, 0xAE, 1.0),
+        basedOnDark: true,
+        fontFamily: 'monospace',
+        fontFamilyFallback: const ['Roboto Mono', 'DejaVu Sans Mono', 'Courier New'],
+    ));
+
+    _appColors.add(AppPalette('Warm Paper',
+        primary: Color.fromRGBO(0x8C, 0x4A, 0x2F, 1.0),
+        onPrimary: Color.fromRGBO(0xFF, 0xFF, 0xFF, 1.0),
+        onPrimaryContainer: Color.fromRGBO(0x7A, 0x3B, 0x22, 1.0),
+        secondary: Color.fromRGBO(0x7A, 0x3B, 0x22, 1.0),
+        onSecondary: Color.fromRGBO(0xFF, 0xFF, 0xFF, 1.0),
+        onSecondaryContainer: Color.fromRGBO(0x7A, 0x3B, 0x22, 1.0),
+        grade1: Color.fromRGBO(0xB7, 0x1C, 0x1C, 1.0),
+        grade2: Color.fromRGBO(0x9C, 0x42, 0x36, 1.0),
+        grade3: Color.fromRGBO(0x6D, 0x58, 0x17, 1.0),
+        grade4: Color.fromRGBO(0x47, 0x66, 0x34, 1.0),
+        grade5: Color.fromRGBO(0x2E, 0x6B, 0x30, 1.0),
+        navbarStatusBarColor: Color.fromRGBO(0xEC, 0xE5, 0xD8, 1.0),
+        navbarNavibarColor: Color.fromRGBO(0xE8, 0xDF, 0xD1, 1.0),
+        rootBackground: Color.fromRGBO(0xF4, 0xEF, 0xE6, 1.0),
+        textColor: Color.fromRGBO(0x22, 0x1B, 0x15, 1.0),
+        buttonEnabled: Color.fromRGBO(0xDF, 0xD1, 0xBE, 1.0),
+        buttonDisabled: Color.fromRGBO(0xEB, 0xE3, 0xD5, 1.0),
+        errorRed: Color.fromRGBO(0xB7, 0x1C, 0x1C, 1.0),
+        currentClassGreen: Color.fromRGBO(0x2E, 0x6B, 0x30, 1.0),
+        basedOnDark: false,
+        fontFamily: 'serif',
+        fontFamilyFallback: const ['Georgia', 'Noto Serif', 'Times New Roman'],
+    ));
+
+    _appColors.add(AppPalette('Rose Quartz',
+        primary: Color.fromRGBO(0xE0, 0x8B, 0xB0, 1.0),
+        onPrimary: Color.fromRGBO(0x21, 0x0F, 0x18, 1.0),
+        onPrimaryContainer: Color.fromRGBO(0xF3, 0xB3, 0xCE, 1.0),
+        secondary: Color.fromRGBO(0xEA, 0x9E, 0xC0, 1.0),
+        onSecondary: Color.fromRGBO(0x21, 0x0F, 0x18, 1.0),
+        onSecondaryContainer: Color.fromRGBO(0xEA, 0x9E, 0xC0, 1.0),
+        grade1: Color.fromRGBO(0xFF, 0x7A, 0x85, 1.0),
+        grade2: Color.fromRGBO(0xF4, 0xA3, 0xB0, 1.0),
+        grade3: Color.fromRGBO(0xFF, 0xE2, 0x9A, 1.0),
+        grade4: Color.fromRGBO(0xB8, 0xE6, 0xB8, 1.0),
+        grade5: Color.fromRGBO(0x8C, 0xE0, 0xA5, 1.0),
+        navbarStatusBarColor: Color.fromRGBO(0x14, 0x0E, 0x13, 1.0),
+        navbarNavibarColor: Color.fromRGBO(0x18, 0x11, 0x17, 1.0),
+        rootBackground: Color.fromRGBO(0x1C, 0x15, 0x1B, 1.0),
+        textColor: Color.fromRGBO(0xF8, 0xEE, 0xF4, 1.0),
+        buttonEnabled: Color.fromRGBO(0x3A, 0x26, 0x36, 1.0),
+        buttonDisabled: Color.fromRGBO(0x28, 0x1B, 0x25, 1.0),
+        errorRed: Color.fromRGBO(0xFF, 0x94, 0x94, 1.0),
+        currentClassGreen: Color.fromRGBO(0x8C, 0xE0, 0xA5, 1.0),
+        basedOnDark: true,
+        fontFamily: 'sans-serif-light',
+        fontFamilyFallback: const ['Roboto', 'Helvetica Neue', 'sans-serif'],
+    ));
+
     final target = DataCache.getPreferredAppTheme()!;
     for(var item in getAllThemes()){
       if(item.paletteName == target){
@@ -212,6 +313,7 @@ class AppColors{
       }
     }
     _themeBatchSelectedIdx = idx;
+    _cachedPalette = null;
     for(var item in _onThemeChangeCallbacks){
       Future.delayed(Duration.zero,(){
         item();
@@ -230,6 +332,7 @@ class AppColors{
       }
     }
     _themeBatchSelectedIdx = idx;
+    _cachedPalette = null;
     for(var item in _onThemeChangeCallbacks){
       Future.delayed(Duration.zero,(){
         item();
@@ -297,6 +400,11 @@ class AppColors{
     if(name == _appColors[1].paletteName || (_appColors.length > 2 && name == _appColors[2].paletteName)){
       return Colors.black;
     }
+    for (final builtIn in _appColors) {
+      if (builtIn.paletteName == name) {
+        return builtIn.primary;
+      }
+    }
     final onlineThemes = Coloring.getAllThemesCache();
     if(onlineThemes == null){
       return Colors.transparent;
@@ -339,7 +447,10 @@ class AppPalette{
 
   final Color currentClassGreen;
 
-  const AppPalette(this.paletteName, {required this.basedOnDark, required this.currentClassGreen, required this.errorRed, required this.buttonDisabled, required this.buttonEnabled, required this.textColor, required this.rootBackground, required this.navbarNavibarColor, required this.navbarStatusBarColor, required this.primary, required this.onPrimary, required this.onPrimaryContainer, required this.secondary, required this.onSecondary, required this.onSecondaryContainer, required this.grade1, required this.grade2, required this.grade3, required this.grade4, required this.grade5});
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
+
+  const AppPalette(this.paletteName, {required this.basedOnDark, required this.currentClassGreen, required this.errorRed, required this.buttonDisabled, required this.buttonEnabled, required this.textColor, required this.rootBackground, required this.navbarNavibarColor, required this.navbarStatusBarColor, required this.primary, required this.onPrimary, required this.onPrimaryContainer, required this.secondary, required this.onSecondary, required this.onSecondaryContainer, required this.grade1, required this.grade2, required this.grade3, required this.grade4, required this.grade5, this.fontFamily, this.fontFamilyFallback});
 
   static AppPalette fromJson(String json, VoidCallback onColorOutdated){
     AppPalette decodedColorPack;
@@ -367,6 +478,7 @@ class AppPalette{
         errorRed: Color(color['errorRed']),
         currentClassGreen: Color(color['currentClassGreen']),
         basedOnDark: color['basedOnDark'],
+        fontFamily: color['fontFamily'] as String?,
       );
       for(var item in AppColors._downloadedAppColors){
         if(item.paletteName == decodedColorPack.paletteName){
@@ -407,7 +519,8 @@ class AppPalette{
       'buttonDisabled':palette.buttonDisabled.toARGB32(),
       'errorRed':palette.errorRed.toARGB32(),
       'currentClassGreen':palette.currentClassGreen.toARGB32(),
-      'basedOnDark':palette.basedOnDark
+      'basedOnDark':palette.basedOnDark,
+      if (palette.fontFamily != null) 'fontFamily': palette.fontFamily,
     });
     return json;
   }
