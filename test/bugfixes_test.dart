@@ -96,4 +96,16 @@ void main() {
     expect(palette.secondary, const Color(0xFF224466));
     expect(palette.onSecondary, const Color(0xFFEEEEEE));
   });
+
+  test('SubjectDetails.plainText decodes Hungarian named, numeric, and double-encoded HTML entities', () {
+    const raw =
+        '<style>p{color:red}</style><p>T&aacute;rgy megjegyz&eacute;s: '
+        '&bdquo;F&odblac; tant&aacute;rgy&rdquo; &ndash; k&ouml;telez&#337; '
+        '&#x0171;rlap &amp;aacute;ttekint&eacute;se.<br/>&Uuml;dv&ouml;zlettel,&nbsp;SZE</p>';
+    final decoded = api.SubjectDetails.plainText(raw);
+    expect(
+      decoded,
+      'Tárgy megjegyzés: „Fő tantárgy” – kötelező űrlap áttekintése.\nÜdvözlettel, SZE',
+    );
+  });
 }
