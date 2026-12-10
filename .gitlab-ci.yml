@@ -1,0 +1,28 @@
+# GitLab CI for the nhnk/NHNK mirror (https://gitlab.com/nhnk/NHNK).
+#
+# GitHub stays the source of truth: GitLab pulls from it, and builds, tests and
+# releases run in .github/workflows. This file only turns on GitLab's security
+# scanners, which GitHub Actions ignores. Anything committed only on GitLab is
+# overwritten by the next mirror sync, so keep this file in the GitHub repo.
+#
+# Note: GitLab's SAST and dependency scanning do not cover Dart/Flutter, so the
+# Flutter app (lib/, pubspec.lock) is only covered by secret detection here. The
+# npm projects (ios-app/, nhnk-web/) and the Android Gradle/Kotlin code are
+# covered by all three.
+
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/SAST.gitlab-ci.yml
+
+variables:
+  # Scan the full git history, not just the latest commit, for leaked secrets.
+  SECRET_DETECTION_HISTORIC_SCAN: "true"
+  # Don't scan generated or vendored code.
+  SAST_EXCLUDED_PATHS: "build, dist, node_modules, **/node_modules, test, **/*.g.dart"
+
+workflow:
+  rules:
+    # Scan the default branch and tags, not every mirrored feature branch.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
