@@ -9,6 +9,8 @@
 
 Weboldal (élő böngészős demóval): **https://nhnk.hu**
 
+This project is tested with BrowserStack
+
 > [!IMPORTANT]
 > Ez egy független, nem hivatalos alkalmazás. Semmilyen kapcsolatban nem áll a Campus Codeworks Zrt.-vel (korábban SDA Informatika Zrt., a Neptun fejlesztője), sem egyetemekkel, és egyikük sem hagyta jóvá. A „Neptun” név a jogosultja tulajdona, itt kizárólag leíró jelleggel szerepel. A belépési adatok közvetlenül az intézményed Neptun-szerverére mennek, én nem üzemeltetek köztes szervert és nem gyűjtök adatot. Ha az app és a webes Neptun mást mond, mindig a webes felület a mérvadó.
 >
