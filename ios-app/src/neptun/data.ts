@@ -1,5 +1,6 @@
 // typed neptun reads, throws NeptunError so the cache can step in. demo never hits the network
 
+import { htmlToPlainText } from '@/lib/html-entities';
 import { apiGet, apiPost, NeptunError, sessionGeneration } from './client';
 import { demo } from './demo';
 import { neptunLang } from './lang';
@@ -112,7 +113,7 @@ function formatValue(v: unknown): string | null {
       return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${hasTime ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}` : ''}`;
     }
   }
-  return t.replace(/<[^>]+>/g, '').trim() || null;
+  return htmlToPlainText(t) || null;
 }
 
 // Every readable scalar in a Neptun object, nested objects one level deep, ids left out.
@@ -572,19 +573,7 @@ export async function getMessages(): Promise<MessageEntry[]> {
 type Post = { postId: string; isRead: boolean; html: string };
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h\d)>/gi, '\n')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return htmlToPlainText(html);
 }
 
 // opening alone doesnt mark read, acking the posts does
