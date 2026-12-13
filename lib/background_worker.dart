@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'API/api_coms.dart' as api;
+import 'exam_center.dart';
 import 'grade_alerts.dart';
 import 'language.dart';
 import 'mail_alerts.dart';
@@ -69,8 +70,13 @@ void backgroundCallbackDispatcher() {
         return await TimetableSync.refresh();
       }
 
+      // Exam watches only cost a request when the user actually set one up.
+      final wantsExamWatch = await BackgroundWorker.examWatchActive();
       if (!(storage.DataCache.getNeedGradeNotifications() ?? true) &&
-          !(storage.DataCache.getNeedMailNotifications() ?? true)) return true;
+          !(storage.DataCache.getNeedMailNotifications() ?? true) &&
+          !wantsExamWatch) {
+        return true;
+      }
 
       final username = storage.DataCache.getUsername();
       final password = await storage.DataCache.getPassword();
@@ -126,6 +132,14 @@ void backgroundCallbackDispatcher() {
           debug.log('Background mail check failed (${error.runtimeType})');
         }
       }
+      if (wantsExamWatch) {
+        try {
+          if (!await ExamWatches.runBackgroundCheck()) success = false;
+        } catch (error) {
+          success = false;
+          debug.log('Background exam watch failed (${error.runtimeType})');
+        }
+      }
       return success;
     } catch (e) {
       debug.log('Background refresh failed (${e.runtimeType})');
@@ -144,6 +158,13 @@ class BackgroundWorker {
   static bool get isSupported => AppPlatform.isAndroid;
 
   static bool _initialised = false;
+
+  /// The exam seat / new-date watch rides on the periodic grade check, and only
+  /// when the Settings toggle is on and at least one watch exists.
+  static Future<bool> examWatchActive() async {
+    if (!storage.DataCache.getExamSeatWatch()) return false;
+    return ExamWatches.hasAny();
+  }
 
   static Future<void> _ensureInitialised() async {
     if (_initialised) return;
@@ -178,7 +199,8 @@ class BackgroundWorker {
     final wanted = signedIn &&
         minutes > 0 &&
         ((storage.DataCache.getNeedGradeNotifications() ?? true) ||
-            (storage.DataCache.getNeedMailNotifications() ?? true)) &&
+            (storage.DataCache.getNeedMailNotifications() ?? true) ||
+            await examWatchActive()) &&
         !(storage.DataCache.getIsDemoAccount() ?? false) &&
         (storage.DataCache.getUsername()?.isNotEmpty ?? false);
     if (wanted) {

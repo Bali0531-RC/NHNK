@@ -16,6 +16,7 @@ import '../Pages/settings_page.dart';
 import '../Pages/about_page.dart';
 import '../Pages/authenticator_page.dart';
 import '../Pages/documents_page.dart';
+import '../Pages/exam_center_page.dart';
 import '../Pages/profile_page.dart';
 import '../Pages/questionnaires_page.dart';
 import '../Pages/requests_page.dart';
@@ -129,6 +130,21 @@ class AppDrawer extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (context) => const UpcomingPage()),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.assignment_rounded, color: theme.textColor),
+                    title: Text(
+                      _t('Vizsgák', 'Exams'),
+                      style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const ExamCenterPage()),
                       );
                     },
                   ),

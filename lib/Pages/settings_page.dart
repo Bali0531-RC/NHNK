@@ -10,6 +10,7 @@ import '../background_worker.dart';
 import '../biometric_lock.dart';
 import '../class_silence.dart';
 import '../colors.dart';
+import '../exam_center.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../local_backup.dart';
@@ -45,6 +46,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   bool _batteryExempt = true;
   bool _hasOemPowerScreen = false;
   bool _hasWidgets = false;
+  bool _hasExamWatches = false;
   bool _exactAlarmsAllowed = false;
   bool _hasDndPolicyAccess = true;
 
@@ -75,6 +77,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       if(mounted) setState(() => _hasWidgets = value);
     });
 
+    ExamWatches.hasAny().then((value){
+      if(mounted) setState(() => _hasExamWatches = value);
+    });
+
     ClassSilence.hasPolicyAccess().then((value) {
       if (mounted) setState(() => _hasDndPolicyAccess = value);
     });
@@ -95,7 +101,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   /// The background job serves both alert types, so it stays relevant while either is on.
   bool get _wantsAnyAlert =>
-      (DataCache.getNeedGradeNotifications() ?? true) || (DataCache.getNeedMailNotifications() ?? true);
+      (DataCache.getNeedGradeNotifications() ?? true) || (DataCache.getNeedMailNotifications() ?? true)
+      || (DataCache.getExamSeatWatch() && _hasExamWatches);
 
     bool get _needsBackgroundWork => _hasWidgets
       || (DataCache.getNeedClassNotifications() ?? true)
@@ -710,6 +717,22 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               DataCache.setNeedMailNotifications(b ? 1 : 0);
               BackgroundWorker.sync();
               setState(() {});
+            },
+          ),
+          SwitchListTile(
+            title: Text(_t('Vizsgahely-figyelés', 'Exam seat watch'), style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+            subtitle: Text(
+              _t('Értesít, ha egy figyelt betelt vizsgán hely szabadul fel, vagy egy tárgyhoz új időpont jelenik meg. Csak akkor fut, ha a Vizsgák oldalon beállítottál figyelést.',
+                 'Notifies you when a seat frees up on a watched full exam, or a watched subject gets a new date. Only runs when you set up a watch on the Exams page.'),
+              style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: .6), fontSize: 12),
+            ),
+            activeThumbColor: AppColors.getTheme().secondary,
+            value: DataCache.getExamSeatWatch(),
+            onChanged: (b) async {
+              AppHaptics.lightImpact();
+              await DataCache.setExamSeatWatch(b);
+              await BackgroundWorker.sync();
+              if(mounted) setState(() {});
             },
           ),
           if(BackgroundWorker.isSupported)
