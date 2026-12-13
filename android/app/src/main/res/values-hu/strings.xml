@@ -4,4 +4,5 @@
     <string name="widget_averages_description">A jelenlegi félév súlyozott átlaga, kreditindexe és kreditjei.</string>
     <string name="widget_upcoming_label">Közelgő</string>
     <string name="widget_upcoming_description">A következő vizsgáid, határidőid és saját ZH-id visszaszámlálóval.</string>
+    <string name="next_class_tile_label">NHNK – Következő óra</string>
 </resources>

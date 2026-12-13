@@ -8,6 +8,7 @@ import 'class_silence.dart';
 import 'hidden_classes.dart';
 import 'native_calendar_sync.dart';
 import 'language.dart';
+import 'live_class.dart';
 import 'notifications.dart';
 import 'platform_support.dart';
 import 'storage.dart' as storage;
@@ -54,6 +55,7 @@ class TimetableSync {
         _backgroundKey, [for (final entry in combined) entry.toString()]);
     await publish(combined, writtenAt: now);
     await ClassSilence.sync(combined);
+    await LiveClass.sync(combined);
     await NativeCalendarSync.sync(combined);
   }
 
@@ -85,6 +87,7 @@ class TimetableSync {
             : DateTime.fromMillisecondsSinceEpoch(writtenAt));
     await scheduleClasses(saved);
     await ClassSilence.sync(saved);
+    await LiveClass.sync(saved);
     await NativeCalendarSync.sync(saved);
   }
 
@@ -138,6 +141,7 @@ class TimetableSync {
     await writeCurrentWeek(current);
     await scheduleClasses(entries);
     await ClassSilence.sync(entries);
+    await LiveClass.sync(entries);
     await NativeCalendarSync.sync(entries);
     return true;
   }

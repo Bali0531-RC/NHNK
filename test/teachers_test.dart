@@ -20,6 +20,9 @@ void main() {
     AppColors.initialize();
     AppStrings.initialize();
     TeachersDirectory.resetForTest();
+    // fullCleanReset clears the home screen widget, which goes through home_widget.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('home_widget'), (_) async => null);
   });
 
   test('TeachersDirectory extracts unique teachers and subjects from calendar entries', () {

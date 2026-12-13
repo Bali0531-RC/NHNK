@@ -14,6 +14,7 @@ import '../colors.dart';
 import '../exam_center.dart';
 import '../haptics.dart';
 import '../language.dart';
+import '../live_class.dart';
 import '../local_backup.dart';
 import '../local_file_actions.dart';
 import '../native_calendar_sync.dart';
@@ -1140,6 +1141,52 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                   ClassSilence.openPolicyAccessSettings();
                 },
               ),
+          ],
+
+          if (LiveClass.isSupported) ...[
+            SwitchListTile(
+              title: Text(
+                _t('Aktuális óra értesítés', 'Live class notification'),
+                style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _t(
+                  'Néma, folyamatos értesítés az épp zajló óráról visszaszámlálással és a következő órával. Android 16-on élő frissítésként jelenik meg.',
+                  'A silent ongoing notification for the class in progress, with a countdown and the next class. Shown as a Live Update on Android 16.',
+                ),
+                style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+              ),
+              activeThumbColor: AppColors.getTheme().secondary,
+              value: DataCache.getLiveClassNotificationEnabled(),
+              onChanged: (b) async {
+                AppHaptics.lightImpact();
+                await DataCache.setLiveClassNotificationEnabled(b);
+                if (b) AppNotifications.requestPermission();
+                await LiveClass.sync(await TimetableSync.readCurrentWeek());
+                if (mounted) setState(() {});
+              },
+            ),
+            SwitchListTile(
+              title: Text(
+                _t('Következő óra csempe', 'Next class tile'),
+                style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _t(
+                  'Gyorsbeállítások csempe a következő órával. Koppintásra ki-be kapcsolja az órai némítást, ha az be van kapcsolva, különben megnyitja az appot.',
+                  'A Quick Settings tile with your next class. Tapping it toggles class silence when that is on, otherwise it opens the app.',
+                ),
+                style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+              ),
+              activeThumbColor: AppColors.getTheme().secondary,
+              value: DataCache.getNextClassTileEnabled(),
+              onChanged: (b) async {
+                AppHaptics.lightImpact();
+                await DataCache.setNextClassTileEnabled(b);
+                await LiveClass.sync(await TimetableSync.readCurrentWeek());
+                if (mounted) setState(() {});
+              },
+            ),
           ],
 
           ListTile(

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nhnk/live_class.dart';
 import 'package:nhnk/API/api_coms.dart' as api;
 import 'package:nhnk/background_worker.dart';
 import 'package:nhnk/hidden_classes.dart';
@@ -96,9 +97,14 @@ void main() {
     final save = calls.singleWhere((call) => call.method == 'saveWidgetData');
     final snapshot = jsonDecode(save.arguments['data'] as String) as Map;
     expect(snapshot['entries'], [entry.toString()]);
+    final update = calls.indexWhere((call) =>
+        call.method == 'updateWidget' &&
+        call.arguments['qualifiedAndroidName'] == TimetableSync.provider);
+    expect(update, greaterThan(calls.indexOf(save)));
+    // The live class receiver is poked last, so it reads the finished payload.
     expect(calls.last.method, 'updateWidget');
-    expect(
-        calls.last.arguments['qualifiedAndroidName'], TimetableSync.provider);
+    expect(calls.last.arguments['qualifiedAndroidName'], LiveClass.receiver);
+    expect(await storage.getString(LiveClass.payloadKey), isNotNull);
   });
 
   test('a failed week does not replace existing cached classes', () async {

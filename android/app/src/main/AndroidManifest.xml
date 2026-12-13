@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Lets Android 16+ show the live class notification as a Live Update. Install-time. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <!-- Only ever used to pick an .ics file, which goes through the storage access
          framework and needs no permission from Android 13 on. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
@@ -130,5 +132,25 @@
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" />
         <receiver android:exported="false" android:name=".ClassSilenceReceiver" />
+        <receiver android:exported="false" android:name=".LiveClassReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- Off until its Settings toggle turns it on (LiveClassManager.setTileEnabled). -->
+        <service
+            android:name=".NextClassTileService"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_nhnk"
+            android:label="@string/next_class_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

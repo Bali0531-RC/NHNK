@@ -91,6 +91,8 @@ class LocalBackupService {
     'SETTING_NeedHaptics',
     'SETTING_ShowTimetableShareButton',
     'SETTING_ClassSilenceEnabled',
+    'SETTING_LiveClassNotification',
+    'SETTING_NextClassTile',
   };
 
   static final RegExp _reminderMinutes = RegExp(r'^\d{1,4}(,\d{1,4}){0,9}$');
@@ -233,6 +235,8 @@ class LocalBackupService {
       'SETTING_ShowTimetableShareButton',
       'SETTING_ClassSilenceEnabled',
       'SETTING_ClassSilenceMode',
+      'SETTING_LiveClassNotification',
+      'SETTING_NextClassTile',
     ];
     for (final key in safeKeys) {
       putIfPresent(key);

@@ -121,6 +121,11 @@ class DataCache{
       // A missing widget channel must not abort a logout.
     }
     await HomeWidgets.clear();
+    // The live class payload went with the wipe; this makes the receiver drop the
+    // notification, its alarms and the tile.
+    try {
+      await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.LiveClassReceiver');
+    } catch (_) {}
   }
 
   Future<void> _localWipe() async{
@@ -159,6 +164,8 @@ class DataCache{
     await setClassSilenceMode(_persistentSetting_classSilenceMode);
     await setNativeCalendarSyncEnabled(_persistentSetting_nativeCalendarSyncEnabled);
     await setNativeCalendarLastSyncAt(0);
+    await setLiveClassNotificationEnabled(_persistentSetting_liveClassNotificationEnabled);
+    await setNextClassTileEnabled(_persistentSetting_nextClassTileEnabled);
     _financialStatus = '';
     await setUserWeekOffset(_persistentSetting_weekOffset!);
     await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
@@ -260,6 +267,8 @@ class DataCache{
   late bool _persistentSetting_classSilenceEnabled = false;
   late String _persistentSetting_classSilenceMode = 'vibrate';
   late bool _persistentSetting_nativeCalendarSyncEnabled = false;
+  late bool _persistentSetting_liveClassNotificationEnabled = false;
+  late bool _persistentSetting_nextClassTileEnabled = false;
   late int _nativeCalendarLastSyncAt = 0;
   /// Minutes before a class that get a reminder; 0 is the start itself.
   late List<int> _persistentSetting_classReminderMinutes = [10, 0];
@@ -396,6 +405,10 @@ class DataCache{
     _persistentSetting_nativeCalendarSyncEnabled =
         (await getInt('SETTING_NativeCalendarSyncEnabled') ?? 0) != 0;
     _nativeCalendarLastSyncAt = await getInt('NativeCalendarLastSyncAt') ?? 0;
+    _persistentSetting_liveClassNotificationEnabled =
+        (await getInt('SETTING_LiveClassNotification') ?? 0) != 0;
+    _persistentSetting_nextClassTileEnabled =
+        (await getInt('SETTING_NextClassTile') ?? 0) != 0;
 
     final reminders = await getString('SETTING_ClassReminderMinutes');
     if(reminders != null){
@@ -921,6 +934,18 @@ class DataCache{
   static Future<void> setNativeCalendarSyncEnabled(bool value) async{
     _instance._persistentSetting_nativeCalendarSyncEnabled = value;
     await saveInt('SETTING_NativeCalendarSyncEnabled', value ? 1 : 0);
+  }
+
+  static bool getLiveClassNotificationEnabled(){return _instance._persistentSetting_liveClassNotificationEnabled;}
+  static Future<void> setLiveClassNotificationEnabled(bool value) async{
+    _instance._persistentSetting_liveClassNotificationEnabled = value;
+    await saveInt('SETTING_LiveClassNotification', value ? 1 : 0);
+  }
+
+  static bool getNextClassTileEnabled(){return _instance._persistentSetting_nextClassTileEnabled;}
+  static Future<void> setNextClassTileEnabled(bool value) async{
+    _instance._persistentSetting_nextClassTileEnabled = value;
+    await saveInt('SETTING_NextClassTile', value ? 1 : 0);
   }
 
   static int getNativeCalendarLastSyncAt(){return _instance._nativeCalendarLastSyncAt;}

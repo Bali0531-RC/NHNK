@@ -4,4 +4,5 @@
     <string name="widget_averages_description">Weighted average, credit index and credits of your current term.</string>
     <string name="widget_upcoming_label">Upcoming</string>
     <string name="widget_upcoming_description">Your next exams, deadlines and personal tests with a countdown.</string>
+    <string name="next_class_tile_label">NHNK – Next class</string>
 </resources>
