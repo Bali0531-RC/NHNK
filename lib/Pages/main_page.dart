@@ -1,5 +1,6 @@
 import 'package:fluttertoast/fluttertoast.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -29,6 +30,8 @@ import '../grade_alerts.dart';
 import '../haptics.dart';
 import '../hidden_classes.dart';
 import '../mail_alerts.dart';
+import '../payments_timeline.dart';
+import '../PaymentsElements/payments_timeline_view.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
 import '../study_week.dart';
@@ -733,6 +736,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     setState(() {
       paymentsEntries.clear();
       paymentsList.clear();
+      _scholarshipItems = <TimelineItem>[];
+      _toPayItems = <TimelineItem>[];
     });
   }
   void clearPeriods(){
@@ -890,39 +895,63 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   final List<api.CashinEntry> _paymentsNotificationList = <api.CashinEntry>[].toList();
 
   Future<void> _setupPaymentsNotification(List<api.CashinEntry> items)async{
+    // Always cancel first: an item that got paid (or a toggle turned off)
+    // simply is not rescheduled below.
     await _cancelPaymentsNotifications();
-    if(!storage.DataCache.getNeedPaymentsNotifications()! || _paymentsNotificationList.isEmpty){
+    if(!(storage.DataCache.getNeedPaymentsNotifications() ?? false)){
       return;
     }
     final now = DateTime.now();
     final hu = AppStrings.getCurrentLangCode() == 'hu';
-    final title = hu ? 'Befizetés' : 'Payment due';
-    for(var item in items){
-      if(item.dueDateMs == 0){
-        final tomorrow = DateTime(now.year, now.month, now.day + 1, 11, 0);
-        final body = hu
-            ? '${item.ammount} Ft-al lógsz. Fizesd be! (Nincs határidő)'
-            : 'You owe ${item.ammount} Ft. Please pay it! (No deadline)';
-        await AppNotifications.scheduleNotification(title, body, tomorrow, 2);
-        continue;
-      }
-      final time = DateTime.fromMillisecondsSinceEpoch(item.dueDateMs);
-      final dueDay = DateTime(time.year, time.month, time.day);
-      final daysRemaining = DateTime.utc(dueDay.year, dueDay.month, dueDay.day)
-          .difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-      for(final daysBefore in const [7, 3, 1, 0]){
-        if(daysBefore > daysRemaining) continue;
-        final when = DateTime(dueDay.year, dueDay.month, dueDay.day - daysBefore, 11, 0);
-        if(!when.isAfter(now)) continue;
-        final dateStr = hu
-            ? '${daysRemaining > 61 ? "(${time.year}) " : ""}${api.Generic.monthToText(time.month)}. ${time.day}.-ig'
-            : '${daysRemaining > 61 ? "(${time.year}) " : ""}${api.Generic.monthToText(time.month)} ${time.day}';
-        final body = hu
-            ? '${item.ammount} Ft-al lógsz. Fizesd be: $dateStr!'
-            : 'You owe ${item.ammount} Ft. Due by: $dateStr!';
-        await AppNotifications.scheduleNotification(title, body, when, 2);
-      }
+    // Items without any deadline keep the old daily nag.
+    for(final item in items){
+      if(item.dueDateMs != 0) continue;
+      final tomorrow = DateTime(now.year, now.month, now.day + 1, 11, 0);
+      final body = hu
+          ? '${item.ammount} Ft-al lógsz. Fizesd be! (Nincs határidő)'
+          : 'You owe ${item.ammount} Ft. Please pay it! (No deadline)';
+      await AppNotifications.scheduleNotification(reminderTitle(hu), body, tomorrow, 2);
     }
+    for(final plan in planReminders(_timelineItems(now), now)){
+      await AppNotifications.scheduleNotification(
+          reminderTitle(hu), reminderBody(plan, hu), plan.when, 2);
+    }
+  }
+
+  List<TimelineItem> _scholarshipItems = <TimelineItem>[];
+  List<TimelineItem> _toPayItems = <TimelineItem>[];
+  bool paymentsTimelineView = false;
+
+  void setPaymentsTimelineView(bool value){
+    setState(() {
+      paymentsTimelineView = value;
+    });
+  }
+
+  /// Everything the timeline shows, merged from data that is already fetched:
+  /// the transactions list (fees, and payouts when the scholarship list is empty),
+  /// scholarship payments, and items still to be paid.
+  List<TimelineItem> _timelineItems(DateTime now){
+    final items = <TimelineItem>[..._scholarshipItems, ..._toPayItems];
+    for(final e in paymentsEntries){
+      if(e.isPayout && _scholarshipItems.isNotEmpty) continue;
+      final item = TimelineItem.fromCashin(
+        id: 'cashin:${e.ID}',
+        ammount: e.ammount,
+        dueDateMs: e.dueDateMs,
+        comment: e.comment,
+        completed: e.completed,
+        cancelled: e.isCancelled,
+        now: now,
+      );
+      if(item != null) items.add(item);
+    }
+    return items;
+  }
+
+  Widget buildPaymentsTimeline(){
+    final now = DateTime.now();
+    return PaymentsTimelineView(timeline: buildTimeline(_timelineItems(now), now));
   }
 
   Future<void> _cancelPaymentsNotifications()async{
@@ -1447,11 +1476,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       isEmpty = false;
     }
 
-    if(_paymentsNotificationList.isNotEmpty){
-      Future.delayed(Duration.zero,()async{
-        await _setupPaymentsNotification(_paymentsNotificationList);
-      });
-    }
+    Future.delayed(Duration.zero,()async{
+      await _setupPaymentsNotification(_paymentsNotificationList);
+    });
 
     if(isEmpty){
       paymentsList.add(Container(
@@ -1902,6 +1929,43 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   Future<void> fetchPayments({bool force = false}) async{
+    await _fetchCashins(force: force);
+    await _fetchTimelineSources(force: force);
+  }
+
+  /// Scholarship payments and items to be paid feed the timeline and the due
+  /// reminders. Raw JSON is cached so the view works offline.
+  Future<void> _fetchTimelineSources({bool force = false}) async{
+    final now = DateTime.now();
+    Future<void> load() async{
+      _scholarshipItems = parseScholarshipPayments(await storage.getString('CachedScholarshipsJson'));
+      _toPayItems = parseItemsToBePayed(await storage.getString('CachedItemsToPayJson'), now: now);
+    }
+    if(storage.DataCache.getIsDemoAccount() ?? false){
+      return;
+    }
+    final cacheTime = await storage.getString('TimelineSourcesCacheTime');
+    final fresh = cacheTime != null &&
+        now.difference(DateTime.tryParse(cacheTime) ?? DateTime(2000)) < const Duration(hours: 6);
+    if((!force && fresh) || !storage.DataCache.getHasNetwork()){
+      await load();
+      return;
+    }
+    final scholarships = await api.NeptunModernClient.getData('Scholarship/GetScholarshipPayments?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
+    final toPay = await api.NeptunModernClient.getData('FinancialItem/GetItemsToBePayed?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
+    if(scholarships != null){
+      await storage.saveString('CachedScholarshipsJson', jsonEncode(scholarships));
+    }
+    if(toPay != null){
+      await storage.saveString('CachedItemsToPayJson', jsonEncode(toPay));
+    }
+    if(scholarships != null && toPay != null){
+      await storage.saveString('TimelineSourcesCacheTime', now.toString());
+    }
+    await load();
+  }
+
+  Future<void> _fetchCashins({bool force = false}) async{
     bool hasCachedPayments = storage.DataCache.getHasCachedPayments() ?? false;
 
     final cacheTime = await storage.getString('PaymentsCacheTime');
@@ -2810,6 +2874,33 @@ class PaymentsPageWidget extends StatelessWidget{
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    // The default selected fill comes from the Material scheme and
+                    // matched the theme's text colour, hiding the selected label.
+                    style: ButtonStyle(
+                      backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                          states.contains(WidgetState.selected) ? AppColors.getTheme().secondary : Colors.transparent),
+                      foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                          states.contains(WidgetState.selected) ? AppColors.getTheme().rootBackground : AppColors.getTheme().textColor),
+                      side: WidgetStatePropertyAll(BorderSide(color: AppColors.getTheme().textColor.withValues(alpha: 0.25))),
+                    ),
+                    segments: [
+                      ButtonSegment(value: false, label: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Lista' : 'List')),
+                      ButtonSegment(value: true, label: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Idővonal' : 'Timeline')),
+                    ],
+                    selected: {homePage.paymentsTimelineView},
+                    onSelectionChanged: (v) {
+                      AppHaptics.lightImpact();
+                      homePage.setPaymentsTimelineView(v.first);
+                    },
+                  ),
+                ),
+              ),
               Expanded(
                   child: RefreshIndicator(
                       onRefresh: onRefresh,
@@ -2826,7 +2917,7 @@ class PaymentsPageWidget extends StatelessWidget{
                           child: Column(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               mainAxisSize: MainAxisSize.max,
-                              children: homePage.paymentsList.isNotEmpty ? homePage.paymentsList : <Widget>[
+                              children: homePage.paymentsList.isNotEmpty ? (homePage.paymentsTimelineView ? <Widget>[homePage.buildPaymentsTimeline()] : homePage.paymentsList) : <Widget>[
                                 Center(
                                   child: SizedBox(
                                     height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
