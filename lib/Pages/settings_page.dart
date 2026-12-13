@@ -542,6 +542,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     final languageIdx = AppStrings.getAllLangFlags().indexOf(flagWeLookFor);
                     final resolvedIdx = languageIdx <= -1 ? AppStrings.getAllLangFlags().length : languageIdx;
                     DataCache.setUserSelectedLanguage(resolvedIdx);
+                    AppStrings.refreshMaterialLocale();
                     final codes = AppStrings.getAllLangCodes();
                     if (languageIdx >= 0 && languageIdx < codes.length) {
                       NeptunExtrasApi.setServerLanguage(codes[languageIdx]);

@@ -950,6 +950,7 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
                     }
 
                     DataCache.setUserSelectedLanguage(languageIdx <= -1 ? AppStrings.getAllLangFlags().length : languageIdx);
+                    AppStrings.refreshMaterialLocale();
 
                     if (!AppStrings.hasLanguageDownloaded(selectedLangCode)) {
                       if (!DataCache.getHasNetwork()) {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/platform_support.dart';
@@ -100,10 +101,15 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
         AppColors.refreshThemeIndexing();
       });
     }
-    return MaterialApp(
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppStrings.materialLocale,
+      builder: (context, locale, _) => MaterialApp(
       navigatorKey: navigatorKey,
       title: 'NHNK',
       theme: themeNotifier._themeData,
+      locale: locale,
+      supportedLocales: kMaterialSupportedLanguages.map(Locale.new),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // A browser reports no safe area, so SafeArea insets nothing and headers sit
       // hard against the top edge. The web build is shown inside a phone frame on
       // the site, so it stands in for the status bar the layout expects.
@@ -117,6 +123,7 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
             }
           : null,
       home: const Splitter(),
+    ),
     );
   }
 }

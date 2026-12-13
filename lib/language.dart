@@ -2,6 +2,7 @@ import 'package:nhnk/platform_support.dart';
 import 'dart:async';
 import 'dart:convert' as conv;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:nhnk/storage.dart';
 import 'API/api_coms.dart';
 import 'Misc/popup.dart';
@@ -20,6 +21,7 @@ class AppStrings{
 
   static void initialize(){
     if(_hasInit){
+      refreshMaterialLocale();
       return;
     }
     _defaultLocale = AppPlatform.localeName.split('_')[0].toLowerCase();
@@ -441,6 +443,7 @@ class AppStrings{
       calendarLogin_setupPage_ImportICSFileButton: 'Import'
     )});
     _hasInit = true;
+    refreshMaterialLocale();
   }
 
   static String popupLangPrev_Header = "ERROR";
@@ -471,6 +474,22 @@ class AppStrings{
   }
 
   static String getCurrentLangCode() => _getCurrentLang();
+
+  /// The locale handed to MaterialApp, so Flutter's own widgets (date and time
+  /// pickers, OK/Cancel, tooltips, text selection) speak the app's language
+  /// instead of always English. Languages Flutter has no translations for fall
+  /// back to English.
+  static final ValueNotifier<Locale> materialLocale = ValueNotifier(const Locale('en'));
+
+  static Locale resolveMaterialLocale(String code) {
+    final lang = code.toLowerCase();
+    return kMaterialSupportedLanguages.contains(lang) ? Locale(lang) : const Locale('en');
+  }
+
+  /// Call after the selected language changes.
+  static void refreshMaterialLocale() {
+    materialLocale.value = resolveMaterialLocale(_getCurrentLang());
+  }
 
   static LanguagePack _getLangPack(String id){
     final selectonList = _languages;
