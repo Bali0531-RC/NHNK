@@ -7,6 +7,7 @@ import '../dev/dev_mode.dart';
 import '../haptics.dart';
 import '../language.dart';
 import 'developer_page.dart';
+import 'whats_new_page.dart';
 
 /// Legal copy lives here rather than in LanguagePack on purpose: downloaded
 /// community language packs can override any LanguagePack string, and a
@@ -130,6 +131,15 @@ class _AboutPageState extends State<AboutPage> {
           ),
           const SizedBox(height: 24),
           _sectionTitle(theme, _t('Linkek', 'Links'), Icons.link_rounded),
+          _linkTile(
+            theme,
+            Icons.auto_awesome_rounded,
+            _t('Mi újdonság?', "What's new"),
+            () {
+              AppHaptics.lightImpact();
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const WhatsNewHistoryPage()));
+            },
+          ),
           _linkTile(theme, Icons.public_rounded, _t('Weboldal', 'Website'), () => _open(websiteUrl)),
           _linkTile(theme, Icons.privacy_tip_outlined, _t('Adatvédelmi tájékoztató', 'Privacy policy'), () => _open(privacyUrl)),
           _linkTile(theme, Icons.article_outlined, _t('Felhasználási feltételek', 'Terms of service'), () => _open(termsUrl)),

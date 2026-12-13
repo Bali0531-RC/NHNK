@@ -84,6 +84,39 @@ class TeachersDirectory {
   static const String prefsKey = 'TeachersDirectory_v1';
   static List<TeacherContact> _saved = [];
 
+  static final RegExp _leadingTitles =
+      RegExp(r'^(?:(?:dr|prof|habil|phd)\.?\s+)+', caseSensitive: false);
+  static final RegExp _trailingTitles =
+      RegExp(r',?\s+(?:phd|dsc|csc|habil)\.?$', caseSensitive: false);
+
+  /// "Dr. Szabó Béla PhD" -> "Szabó Béla", for initials and sorting.
+  static String withoutTitles(String name) {
+    var out = name.trim().replaceFirst(_leadingTitles, '');
+    while (_trailingTitles.hasMatch(out)) {
+      out = out.replaceFirst(_trailingTitles, '');
+    }
+    return out.trim().isEmpty ? name.trim() : out.trim();
+  }
+
+  /// Lower case without Hungarian accents, so "szabo" finds "Szabó".
+  static String fold(String text) {
+    const from = 'áéíóöőúüű';
+    const to = 'aeiooouuu';
+    final buf = StringBuffer();
+    for (final ch in text.toLowerCase().split('')) {
+      final i = from.indexOf(ch);
+      buf.write(i >= 0 ? to[i] : ch);
+    }
+    return buf.toString();
+  }
+
+  /// The number to dial: an extension after "/", "(" or "mellék" is not part of it
+  /// ("+36 1 372-2500 / 8405" dials +3613722500, not +36137225008405).
+  static String dialable(String phone) {
+    final main = phone.split(RegExp(r'[/(,;]|mell[ée]k|bels[őo]', caseSensitive: false)).first;
+    return main.replaceAll(RegExp(r'[^0-9+]'), '');
+  }
+
   static String normalizeKey(String name) {
     return name
         .toLowerCase()
@@ -249,7 +282,7 @@ class TeachersDirectory {
               subjects: (subjectSets[e.key]?.toList() ?? const <String>[])..sort(),
             ))
         .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort((a, b) => fold(withoutTitles(a.name)).compareTo(fold(withoutTitles(b.name))));
   }
 
   /// Realistic demo teacher contacts matching the demo timetable.
@@ -348,7 +381,7 @@ class TeachersDirectory {
     }
 
     final list = merged.values.toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort((a, b) => fold(withoutTitles(a.name)).compareTo(fold(withoutTitles(b.name))));
     return list;
   }
 

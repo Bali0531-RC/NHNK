@@ -47,22 +47,21 @@ class _TeachersPageState extends State<TeachersPage> {
   }
 
   List<TeacherContact> get _filtered {
-    final q = _query.trim().toLowerCase();
+    final q = TeachersDirectory.fold(_query.trim());
     if (q.isEmpty) return _teachers;
+    bool has(String? field) => TeachersDirectory.fold(field ?? '').contains(q);
     return _teachers.where((t) {
-      if (t.name.toLowerCase().contains(q)) return true;
-      if ((t.email ?? '').toLowerCase().contains(q)) return true;
-      if ((t.phone ?? '').toLowerCase().contains(q)) return true;
-      if ((t.office ?? '').toLowerCase().contains(q)) return true;
-      if (t.subjects.any((s) => s.toLowerCase().contains(q))) return true;
+      if (has(t.name)) return true;
+      if (has(t.email)) return true;
+      if (has(t.phone)) return true;
+      if (has(t.office)) return true;
+      if (t.subjects.any(has)) return true;
       return false;
     }).toList();
   }
 
   String _initials(String name) {
-    final parts = name
-        .replaceAll(RegExp(r'\b(Dr\.|Prof\.|PhD)\b', caseSensitive: false), '')
-        .trim()
+    final parts = TeachersDirectory.withoutTitles(name)
         .split(RegExp(r'\s+'))
         .where((p) => p.isNotEmpty)
         .toList();
@@ -398,7 +397,7 @@ class _TeachersPageState extends State<TeachersPage> {
               actionIcon: Icons.call_rounded,
               actionTooltip: _t('Hívás', 'Call'),
               onAction: () {
-                final dial = teacher.phone!.replaceAll(RegExp(r'[^0-9+]'), '');
+                final dial = TeachersDirectory.dialable(teacher.phone!);
                 if (dial.isNotEmpty) {
                   _launchUri(Uri(scheme: 'tel', path: dial));
                 }

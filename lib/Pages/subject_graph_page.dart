@@ -23,6 +23,9 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
   static const double _rowGap = 14.0;
   static const double _headerHeight = 42.0;
   static const double _canvasPadding = 20.0;
+  // Electives sit in rows under the semester columns.
+  static const double _electiveSectionGap = 48.0;
+  static const double _electiveGap = 24.0;
 
   final TransformationController _transformController = TransformationController();
   List<GraphSubject> _subjects = [];
@@ -37,6 +40,50 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
 
   bool get _hu => AppStrings.getCurrentLangCode() == 'hu';
   String _t(String hu, String en) => _hu ? hu : en;
+  /// Electives that build on other electives go after them, so those lines run
+  /// left to right; within a level, each sits roughly under the column its
+  /// prerequisites are in, which keeps the lines coming down short.
+  List<GraphSubject> _orderElectives(List<GraphSubject> electives, Map<String, Rect> columnRects) {
+    final byCode = {for (final e in electives) e.code: e};
+    final depth = <String, int>{};
+    int depthOf(String code, Set<String> visiting) {
+      final known = depth[code];
+      if (known != null) return known;
+      if (!visiting.add(code)) return 0; // cycle guard
+      var d = 0;
+      for (final edge in byCode[code]!.prerequisites) {
+        if (byCode.containsKey(edge.prerequisiteCode)) {
+          d = math.max(d, depthOf(edge.prerequisiteCode, visiting) + 1);
+        }
+      }
+      visiting.remove(code);
+      return depth[code] = d;
+    }
+
+    double anchor(GraphSubject s) {
+      final xs = [
+        for (final e in s.prerequisites)
+          if (columnRects[e.prerequisiteCode] != null) columnRects[e.prerequisiteCode]!.center.dx,
+      ];
+      return xs.isEmpty ? double.infinity : xs.reduce((a, b) => a + b) / xs.length;
+    }
+
+    for (final e in electives) {
+      depthOf(e.code, <String>{});
+    }
+    return [...electives]
+      ..sort((a, b) {
+        final byDepth = depth[a.code]!.compareTo(depth[b.code]!);
+        if (byDepth != 0) return byDepth;
+        final byAnchor = anchor(a).compareTo(anchor(b));
+        if (byAnchor != 0) return byAnchor;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+  }
+
+  String _semesterLabel(int semester) => semester == GraphSubject.electiveSemester
+      ? _t('Választható', 'Electives')
+      : '$semester. ${_t("félév", "semester")}';
 
   @override
   void initState() {
@@ -200,7 +247,7 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${subject.code} · ${subject.credits} ${_t("kredit", "credits")} · ${subject.recommendedSemester}. ${_t("félév", "semester")}'
+                                '${subject.code} · ${subject.credits} ${_t("kredit", "credits")} · ${_semesterLabel(subject.recommendedSemester)}'
                                 '${subject.grade > 0 ? " · ${_t("Jegy", "Grade")}: ${subject.grade}" : ""}'
                                 '${subject.requirementType.isNotEmpty ? " · ${subject.requirementType}" : ""}',
                                 style: TextStyle(
@@ -526,9 +573,14 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
     final downstream = _selectedCode != null ? engine.downstreamDependents(_selectedCode!) : const <String>{};
 
     // Compute deterministic card Rects for both Positioned cards and CustomPainter edges.
+    // Semester columns run left to right. Electives have no recommended semester, so
+    // as a last column every line into them crossed the whole graph; they go in rows
+    // underneath instead, and their lines come down from the columns.
     final cardRects = <String, Rect>{};
-    final semesterEntries = columns.entries.toList();
-    var maxRows = 1;
+    final semesterEntries =
+        columns.entries.where((e) => e.key != GraphSubject.electiveSemester).toList();
+    final electives = columns[GraphSubject.electiveSemester] ?? const <GraphSubject>[];
+    var maxRows = 0;
     for (int colIdx = 0; colIdx < semesterEntries.length; colIdx++) {
       final list = semesterEntries[colIdx].value;
       if (list.length > maxRows) maxRows = list.length;
@@ -539,20 +591,47 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
       }
     }
 
+    final columnsWidth = semesterEntries.length * _cardWidth +
+        math.max(0, semesterEntries.length - 1) * _columnGap;
+    final columnsBottom = _canvasPadding +
+        _headerHeight +
+        maxRows * _cardHeight +
+        math.max(0, maxRows - 1) * _rowGap;
+    // As wide as the columns (at least one card), so a long elective list wraps
+    // instead of zooming the whole graph out.
+    final electivesPerRow = math.max(
+      1,
+      ((math.max(columnsWidth, _cardWidth) + _electiveGap) / (_cardWidth + _electiveGap)).floor(),
+    );
+    final electiveHeaderTop =
+        semesterEntries.isEmpty ? _canvasPadding : columnsBottom + _electiveSectionGap;
+    final electiveTop = electiveHeaderTop + _headerHeight;
+    final orderedElectives = _orderElectives(electives, cardRects);
+    for (int i = 0; i < orderedElectives.length; i++) {
+      final row = i ~/ electivesPerRow;
+      final col = i % electivesPerRow;
+      cardRects[orderedElectives[i].code] = Rect.fromLTWH(
+        _canvasPadding + col * (_cardWidth + _electiveGap),
+        electiveTop + row * (_cardHeight + _rowGap),
+        _cardWidth,
+        _cardHeight,
+      );
+    }
+    final electiveRows = (orderedElectives.length / electivesPerRow).ceil();
+    final electiveCodes = {for (final e in orderedElectives) e.code};
+
+    final contentBottom = orderedElectives.isEmpty
+        ? columnsBottom
+        : electiveTop + electiveRows * _cardHeight + math.max(0, electiveRows - 1) * _rowGap;
     final canvasWidth = math.max(
       MediaQuery.of(context).size.width,
       _canvasPadding * 2 +
-          semesterEntries.length * _cardWidth +
-          math.max(0, semesterEntries.length - 1) * _columnGap,
+          math.max(
+            columnsWidth,
+            math.min(orderedElectives.length, electivesPerRow) * (_cardWidth + _electiveGap) - _electiveGap,
+          ),
     );
-    final canvasHeight = math.max(
-      420.0,
-      _canvasPadding * 2 +
-          _headerHeight +
-          maxRows * _cardHeight +
-          math.max(0, maxRows - 1) * _rowGap +
-          24,
-    );
+    final canvasHeight = math.max(420.0, contentBottom + _canvasPadding + 24);
 
     return Scaffold(
       backgroundColor: theme.rootBackground,
@@ -815,6 +894,7 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
                                 painter: _GraphEdgesPainter(
                                   subjects: _subjects,
                                   cardRects: cardRects,
+                                  bottomRowCodes: electiveCodes,
                                   selectedCode: _selectedCode,
                                   upstream: upstream,
                                   downstream: downstream,
@@ -826,11 +906,24 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
                               ),
                             ),
 
-                            // Semester column headers
-                            for (int colIdx = 0; colIdx < semesterEntries.length; colIdx++)
+                            // Semester column headers, and the electives' header above their rows
+                            for (final header in [
+                              for (int colIdx = 0; colIdx < semesterEntries.length; colIdx++)
+                                (
+                                  left: _canvasPadding + colIdx * (_cardWidth + _columnGap),
+                                  top: _canvasPadding,
+                                  label: _semesterLabel(semesterEntries[colIdx].key),
+                                ),
+                              if (orderedElectives.isNotEmpty)
+                                (
+                                  left: _canvasPadding,
+                                  top: electiveHeaderTop,
+                                  label: _semesterLabel(GraphSubject.electiveSemester),
+                                ),
+                            ])
                               Positioned(
-                                left: _canvasPadding + colIdx * (_cardWidth + _columnGap),
-                                top: _canvasPadding,
+                                left: header.left,
+                                top: header.top,
                                 width: _cardWidth,
                                 height: _headerHeight - 8,
                                 child: Container(
@@ -840,7 +933,7 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
                                     borderRadius: BorderRadius.circular(AppRadius.pill),
                                   ),
                                   child: Text(
-                                    '${semesterEntries[colIdx].key}. ${_t("félév", "Semester")}',
+                                    header.label,
                                     style: TextStyle(
                                       color: theme.textColor,
                                       fontWeight: FontWeight.w800,
@@ -888,6 +981,9 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
 class _GraphEdgesPainter extends CustomPainter {
   final List<GraphSubject> subjects;
   final Map<String, Rect> cardRects;
+
+  /// Cards in the rows under the columns (electives): lines enter them from the top.
+  final Set<String> bottomRowCodes;
   final String? selectedCode;
   final Set<String> upstream;
   final Set<String> downstream;
@@ -899,6 +995,7 @@ class _GraphEdgesPainter extends CustomPainter {
   _GraphEdgesPainter({
     required this.subjects,
     required this.cardRects,
+    this.bottomRowCodes = const {},
     required this.selectedCode,
     required this.upstream,
     required this.downstream,
@@ -944,19 +1041,14 @@ class _GraphEdgesPainter extends CustomPainter {
             ..strokeWidth = isHighlighted ? 2.4 : 1.4
             ..strokeCap = StrokeCap.round;
 
-          final start = Offset(sourceRect.right, sourceRect.center.dy);
-          final end = Offset(targetRect.left, targetRect.center.dy);
-          final dx = math.max(36.0, (end.dx - start.dx).abs() * 0.45);
-          final path = Path()
-            ..moveTo(start.dx, start.dy)
-            ..cubicTo(
-              start.dx + dx,
-              start.dy,
-              end.dx - dx,
-              end.dy,
-              end.dx,
-              end.dy,
-            );
+          final route = _route(
+            sourceRect,
+            targetRect,
+            sourceInRows: bottomRowCodes.contains(edge.prerequisiteCode),
+            targetInRows: bottomRowCodes.contains(target.code),
+          );
+          final path = route.path;
+          final end = route.end;
 
           if (edge.strength == PrerequisiteStrength.weak) {
             _drawDashedPath(canvas, path, paint);
@@ -965,7 +1057,7 @@ class _GraphEdgesPainter extends CustomPainter {
           }
 
           if (isHighlighted) {
-            _drawArrowHead(canvas, end, color);
+            _drawArrowHead(canvas, end, color, angle: route.arrowAngle);
           }
         }
       }
@@ -985,22 +1077,74 @@ class _GraphEdgesPainter extends CustomPainter {
     }
   }
 
-  void _drawArrowHead(Canvas canvas, Offset tip, Color color) {
+  /// Column to column: right side to left side. Into the elective rows: from the
+  /// right side down to the top of the card. Between rows of electives: bottom to top,
+  /// or side to side when they share a row.
+  static ({Path path, Offset end, double arrowAngle}) _route(
+    Rect source,
+    Rect target, {
+    required bool sourceInRows,
+    required bool targetInRows,
+  }) {
+    final sameRow = sourceInRows && targetInRows && (source.top - target.top).abs() < 1;
+    if (targetInRows && !(sameRow && source.right <= target.left)) {
+      final start = sourceInRows
+          ? Offset(source.center.dx, source.bottom)
+          : Offset(source.right, source.center.dy);
+      final end = Offset(target.center.dx, target.top);
+      final dy = math.max(36.0, (end.dy - start.dy).abs() * 0.45);
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(
+          sourceInRows ? start.dx : start.dx + 36.0,
+          sourceInRows ? start.dy + dy : start.dy,
+          end.dx,
+          end.dy - dy,
+          end.dx,
+          end.dy,
+        );
+      return (path: path, end: end, arrowAngle: math.pi / 2);
+    }
+    if (sourceInRows && !targetInRows) {
+      final start = Offset(source.center.dx, source.top);
+      final end = Offset(target.left, target.center.dy);
+      final dy = math.max(36.0, (start.dy - end.dy).abs() * 0.45);
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(start.dx, start.dy - dy, end.dx - 36.0, end.dy, end.dx, end.dy);
+      return (path: path, end: end, arrowAngle: 0.0);
+    }
+    final start = Offset(source.right, source.center.dy);
+    final end = Offset(target.left, target.center.dy);
+    final dx = math.max(36.0, (end.dx - start.dx).abs() * 0.45);
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(start.dx + dx, start.dy, end.dx - dx, end.dy, end.dx, end.dy);
+    return (path: path, end: end, arrowAngle: 0.0);
+  }
+
+  /// [angle] 0 points right, pi/2 points down.
+  void _drawArrowHead(Canvas canvas, Offset tip, Color color, {double angle = 0.0}) {
     final arrowPaint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
     final path = Path()
-      ..moveTo(tip.dx, tip.dy)
-      ..lineTo(tip.dx - 7, tip.dy - 4.5)
-      ..lineTo(tip.dx - 7, tip.dy + 4.5)
+      ..moveTo(0, 0)
+      ..lineTo(-7, -4.5)
+      ..lineTo(-7, 4.5)
       ..close();
+    canvas.save();
+    canvas.translate(tip.dx, tip.dy);
+    canvas.rotate(angle);
     canvas.drawPath(path, arrowPaint);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _GraphEdgesPainter oldDelegate) {
     return oldDelegate.selectedCode != selectedCode ||
         oldDelegate.subjects != subjects ||
+        oldDelegate.bottomRowCodes.length != bottomRowCodes.length ||
         oldDelegate.defaultLineColor != defaultLineColor ||
         oldDelegate.upstreamColor != upstreamColor ||
         oldDelegate.downstreamColor != downstreamColor;

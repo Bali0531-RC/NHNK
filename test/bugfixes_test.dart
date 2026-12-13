@@ -43,6 +43,21 @@ void main() {
     expect(api.InstitutesRequest.isTopLevelAuthFailure(200, '[]'), isFalse);
   });
 
+  test('an HTML error page from a down server is an outage, not an expired session', () {
+    // Exact body IIS sends when the Pannon ws03 node is down.
+    const iis503 = '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN""http://www.w3.org/TR/html4/strict.dtd">\n'
+        '<HTML><HEAD><TITLE>Service Unavailable</TITLE></HEAD><BODY><h2>Service Unavailable</h2></BODY></HTML>';
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(503, iis503), isFalse);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(502, '<html><body>Bad Gateway</body></html>'), isFalse);
+    expect(api.InstitutesRequest.isTopLevelAuthFailure(500, '{"statusCode": 401}'), isFalse);
+
+    expect(api.InstituteFailover.isHostDown(502), isTrue);
+    expect(api.InstituteFailover.isHostDown(503), isTrue);
+    expect(api.InstituteFailover.isHostDown(504), isTrue);
+    expect(api.InstituteFailover.isHostDown(500), isFalse);
+    expect(api.InstituteFailover.isHostDown(404), isFalse);
+  });
+
   test('DataCache.setHasICSFile(false) stores 0 instead of 1', () async {
     SharedPreferences.setMockInitialValues({});
     await storage.DataCache.setHasICSFile(false);

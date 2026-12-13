@@ -77,6 +77,12 @@ Future<http.Response?> _tryGet(Uri url) async {
       return swapped == null ? null : Uri.tryParse(swapped);
     }
 
+    /// Statuses that mean the whole node is unavailable, not that one endpoint failed.
+    /// A plain 500 is left out: it is usually one broken endpoint, and switching hosts
+    /// over it would log in again for nothing.
+    static bool isHostDown(int statusCode) =>
+        statusCode == 502 || statusCode == 503 || statusCode == 504;
+
     static Future<bool> _isAlive(String baseUrl) async{
       try{
         // Short on purpose: the whole point is not to sit through another stalled connect.
@@ -463,6 +469,17 @@ Future<http.Response?> _tryGet(Uri url) async {
           }
         }
 
+        // The host is up but not serving (gateway error, app pool stopped). Move to a
+        // fallback node like a refused connection does; otherwise a session that once
+        // failed over to this node stays on it for as long as it is down.
+        if (InstituteFailover.isHostDown(response.statusCode) && !isRetry && await InstituteFailover.trySwitch()) {
+          final rebuilt = InstituteFailover.rebuild(url);
+          final refreshed = await storage.DataCache.getAccessToken();
+          if (rebuilt != null && refreshed != null) {
+            return await getRequestWithStatus(rebuilt, bearerToken: refreshed, isRetry: true);
+          }
+        }
+
         if (response.statusCode >= 500) {
           NeptunOutageWatch.reportOutage();
         } else {
@@ -655,6 +672,10 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     static bool isTopLevelAuthFailure(int statusCode, String body) {
       if (statusCode == 401) return true;
+      // A down or overloaded server answers with an HTML error page (IIS 503 "Service
+      // Unavailable"). That is an outage, not an expired session: a password login
+      // against it cannot help and repeated ones risk locking the account.
+      if (statusCode >= 500) return false;
       if (body.trim().isEmpty) return false;
       if (looksLikeHtmlPage(body)) return true;
       try {

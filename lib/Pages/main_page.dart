@@ -20,6 +20,7 @@ import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
 import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
+import '../Misc/whats_new_service.dart';
 import '../class_end_overrides.dart';
 import 'timetable_share_page.dart';
 import 'top_up_page.dart';
@@ -166,6 +167,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       final raw = await storage.getString(entry.value);
       _lastUpdated[entry.key] = raw == null ? null : DateTime.tryParse(raw);
     }
+    // CalendarCacheTime is rounded down to midnight so the cache expires daily; the
+    // banner needs the real write time or it says "20h ago" for this evening's data.
+    final calendarWrittenAt = await storage.getInt('CalendarCacheWrittenAt');
+    if(calendarWrittenAt != null && calendarWrittenAt > 0){
+      _lastUpdated[0] = DateTime.fromMillisecondsSinceEpoch(calendarWrittenAt);
+    }
     if(mounted) setState((){});
   }
   String calendarGreetText = "";
@@ -243,9 +250,18 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }
     });
 
+    // Sampled now, before the updater below writes its own markers, so a fresh
+    // install can be told apart from an update.
+    final whatsNewHadPrior = WhatsNewService.hadPriorData();
+
     Future.delayed(const Duration(seconds: 4), () async {
       // Az új letöltő meghívása
       await AppUpdater.checkAndInstallUpdate(context);
+      // After the updater so the two dialogs never stack, and only once the app
+      // has settled. Skipped if an update dialog sent the user elsewhere.
+      final hadPrior = await whatsNewHadPrior;
+      if (!mounted) return;
+      await WhatsNewService.maybeShowAfterUpdate(context, hadPrior: hadPrior);
     });
 
     Future.delayed(Duration(seconds: 4),()async{

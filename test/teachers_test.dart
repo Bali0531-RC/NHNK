@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/API/api_coms.dart' as api;
 import 'package:nhnk/Pages/teachers_page.dart';
@@ -13,6 +14,9 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    // fullCleanReset clears the home-screen widget, which has no plugin in tests.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('home_widget'), (call) async => null);
     AppColors.initialize();
     AppStrings.initialize();
     TeachersDirectory.resetForTest();
@@ -139,5 +143,21 @@ void main() {
     expect(find.text('Dr. Varga Zsolt'), findsOneWidget);
     expect(find.text('varga.zsolt@inf.nhnk.hu'), findsOneWidget);
     expect(find.text('Dr. Horváth Gábor'), findsNothing);
+  });
+
+  test('TeachersDirectory name and phone helpers', () {
+    expect(TeachersDirectory.withoutTitles('Dr. Bertók Ákos Botond'), 'Bertók Ákos Botond');
+    expect(TeachersDirectory.withoutTitles('Dr Kegyes Tamás'), 'Kegyes Tamás');
+    expect(TeachersDirectory.withoutTitles('dr. Baumgartner János'), 'Baumgartner János');
+    expect(TeachersDirectory.withoutTitles('Prof. Dr. Szabó Béla PhD'), 'Szabó Béla');
+    expect(TeachersDirectory.withoutTitles('Dr.'), 'Dr.');
+
+    expect(TeachersDirectory.fold('Dr. Szabó Béla'), contains('szabo bela'));
+    expect(TeachersDirectory.fold('Horváth Gábor').contains('gabor'), isTrue);
+
+    expect(TeachersDirectory.dialable('+36 1 372-2500 / 8405'), '+3613722500');
+    expect(TeachersDirectory.dialable('+36 88 624 000 (belső 6122)'), '+3688624000');
+    expect(TeachersDirectory.dialable('+36 88 624-000 mellék 12'), '+3688624000');
+    expect(TeachersDirectory.dialable('06-30-123-4567'), '06301234567');
   });
 }

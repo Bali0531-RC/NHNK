@@ -128,7 +128,12 @@ void main() {
           {'curriculumTemplateId': 1, 'curriculumTemplateName': 'Programtervező informatikus BSc'},
         ];
       }
-      if (path == 'SubjectApplication/Curriculum') {
+      if (path == 'SubjectApplication/Terms') {
+        return [
+          {'value': 70634, 'text': '2026/27/1', 'isActualTerm': true},
+        ];
+      }
+      if (path.startsWith('SubjectApplication/SchedulableSubjects')) {
         return {
           'gridData': [
             {
@@ -225,5 +230,205 @@ void main() {
     expect(cached.fromCache, isTrue);
     expect(cached.subjects, hasLength(3));
     expect(requestedPaths.length, callCountBefore);
+  });
+
+  test('TakenSubjects rows read credits from subjectCredit', () {
+    // Shape observed from Pannon's TakenSubjects endpoint (2026-12).
+    final subjects = SubjectGraphRepository.parseTakenSubjectsResponse(
+      [
+        {
+          'subjectId': 'bc8be6b1',
+          'subjectName': 'Információs technológia',
+          'subjectCode': 'VEMIVIB113IN',
+          'subjectCredit': 3,
+          'requirementType': 'Folyamatos számonkérés',
+          'termId': 't1',
+        },
+      ],
+      termId: 't1',
+      termOrder: 1,
+      isLatestTerm: true,
+    );
+    expect(subjects.single.credits, 3);
+  });
+
+  test('curriculum lines come from SchedulableSubjects with term and curriculum ids', () async {
+    // Response shapes observed on Pannon (2026-12).
+    final requested = <String>[];
+    Future<dynamic> fake(String path) async {
+      requested.add(path);
+      if (path == 'SubjectApplication/Terms') {
+        return [
+          {'value': 70635, 'text': '2026/27/2', 'isActualTerm': false},
+          {'value': 70634, 'text': '2026/27/1', 'isActualTerm': true},
+        ];
+      }
+      if (path.startsWith('SubjectApplication/SchedulableSubjects')) {
+        return [
+          {'id': 'a', 'title': 'Mobil programozás', 'code': 'VEMIAIB256MO', 'credit': 6, 'semester': 4,
+           'isCompleted': false, 'isInProgress': false, 'termId': 'g'},
+          {'id': 'b', 'title': 'IoT biztonság', 'code': 'VEMIINB253T', 'credit': 3, 'semester': 0,
+           'isCompleted': false, 'termId': 'g'},
+          {'id': 'c', 'title': 'Információs technológia', 'code': 'VEMIVIB113IN', 'credit': 3, 'semester': 1,
+           'isCompleted': false, 'isInProgress': true, 'termId': 'g'},
+        ];
+      }
+      return null;
+    }
+
+    final rows = await SubjectGraphRepository.fetchCurriculumSubjects(fake, curriculumTemplateId: '932151769');
+    expect(requested.last, contains('request.termId=70634'));
+    expect(requested.last, contains('request.subjectType=1'));
+    expect(requested.last, contains('request.curriculumTemplateId=932151769'));
+
+    final subjects = {for (final s in SubjectGraphRepository.parseCurriculumResponse(rows)) s.code: s};
+    expect(subjects['VEMIAIB256MO']!.credits, 6);
+    expect(subjects['VEMIAIB256MO']!.recommendedSemester, 4);
+    expect(subjects['VEMIINB253T']!.recommendedSemester, GraphSubject.electiveSemester);
+    expect(subjects['VEMIVIB113IN']!.baseStatus, SubjectStatus.enrolled);
+
+    final columns = SubjectGraphEngine(subjects.values.toList()).columnsBySemester();
+    expect(columns.keys.toList(), [1, 4, GraphSubject.electiveSemester]);
+  });
+
+  test('a subject finished this term is completed from the cached markbook', () async {
+    // completed, credit, id, name, grade, failState, subjectId, termId, requirementType, code
+    SharedPreferences.setMockInitialValues({
+      'CachedMarkbookLength': 1,
+      'CachedMarkbook_0': 'true\n6\nidx\nA programozás alapjai\n4\n0\nsub-1\nt1\nVizsga\nVEMISAB146AP',
+    });
+    await storage.DataCache.setIsDemoAccount(0);
+    await SubjectGraphRepository.clearCache();
+
+    Future<dynamic> fetcher(String path) async {
+      if (path == 'TakenSubjects/Terms') {
+        return [
+          {'value': 't1', 'text': '2026/27/1'},
+        ];
+      }
+      if (path.startsWith('TakenSubjects?')) {
+        return [
+          {'subjectId': 'sub-1', 'subjectName': 'A programozás alapjai', 'subjectCode': 'VEMISAB146AP',
+           'subjectCredit': 6, 'requirementType': 'Vizsga', 'termId': 't1'},
+        ];
+      }
+      return null;
+    }
+
+    final result = await SubjectGraphRepository.loadOrSync(
+      force: true,
+      fetcher: fetcher,
+      throttleDelay: Duration.zero,
+    );
+    final subject = result.subjects.singleWhere((s) => s.code == 'VEMISAB146AP');
+    expect(subject.baseStatus, SubjectStatus.completed);
+    expect(subject.grade, 4);
+    expect(subject.credits, 6);
+  });
+
+  group('Neptun requirement expressions (Pannon, 2026-12)', () {
+    String conv(String e) => NeptunRequirementExpression.toPrerequisiteText(e);
+
+    test('plain AND chain', () {
+      expect(conv('TárgyTeljesítve_Képzésen("VEMIMAB346MA") ÉS TárgyTeljesítve_Képzésen("VEMIMAB344LI")'),
+          'VEMIMAB346MA, VEMIMAB344LI');
+    });
+
+    test('NEM exclusions of equivalent subjects are dropped', () {
+      expect(
+          conv('(NEM (TárgyTeljesítve_Képzésen("VEMISAB254C") VAGY TárgyTeljesítve_Képzésen("VEMISAF256P"))) '
+              'ÉS TárgyTeljesítve_Képzésen("VEMISAB146AP") ÉS TárgyTeljesítve_Képzésen("VEMISAB156PI")'),
+          'VEMISAB146AP, VEMISAB156PI');
+      expect(conv('NEM (TárgyTeljesítve_Képzésen("VEMISAB152A") VAGY TárgyTeljesítve_Képzésen("VEMISAP152A"))'), '');
+    });
+
+    test('OR alternatives inside AND, also without _Képzésen', () {
+      expect(
+          conv('NEM (TárgyTeljesítve_Képzésen("VEMISA3242M")) ÉS (TárgyTeljesítve_Képzésen("VEMISAB244DF") '
+              'VAGY TárgyTeljesítve("VEMISAB243A"))'),
+          'VEMISAB244DF VAGY VEMISAB243A');
+      expect(
+          conv('(TárgyTeljesítve_Képzésen("VEMIVIB153WB") VAGY TárgyTeljesítve_Képzésen("VEMIVIB256GB")) ÉS '
+              '(TárgyTeljesítve_Képzésen("VEMISAB256PF") VAGY TárgyTeljesítve_Képzésen("VEMIMAB133CF"))'),
+          'VEMIVIB153WB VAGY VEMIVIB256GB, VEMISAB256PF VAGY VEMIMAB133CF');
+    });
+
+    test('other conditions stay visible as an unparsed rule', () {
+      expect(
+          conv('TárgyTeljesítve_Képzésen("VEPETO3122A") VAGY TargycsoportFelvettTargyakSzama_Kepzesen("TCSTESTNEV", True) >= 3'),
+          'VEPETO3122A VAGY egyéb feltétel');
+    });
+
+    test('type 1 wins over the registration rule, type 2 grade limits are ignored', () {
+      final payload = [
+        {'requirementType': 2, 'requirementSubType': 2, 'metaExpression': 'BeirtJegyekSzama_T("2026/27/1") < 6'},
+        {'requirementType': 1, 'requirementSubType': 0, 'metaExpression': 'TárgyTeljesítve_Képzésen("VEMIMAB144IN")'},
+        {'requirementType': 0, 'requirementSubType': 0,
+         'metaExpression': ' NEM (TárgyTeljesítve_Képzésen("VEMISAB243E")) ÉS TárgyTeljesítve_Képzésen("VEMIMAB144IN")'},
+      ];
+      expect(NeptunRequirementExpression.prerequisiteTextFrom(payload), 'VEMIMAB144IN');
+      expect(NeptunRequirementExpression.prerequisiteTextFrom(payload.sublist(0, 1)), '');
+      expect(NeptunRequirementExpression.prerequisiteTextFrom([payload[2]]), 'VEMIMAB144IN');
+    });
+
+    test('converted text becomes graph edges', () {
+      final subjects = [
+        const GraphSubject(code: 'VEMISAB244DF', name: 'Adatstruktúrák és algoritmusok I.', credits: 4, recommendedSemester: 2),
+        const GraphSubject(code: 'VEMISAB243A', name: 'Régi tárgy', credits: 4, recommendedSemester: 2),
+        const GraphSubject(code: 'VEMIMAB144IN', name: 'Logika', credits: 4, recommendedSemester: 1),
+      ];
+      final parsed = PrerequisiteParser.parse(
+        conv('TárgyTeljesítve_Képzésen("VEMIMAB144IN") ÉS (TárgyTeljesítve_Képzésen("VEMISAB244DF") VAGY TárgyTeljesítve("VEMISAB243A"))'),
+        codeByNormalizedKey: PrerequisiteParser.buildLookupMap(subjects),
+      );
+      expect(parsed.hasUnparsedRules, isFalse);
+      expect(parsed.edges.where((e) => e.orGroup == 0).map((e) => e.prerequisiteCode), ['VEMIMAB144IN']);
+      final orCodes = parsed.edges.where((e) => e.orGroup > 0).map((e) => e.prerequisiteCode).toSet();
+      expect(orCodes, {'VEMISAB244DF', 'VEMISAB243A'});
+    });
+  });
+
+  test('free-text prerequisites split on the Hungarian ÉS', () {
+    final subjects = [
+      const GraphSubject(code: 'IP-ALGO1', name: 'Algoritmusok I.', credits: 5, recommendedSemester: 2),
+      const GraphSubject(code: 'IP-PROG', name: 'Programozás', credits: 6, recommendedSemester: 1),
+    ];
+    final parsed = PrerequisiteParser.parse('IP-ALGO1 ÉS IP-PROG',
+        codeByNormalizedKey: PrerequisiteParser.buildLookupMap(subjects));
+    expect(parsed.edges.map((e) => e.prerequisiteCode).toSet(), {'IP-ALGO1', 'IP-PROG'});
+    expect(parsed.edges.every((e) => e.orGroup == 0), isTrue);
+  });
+
+  testWidgets('electives sit in rows under the semester columns, ordered by their prerequisites', (tester) async {
+    const subjects = [
+      GraphSubject(code: 'S1', name: 'Első félév', credits: 4, recommendedSemester: 1),
+      GraphSubject(code: 'S2', name: 'Második félév', credits: 4, recommendedSemester: 2),
+      GraphSubject(code: 'S3', name: 'Harmadik félév', credits: 4, recommendedSemester: 3),
+      // Builds on another elective: must come after it.
+      GraphSubject(code: 'E3', name: 'Haladó választható', credits: 3, recommendedSemester: GraphSubject.electiveSemester,
+          prerequisites: [PrerequisiteEdge(prerequisiteCode: 'E2')]),
+      GraphSubject(code: 'E2', name: 'Harmadikra épülő', credits: 3, recommendedSemester: GraphSubject.electiveSemester,
+          prerequisites: [PrerequisiteEdge(prerequisiteCode: 'S3')]),
+      GraphSubject(code: 'E1', name: 'Elsőre épülő', credits: 3, recommendedSemester: GraphSubject.electiveSemester,
+          prerequisites: [PrerequisiteEdge(prerequisiteCode: 'S1')]),
+    ];
+    await tester.pumpWidget(const MaterialApp(home: SubjectGraphPage(initialSubjects: subjects)));
+    await tester.pumpAndSettle();
+
+    final s1 = tester.getTopLeft(find.text('Első félév'));
+    final s3 = tester.getTopLeft(find.text('Harmadik félév'));
+    final e1 = tester.getTopLeft(find.text('Elsőre épülő'));
+    final e2 = tester.getTopLeft(find.text('Harmadikra épülő'));
+    final e3 = tester.getTopLeft(find.text('Haladó választható'));
+
+    // Below the columns, not a column to their right.
+    for (final e in [e1, e2, e3]) {
+      expect(e.dy, greaterThan(s1.dy));
+      expect(e.dx, lessThan(s3.dx + 1));
+    }
+    // Under semester 1's prerequisite first, then semester 3's, then the one building on it.
+    expect(e1.dx, lessThan(e2.dx));
+    expect(e2.dx, lessThan(e3.dx));
+    expect(find.text('Választható').evaluate().length + find.text('Electives').evaluate().length, 1);
   });
 }

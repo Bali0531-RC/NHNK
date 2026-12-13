@@ -44,7 +44,17 @@ class GraphSubject {
   final String code;
   final String name;
   final int credits;
+  /// 1-based; [electiveSemester] for curriculum subjects with no recommended term.
   final int recommendedSemester;
+
+  /// Neptun lists elective curriculum lines with semester 0.
+  static const int electiveSemester = 0;
+
+  /// Orders semesters 1, 2, 3, ... with electives last.
+  static int compareSemesters(int a, int b) {
+    int key(int v) => v == electiveSemester ? 1 << 30 : v;
+    return key(a).compareTo(key(b));
+  }
   final SubjectStatus baseStatus;
   final int grade;
   final String? subjectId;
@@ -228,7 +238,9 @@ class PrerequisiteParser {
 
     // Split top-level AND clauses.
     final andClauses = trimmed
-        .split(RegExp(r'\s*(?:,|;|\bÉS\b|\bAND\b|&|\+)\s*', caseSensitive: false))
+        // Not \bÉS\b: Dart's \b is ASCII-only, so it never matches before "É".
+        .split(RegExp(r'\s*(?:,|;|(?<![\p{L}\p{N}])ÉS(?![\p{L}\p{N}])|\bAND\b|&|\+)\s*',
+            caseSensitive: false, unicode: true))
         .where((s) => s.trim().isNotEmpty);
 
     for (final clause in andClauses) {
@@ -297,6 +309,104 @@ class PrerequisiteParser {
   }
 }
 
+/// Neptun's own requirement expressions (`SubjectCourse/GetGeneralRequirements`),
+/// for example
+/// `NEM (TárgyTeljesítve_Képzésen("OLD1") VAGY TárgyTeljesítve_Képzésen("OLD2")) ÉS TárgyTeljesítve_Képzésen("A")`.
+/// Observed on Pannon (2026-12): type 1 is the curriculum prerequisite (plain AND
+/// chains), type 0 the registration rule (adds `NEM` exclusions of equivalent
+/// subjects and `VAGY` alternatives), type 2 a limit on the number of grades.
+class NeptunRequirementExpression {
+  static const int _prerequisiteType = 1;
+  static const int _registrationType = 0;
+
+  static final RegExp _completed =
+      RegExp(r'TárgyTeljesítve(?:_Képzésen)?\s*\(\s*"([^"]+)"\s*\)', caseSensitive: false);
+  // A function is written `Name(`; `ÉS (`, `VAGY (` and `NEM (` are operators.
+  static final RegExp _otherCall = RegExp(
+      r'(?<![A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű_])(?!(?:ÉS|VAGY|NEM)\()[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű_]+\([^()]*\)(?:\s*[<>=!]+\s*\d+)?');
+  static final RegExp _negatedCall = RegExp(r'\bNEM\s+[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű_]+\s*\([^()]*\)');
+
+  /// The prerequisite rule of one subject as text [PrerequisiteParser] reads
+  /// (`A, B VAGY C`), or '' when Neptun lists none.
+  static String prerequisiteTextFrom(dynamic payload) {
+    final list = payload is List
+        ? payload
+        : (payload is Map && payload['data'] is List ? payload['data'] as List : const []);
+    String? pick(int type) {
+      for (final item in list) {
+        if (item is! Map) continue;
+        if (item['requirementType'] != type) continue;
+        final expr = (item['metaExpression'] ?? '').toString().trim();
+        if (expr.isNotEmpty) return expr;
+      }
+      return null;
+    }
+
+    final expr = pick(_prerequisiteType) ?? pick(_registrationType);
+    return expr == null ? '' : toPrerequisiteText(expr);
+  }
+
+  static String toPrerequisiteText(String expression) {
+    var s = expression.replaceAll(RegExp(r'\s+'), ' ');
+
+    // An exclusion ("not if you completed the old equivalent") is not a prerequisite.
+    s = _removeNegatedGroups(s).replaceAll(_negatedCall, ' ');
+    s = s.replaceAllMapped(_completed, (m) => ' ${m.group(1)} ');
+    // Anything else Neptun can express (subject-group counts, ...) stays visible as a rule.
+    s = s.replaceAll(_otherCall, ' egyéb feltétel ');
+
+    // Flatten: "(A VAGY B) ÉS C" -> "A VAGY B, C". The parser splits AND first, which
+    // matches how Neptun writes these (OR groups inside, AND outside).
+    s = s.replaceAll(RegExp(r'[()]'), ' ');
+    final tokens = s
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .map((t) => t.toUpperCase() == 'ÉS' ? ',' : (t.toUpperCase() == 'VAGY' ? 'VAGY' : t))
+        .toList();
+
+    final out = <String>[];
+    for (final t in tokens) {
+      final isOp = t == ',' || t == 'VAGY';
+      if (isOp) {
+        if (out.isEmpty) continue;
+        if (out.last == ',' || out.last == 'VAGY') {
+          // "A, VAGY B" after removing a group: keep the weaker AND unless both are OR.
+          if (t == ',') out[out.length - 1] = ',';
+          continue;
+        }
+      }
+      out.add(t);
+    }
+    while (out.isNotEmpty && (out.last == ',' || out.last == 'VAGY')) {
+      out.removeLast();
+    }
+    return out.join(' ').replaceAll(' , ', ', ').trim();
+  }
+
+  static String _removeNegatedGroups(String s) {
+    final start = RegExp(r'\bNEM\s*\(');
+    var out = s;
+    while (true) {
+      final m = start.firstMatch(out);
+      if (m == null) return out;
+      var depth = 0;
+      var end = -1;
+      for (var i = m.end - 1; i < out.length; i++) {
+        if (out[i] == '(') depth++;
+        if (out[i] == ')') {
+          depth--;
+          if (depth == 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+      if (end < 0) return out.substring(0, m.start);
+      out = '${out.substring(0, m.start)} ${out.substring(end + 1)}';
+    }
+  }
+}
+
 /// Directed Acyclic Graph (DAG) dependency resolver and What-if simulation engine.
 class SubjectGraphEngine {
   final List<GraphSubject> subjects;
@@ -317,11 +427,12 @@ class SubjectGraphEngine {
 
   GraphSubject? byCode(String code) => _byCode[code];
 
-  /// Groups subjects into ordered semester columns (1, 2, 3, ...).
+  /// Groups subjects into ordered semester columns (1, 2, 3, ...), with electives
+  /// ([GraphSubject.electiveSemester]) in a last column of their own.
   Map<int, List<GraphSubject>> columnsBySemester() {
-    final map = SplayTreeMap<int, List<GraphSubject>>();
+    final map = SplayTreeMap<int, List<GraphSubject>>(GraphSubject.compareSemesters);
     for (final s in subjects) {
-      final sem = s.recommendedSemester < 1 ? 1 : s.recommendedSemester;
+      final sem = s.recommendedSemester < 0 ? 1 : s.recommendedSemester;
       map.putIfAbsent(sem, () => <GraphSubject>[]).add(s);
     }
     return map;
@@ -496,7 +607,7 @@ class SubjectGraphRepository {
       final hasSubjectIdentity =
           _str(map['subjectCode']).isNotEmpty ||
           _str(map['subjectName']).isNotEmpty ||
-          _str(map['code']).isNotEmpty && _str(map['name']).isNotEmpty;
+          _str(map['code']).isNotEmpty && (_str(map['name']).isNotEmpty || _str(map['title']).isNotEmpty);
 
       if (hasSubjectIdentity) {
         out.add(map);
@@ -559,7 +670,54 @@ class SubjectGraphRepository {
     return '';
   }
 
-  /// Parses Neptun `SubjectApplication/Curriculum` (or similar curriculum list) JSON.
+  static const int _curriculumPageSize = 100;
+  static const int _curriculumMaxPages = 10;
+
+  /// Every subject line of the student's curriculum, from the subject registration
+  /// module. `SubjectApplication/Curriculum` on its own only names the curriculum
+  /// (and answers 400 without `subjectType` and `termId`); the lines come from
+  /// `SchedulableSubjects` filtered to that curriculum, subject type 1
+  /// ("Mintatantervi"). Observed on Pannon, 2026-12.
+  static Future<List<dynamic>> fetchCurriculumSubjects(
+    Future<dynamic> Function(String path) getData, {
+    String? curriculumTemplateId,
+  }) async {
+    final terms = await getData('SubjectApplication/Terms');
+    if (terms is! List || terms.isEmpty) return const [];
+    final termMaps = terms.whereType<Map>().toList();
+    if (termMaps.isEmpty) return const [];
+    final actual = termMaps.firstWhere(
+      (t) => _bool(t['isActualTerm']),
+      orElse: () => termMaps.first,
+    );
+    final termId = _str(actual['value']);
+    if (termId.isEmpty) return const [];
+
+    var templateId = curriculumTemplateId;
+    if (templateId == null || templateId.isEmpty) {
+      final curricula = await getData('SubjectApplication/Curriculum?subjectType=1&termId=$termId');
+      if (curricula is List && curricula.isNotEmpty && curricula.first is Map) {
+        templateId = _str((curricula.first as Map)['value']);
+      }
+    }
+    if (templateId == null || templateId.isEmpty) return const [];
+
+    final rows = <dynamic>[];
+    for (var page = 0; page < _curriculumMaxPages; page++) {
+      final first = page * _curriculumPageSize;
+      final payload = await getData(
+        'SubjectApplication/SchedulableSubjects?request.termId=$termId'
+        '&request.subjectType=1&request.curriculumTemplateId=$templateId'
+        '&sortAndPage.firstRow=$first&sortAndPage.lastRow=${first + _curriculumPageSize}',
+      );
+      final batch = extractSubjectMaps(payload);
+      rows.addAll(batch);
+      if (batch.length < _curriculumPageSize) break;
+    }
+    return rows;
+  }
+
+  /// Parses Neptun `SubjectApplication/SchedulableSubjects` (or similar curriculum list) JSON.
   static List<GraphSubject> parseCurriculumResponse(dynamic payload) {
     final rows = extractSubjectMaps(payload);
     final byCode = <String, GraphSubject>{};
@@ -571,7 +729,7 @@ class SubjectGraphRepository {
       final code = rawCode.isNotEmpty ? rawCode : PrerequisiteParser.normalize(name);
       if (code.isEmpty) continue;
 
-      final credits = _int(row['credit'] ?? row['credits'] ?? row['creditValue'], 0);
+      final credits = _int(row['credit'] ?? row['credits'] ?? row['subjectCredit'] ?? row['creditValue'], 0);
       final semester = _int(
         row['recommendedTerm'] ??
             row['suggestedTerm'] ??
@@ -581,7 +739,10 @@ class SubjectGraphRepository {
         1,
       );
       final completed = _bool(row['completed'] ?? row['isCompleted'] ?? row['isPassed']);
-      final enrolled = _bool(row['isTaken'] ?? row['taken'] ?? row['isEnrolled'] ?? row['enrolled']);
+      // SchedulableSubjects marks this term's subjects with isInProgress / isRegistered.
+      final enrolled = _bool(row['isTaken'] ?? row['taken'] ?? row['isEnrolled'] ?? row['enrolled']) ||
+          _bool(row['isInProgress']) ||
+          _bool(row['isRegistered']);
       final grade = _parseGrade(row['grade'] ?? row['mark'] ?? row['result']);
       final status = completed || grade >= 2
           ? SubjectStatus.completed
@@ -596,7 +757,7 @@ class SubjectGraphRepository {
         code: code,
         name: name.isNotEmpty ? name : code,
         credits: credits,
-        recommendedSemester: semester < 1 ? 1 : semester,
+        recommendedSemester: semester < 0 ? 1 : semester,
         baseStatus: status,
         grade: grade,
         subjectId: subjectId.isEmpty ? null : subjectId,
@@ -626,7 +787,8 @@ class SubjectGraphRepository {
       final code = rawCode.isNotEmpty ? rawCode : PrerequisiteParser.normalize(name);
       if (code.isEmpty) continue;
 
-      final credits = _int(row['credit'] ?? row['credits'], 0);
+      // TakenSubjects sends 'subjectCredit'.
+      final credits = _int(row['credit'] ?? row['credits'] ?? row['subjectCredit'], 0);
       final grade = _parseGrade(row['grade'] ?? row['result'] ?? row['mark']);
       final completed = _bool(row['isCompleted'] ?? row['completed']) || grade >= 2;
       final failed = grade == 1 || _str(row['status']).toLowerCase().contains('nem teljes');
@@ -733,16 +895,30 @@ class SubjectGraphRepository {
 
     // 1. Fetch curriculum metadata & full curriculum subject list (recommended semesters + future courses).
     onProgress?.call(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'curriculum'));
+    String? curriculumTemplateId;
     try {
       final templates = await getData('Advancement/GetStudentCurriculumTemplates');
       if (templates is List && templates.isNotEmpty && templates.first is Map) {
-        curriculumName = _str((templates.first as Map)['curriculumTemplateName']);
+        final first = templates.first as Map;
+        curriculumName = _str(first['curriculumTemplateName']);
+        final id = _str(first['curriculumTemplateId']);
+        if (id.isNotEmpty) curriculumTemplateId = id;
       }
     } catch (_) {}
 
+    // Curriculum line ids per subject code: GetGeneralRequirements needs them.
+    final curriculumLines = <String, ({String templateId, String lineId})>{};
     try {
-      final curriculumPayload = await getData('SubjectApplication/Curriculum');
-      for (final s in parseCurriculumResponse(curriculumPayload)) {
+      final rows = await fetchCurriculumSubjects(getData, curriculumTemplateId: curriculumTemplateId);
+      for (final row in extractSubjectMaps(rows)) {
+        final code = _str(row['code'] ?? row['subjectCode']);
+        final templateId = _str(row['curriculumTemplateId']);
+        final lineId = _str(row['curriculumTemplateLineId']);
+        if (code.isNotEmpty && templateId.isNotEmpty && lineId.isNotEmpty) {
+          curriculumLines[code] = (templateId: templateId, lineId: lineId);
+        }
+      }
+      for (final s in parseCurriculumResponse(rows)) {
         byCode[s.code] = s;
       }
     } catch (_) {}
@@ -795,6 +971,22 @@ class SubjectGraphRepository {
       }
     } catch (_) {}
 
+    // 2b. Neither the curriculum nor TakenSubjects carries this term's results
+    // (isCompleted stays false, no grade field), so a subject finished this term would
+    // show as in progress. The cached markbook has them.
+    if (byCode.isNotEmpty) {
+      try {
+        for (final m in await SubjectGraphLoader.loadCachedMarkbookSubjects()) {
+          final existing = byCode[m.code];
+          if (existing == null || m.baseStatus != SubjectStatus.completed) continue;
+          byCode[m.code] = existing.copyWith(
+            baseStatus: SubjectStatus.completed,
+            grade: m.grade > 0 ? m.grade : existing.grade,
+          );
+        }
+      } catch (_) {}
+    }
+
     // 3. Fallback to locally cached markbook subjects if offline or legacy Neptun API returned empty.
     if (byCode.isEmpty) {
       for (final s in await SubjectGraphLoader.loadCachedMarkbookSubjects()) {
@@ -826,6 +1018,20 @@ class SubjectGraphRepository {
 
         await Future.wait(chunk.map((subject) async {
           try {
+            // Curriculum subjects: Neptun keeps prerequisites as rule expressions;
+            // GetSubjectDetails.preRequirement is empty for them.
+            final line = curriculumLines[subject.code];
+            if (line != null) {
+              final reqs = await getData(
+                'SubjectCourse/GetGeneralRequirements?subjectId=${subject.subjectId}'
+                '&curriculumTemplateId=${line.templateId}&curriculumTemplateLineId=${line.lineId}',
+              );
+              final text = NeptunRequirementExpression.prerequisiteTextFrom(reqs);
+              if (text.isNotEmpty) {
+                byCode[subject.code] = byCode[subject.code]!.copyWith(rawPrerequisiteText: text);
+              }
+              return;
+            }
             final detailData = await getData(
               'SubjectCourse/GetSubjectDetails?subjectId=${subject.subjectId}&termId=${subject.termId}',
             );
@@ -842,13 +1048,15 @@ class SubjectGraphRepository {
                 );
               }
             }
-          } catch (_) {}
-          done++;
-          onProgress?.call(SubjectGraphSyncProgress(
-            completed: done,
-            total: needsDetails.length,
-            stage: 'details',
-          ));
+          } catch (_) {
+          } finally {
+            done++;
+            onProgress?.call(SubjectGraphSyncProgress(
+              completed: done,
+              total: needsDetails.length,
+              stage: 'details',
+            ));
+          }
         }));
 
         if (i + maxConcurrentDetailRequests < needsDetails.length && delay > Duration.zero) {
@@ -872,7 +1080,7 @@ class SubjectGraphRepository {
       );
     }).toList()
       ..sort((a, b) {
-        final semCmp = a.recommendedSemester.compareTo(b.recommendedSemester);
+        final semCmp = GraphSubject.compareSemesters(a.recommendedSemester, b.recommendedSemester);
         return semCmp != 0 ? semCmp : a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
 

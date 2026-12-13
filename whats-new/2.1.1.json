@@ -1,0 +1,42 @@
+{
+  "version": "2.1.1",
+  "date": "2026-12-06",
+  "headline": {
+    "hu": "Belépés, órarend és hitelesítő: sok minden szebb és gyorsabb lett.",
+    "en": "Sign-in, timetable and authenticator: a lot got nicer and faster."
+  },
+  "slides": [
+    {
+      "icon": "lock",
+      "title": { "hu": "ELTE Q-tér és automatikus 2FA", "en": "ELTE Q-ter and automatic 2FA" },
+      "body": {
+        "hu": "Az ELTE-s belépés most már működik, a kétlépcsős kódot pedig az app magától kitölti. Több képzés között is válthatsz.",
+        "en": "ELTE sign-in works now and the app fills in the two-factor code for you. You can also switch between several trainings."
+      }
+    },
+    {
+      "icon": "calendar",
+      "title": { "hu": "Hétvégi órarend és megosztás", "en": "Weekend timetable and sharing" },
+      "body": {
+        "hu": "A hétvégi órák is megjelennek. Az órarendet naptárba szinkronizálhatod, képként megoszthatod, és órák alatt a csendes mód is bekapcsol.",
+        "en": "Weekend classes show up too. Sync the timetable to your calendar, share it as an image, and silent mode kicks in during classes."
+      }
+    },
+    {
+      "icon": "lock",
+      "title": { "hu": "Beépített hitelesítő", "en": "Built-in authenticator" },
+      "body": {
+        "hu": "Egy külön oldalon kezelheted a TOTP kódokat. Ha lejár a munkamenet és nincs mentett kulcs, az app rákérdez a kódra.",
+        "en": "Manage your TOTP codes on a dedicated page. If a session expires and no secret is saved, the app asks for the code."
+      }
+    },
+    {
+      "icon": "fix",
+      "title": { "hu": "Stabilabb működés", "en": "More stable" },
+      "body": {
+        "hu": "Javítottuk az első indítást, az értesítéseket és a gyorsítótárat.",
+        "en": "We fixed first launch, notifications and caching."
+      }
+    }
+  ]
+}
