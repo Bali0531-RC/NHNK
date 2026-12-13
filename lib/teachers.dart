@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'API/api_coms.dart' as api;
+import 'Misc/text_search.dart';
 import 'storage.dart';
 
 class TeacherContact {
@@ -99,16 +100,7 @@ class TeachersDirectory {
   }
 
   /// Lower case without Hungarian accents, so "szabo" finds "Szabó".
-  static String fold(String text) {
-    const from = 'áéíóöőúüű';
-    const to = 'aeiooouuu';
-    final buf = StringBuffer();
-    for (final ch in text.toLowerCase().split('')) {
-      final i = from.indexOf(ch);
-      buf.write(i >= 0 ? to[i] : ch);
-    }
-    return buf.toString();
-  }
+  static String fold(String text) => TextSearch.fold(text);
 
   /// The number to dial: an extension after "/", "(" or "mellék" is not part of it
   /// ("+36 1 372-2500 / 8405" dials +3613722500, not +36137225008405).

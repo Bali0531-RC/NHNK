@@ -48,6 +48,7 @@ import '../Misc/average_calculator.dart';
 import '../Misc/offline_notice.dart';
 import '../Misc/popup.dart';
 import 'package:nhnk/platform_support.dart';
+import '../Misc/text_search.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class HomePage extends StatefulWidget{
@@ -1673,14 +1674,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     mailList.add(
         const Padding(padding: EdgeInsets.only(top: 10))
     );
-    final q = mailSearchQuery.trim().toLowerCase();
+    final q = TextSearch.fold(mailSearchQuery.trim());
     final cutoffMs = mailDateDays > 0
         ? DateTime.now().subtract(Duration(days: mailDateDays)).millisecondsSinceEpoch
         : 0;
     final filtered = mailEntries.where((item) {
       if (q.isNotEmpty &&
-          !item.subject.toLowerCase().contains(q) &&
-          !item.senderName.toLowerCase().contains(q)) {
+          !TextSearch.matches(item.subject, q, queryFolded: true) &&
+          !TextSearch.matches(item.senderName, q, queryFolded: true)) {
         return false;
       }
       if (mailReadFilter == 1 && item.isRead) return false;

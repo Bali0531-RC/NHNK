@@ -23,6 +23,7 @@ import '../storage.dart';
 import 'main_page.dart' as main_page;
 import 'onboarding/onboarding_shell.dart';
 import 'onboarding/onboarding_steps.dart' as onboarding;
+import '../Misc/text_search.dart';
 import '../Misc/popup.dart';
 
 class SetupPageInstituteSelection extends StatefulWidget{
@@ -317,7 +318,7 @@ class _SetupPageInstituteSelectionState extends State<SetupPageInstituteSelectio
                                 setState(() {
                                   _filteredValues.clear();
                                   for(var item in _institutes){
-                                    if(item.Name.toLowerCase().contains(value.toLowerCase())){
+                                    if(TextSearch.matches(item.Name, value)){
                                       _filteredValues.add(item.Name);
                                     }
                                   }
