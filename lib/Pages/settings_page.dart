@@ -9,6 +9,7 @@ import '../API/totp.dart';
 import '../background_worker.dart';
 import '../biometric_lock.dart';
 import '../class_silence.dart';
+import '../API/neptun_feed.dart';
 import '../colors.dart';
 import '../exam_center.dart';
 import '../haptics.dart';
@@ -748,6 +749,19 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               await BackgroundWorker.sync();
               if(mounted) setState(() {});
             },
+          ),
+          FutureBuilder<bool>(
+            future: NeptunFeed.isEnabled(),
+            builder: (context, snap) => SwitchListTile(
+              title: Text(_t('Neptun hírek és feladatok a Közelgő oldalon', 'Neptun news & tasks in Upcoming'), style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+              activeThumbColor: AppColors.getTheme().secondary,
+              value: snap.data ?? true,
+              onChanged: (b) async {
+                AppHaptics.lightImpact();
+                await NeptunFeed.setEnabled(b);
+                if (mounted) setState(() {});
+              },
+            ),
           ),
           if(BackgroundWorker.isSupported)
             ListTile(

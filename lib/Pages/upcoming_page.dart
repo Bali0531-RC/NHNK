@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../API/api_coms.dart' as api;
+import '../API/neptun_feed.dart';
+import '../storage.dart' show DataCache;
+import 'questionnaires_page.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
@@ -30,15 +35,19 @@ class _Item {
   final String subtitle;
   final _Kind kind;
   final ManualExam? manualExam;
+  final FeedTask? feedTask;
 
-  _Item(this.when, this.until, this.title, this.subtitle, this.kind, {this.manualExam});
+  _Item(this.when, this.until, this.title, this.subtitle, this.kind, {this.manualExam, this.feedTask});
 }
 
-enum _Kind { exam, task, period }
+enum _Kind { exam, task, period, neptunTask }
 
 class _UpcomingPageState extends State<UpcomingPage> {
   List<_Item> _items = [];
   List<OfferedGrade> _offered = [];
+  List<FeedNews> _news = [];
+  Set<String> _seenNews = {};
+  bool _newsExpanded = true;
   bool _loading = true;
 
   @override
@@ -105,6 +114,20 @@ class _UpcomingPageState extends State<UpcomingPage> {
       ));
     }
 
+    var news = <FeedNews>[];
+    if (await NeptunFeed.isEnabled()) {
+      try {
+        final feed = await NeptunFeed.fetch();
+        news = feed.news;
+        for (final t in NeptunFeed.upcomingTasks(feed.tasks, now)) {
+          items.add(_Item(t.deadline!, null, t.name,
+              t.isQuestionnaire ? _t('Kérdőív', 'Questionnaire') : '', _Kind.neptunTask,
+              feedTask: t));
+        }
+      } catch (_) {}
+    }
+    final seen = await NeptunFeed.seenNews();
+
     items.sort((a, b) => a.when.compareTo(b.when));
 
     var offered = <OfferedGrade>[];
@@ -118,6 +141,8 @@ class _UpcomingPageState extends State<UpcomingPage> {
 
     if (!mounted) return;
     setState(() {
+      _news = news;
+      _seenNews = seen;
       _items = items;
       _offered = offered;
       _loading = false;
@@ -133,6 +158,107 @@ class _UpcomingPageState extends State<UpcomingPage> {
     if (changed == true) {
       _load(force: false);
     }
+  }
+
+  Future<void> _openFeedTask(FeedTask task) async {
+    AppHaptics.lightImpact();
+    if (task.isQuestionnaire) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const QuestionnairesPage()));
+      return;
+    }
+    final rawUrl = (DataCache.getInstituteUrl() ?? '').trim();
+    if (rawUrl.isEmpty) return;
+    final clean = rawUrl.replaceAll(RegExp(r'/MobileService\.svc$', caseSensitive: false), '');
+    final uri = Uri.tryParse(clean);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _openNews(FeedNews n) async {
+    AppHaptics.lightImpact();
+    setState(() => _seenNews = {..._seenNews, n.id});
+    await NeptunFeed.markSeen(n.id);
+    if (!mounted) return;
+    final theme = AppColors.getTheme();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: theme.rootBackground,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        builder: (_, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          children: [
+            Text(n.title, style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18)),
+            if (n.date != null) ...[
+              const SizedBox(height: 4),
+              Text(_dateLabel(n.date!), style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
+            ],
+            const SizedBox(height: 14),
+            SelectableText(n.body, style: TextStyle(color: theme.textColor, fontSize: 14, height: 1.5)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNews(AppPalette theme) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: theme.secondary.withValues(alpha: 0.06),
+        border: Border.all(color: theme.secondary.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(AppRadius.medium),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.medium),
+            onTap: () {
+              AppHaptics.lightImpact();
+              setState(() => _newsExpanded = !_newsExpanded);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(children: [
+                Icon(Icons.newspaper_rounded, color: theme.secondary, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(_t('Hírek', 'News'),
+                        style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700, fontSize: 15))),
+                Icon(_newsExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    color: AppColors.mutedText(0.5)),
+              ]),
+            ),
+          ),
+          if (_newsExpanded)
+            for (final n in _news)
+              ListTile(
+                dense: true,
+                onTap: () => _openNews(n),
+                leading: _seenNews.contains(n.id)
+                    ? const SizedBox(width: 10)
+                    : Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(color: theme.secondary, shape: BoxShape.circle)),
+                title: Text(n.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: theme.textColor,
+                        fontWeight: _seenNews.contains(n.id) ? FontWeight.w500 : FontWeight.w700)),
+                subtitle: n.date == null
+                    ? null
+                    : Text(_dateLabel(n.date!), style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
+              ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -177,7 +303,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       ),
       body: _loading
           ? Center(child: CircularProgressIndicator(color: theme.secondary))
-          : _items.isEmpty && _offered.isEmpty
+          : _items.isEmpty && _offered.isEmpty && _news.isEmpty
               ? _buildEmpty(theme)
               : _buildList(theme),
     );
@@ -230,6 +356,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
         if (_offered.isNotEmpty) _buildOffered(theme),
+        if (_news.isNotEmpty) _buildNews(theme),
         for (final entry in groups.entries) ...[
           Padding(
             padding: const EdgeInsets.only(left: 4, top: 8, bottom: 10),
@@ -316,7 +443,11 @@ class _UpcomingPageState extends State<UpcomingPage> {
         value: '$count, ${_dateLabel(item.when)}',
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.medium),
-          onTap: item.manualExam == null ? null : () => _openManualExam(item.manualExam),
+          onTap: item.feedTask != null
+              ? () => _openFeedTask(item.feedTask!)
+              : item.manualExam == null
+                  ? null
+                  : () => _openManualExam(item.manualExam),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
@@ -392,6 +523,8 @@ class _UpcomingPageState extends State<UpcomingPage> {
         return Icons.assignment_turned_in_rounded;
       case _Kind.period:
         return Icons.event_note_rounded;
+      case _Kind.neptunTask:
+        return Icons.checklist_rounded;
     }
   }
 
@@ -403,6 +536,8 @@ class _UpcomingPageState extends State<UpcomingPage> {
         return _t('határidő', 'deadline');
       case _Kind.period:
         return _t('időszak', 'period');
+      case _Kind.neptunTask:
+        return _t('Feladat', 'Task');
     }
   }
 
