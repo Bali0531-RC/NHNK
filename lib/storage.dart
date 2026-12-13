@@ -242,6 +242,7 @@ class DataCache{
   late bool? _persistentSetting_showMailNotifications = true;
   /// Background check of watched exam dates (seat freed / new date); only works when a watch exists.
   late bool _persistentSetting_examSeatWatch = true;
+  late bool? _persistentSetting_showOfferedGradeNotifications = true;
   late bool _hasAcceptedTerms = false;
   /// Minutes between background grade checks; 0 disables it.
   late int _persistentSetting_backgroundGradeCheckMinutes = 60;
@@ -365,6 +366,9 @@ class DataCache{
     if(tmp == null){
       _persistentSetting_showGradeNotifications = true;
     }
+
+    tmp = await getInt('SETTING_IsNeedOfferedGradeNotifications');
+    _persistentSetting_showOfferedGradeNotifications = tmp == null || tmp != 0;
 
     tmp = await getInt('SETTING_IsNeedMailNotifications');
     _persistentSetting_showMailNotifications = tmp != null && tmp != 0;
@@ -836,6 +840,12 @@ class DataCache{
   static Future<void> setNeedGradeNotifications(int? value) async{
     _instance._persistentSetting_showGradeNotifications = value != null && value != 0;
     await saveInt('SETTING_IsNeedGradeNotifications', value ?? 1);
+  }
+
+  static bool? getNeedOfferedGradeNotifications(){return _instance._persistentSetting_showOfferedGradeNotifications;}
+  static Future<void> setNeedOfferedGradeNotifications(int? value) async{
+    _instance._persistentSetting_showOfferedGradeNotifications = value != null && value != 0;
+    await saveInt('SETTING_IsNeedOfferedGradeNotifications', value ?? 1);
   }
 
   static bool? getNeedMailNotifications(){return _instance._persistentSetting_showMailNotifications;}

@@ -17,6 +17,7 @@ import '../local_backup.dart';
 import '../local_file_actions.dart';
 import '../native_calendar_sync.dart';
 import '../notifications.dart';
+import '../offered_grades.dart';
 import '../power_settings.dart';
 import '../storage.dart';
 import '../timetable_sync.dart';
@@ -101,7 +102,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   /// The background job serves both alert types, so it stays relevant while either is on.
   bool get _wantsAnyAlert =>
-      (DataCache.getNeedGradeNotifications() ?? true) || (DataCache.getNeedMailNotifications() ?? true)
+      (DataCache.getNeedGradeNotifications() ?? true) || (DataCache.getNeedOfferedGradeNotifications() ?? true) || (DataCache.getNeedMailNotifications() ?? true)
       || (DataCache.getExamSeatWatch() && _hasExamWatches);
 
     bool get _needsBackgroundWork => _hasWidgets
@@ -705,6 +706,19 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               DataCache.setNeedGradeNotifications(b ? 1 : 0);
               BackgroundWorker.sync();
               setState(() {});
+            },
+          ),
+          SwitchListTile(
+            title: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Megajánlott jegyek értesítése' : 'Offered grade alerts', style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+            subtitle: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Értesítés, ha egy oktató jegyet ajánl meg, amit el kell fogadnod a Neptunban.' : 'Get notified when a teacher offers a grade you have to accept in Neptun.', style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: .6), fontSize: 12)),
+            activeThumbColor: AppColors.getTheme().secondary,
+            value: DataCache.getNeedOfferedGradeNotifications() ?? true,
+            onChanged: (b) async {
+              AppHaptics.lightImpact();
+              await DataCache.setNeedOfferedGradeNotifications(b ? 1 : 0);
+              if (b) await OfferedGrades.resetSeen();
+              BackgroundWorker.sync();
+              if (mounted) setState(() {});
             },
           ),
           SwitchListTile(

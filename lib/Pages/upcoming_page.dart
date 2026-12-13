@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../API/api_coms.dart' as api;
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../manual_exams.dart';
+import '../offered_grades.dart';
+import '../storage.dart' as storage;
 import 'manual_exam_page.dart';
 
 /// Everything with a date attached, in one place.
@@ -35,6 +38,7 @@ enum _Kind { exam, task, period }
 
 class _UpcomingPageState extends State<UpcomingPage> {
   List<_Item> _items = [];
+  List<OfferedGrade> _offered = [];
   bool _loading = true;
 
   @override
@@ -103,9 +107,19 @@ class _UpcomingPageState extends State<UpcomingPage> {
 
     items.sort((a, b) => a.when.compareTo(b.when));
 
+    var offered = <OfferedGrade>[];
+    if (storage.DataCache.getNeedOfferedGradeNotifications() ?? true) {
+      try {
+        offered = await OfferedGrades.fetch();
+      } catch (_) {
+        offered = await OfferedGrades.readCached();
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _items = items;
+      _offered = offered;
       _loading = false;
     });
   }
@@ -163,7 +177,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       ),
       body: _loading
           ? Center(child: CircularProgressIndicator(color: theme.secondary))
-          : _items.isEmpty
+          : _items.isEmpty && _offered.isEmpty
               ? _buildEmpty(theme)
               : _buildList(theme),
     );
@@ -215,6 +229,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
+        if (_offered.isNotEmpty) _buildOffered(theme),
         for (final entry in groups.entries) ...[
           Padding(
             padding: const EdgeInsets.only(left: 4, top: 8, bottom: 10),
@@ -227,6 +242,65 @@ class _UpcomingPageState extends State<UpcomingPage> {
           ...entry.value.map((i) => _buildCard(theme, i, today)),
         ],
       ],
+    );
+  }
+
+  Future<void> _openInNeptun() async {
+    final rawUrl = (storage.DataCache.getInstituteUrl() ?? '').trim();
+    if (rawUrl.isEmpty) return;
+    final clean = rawUrl.replaceAll(RegExp(r'/MobileService\.svc$', caseSensitive: false), '');
+    final uri = Uri.tryParse(clean);
+    if (uri == null) return;
+    AppHaptics.lightImpact();
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Widget _buildOffered(AppPalette theme) {
+    final colour = Colors.amber.shade600;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14, top: 4),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colour.withValues(alpha: 0.10),
+          border: Border.all(color: colour.withValues(alpha: 0.6), width: 1.5),
+          borderRadius: BorderRadius.circular(AppRadius.medium),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.grade_rounded, color: colour, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _t('Megajánlott jegy – döntened kell', 'Offered grade – your decision needed'),
+                  style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            for (final g in _offered)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  OfferedGrades.formatMessage(g, hu: _hu),
+                  style: TextStyle(color: theme.textColor, fontSize: 13.5, height: 1.4),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: _openInNeptun,
+                style: FilledButton.styleFrom(backgroundColor: colour, foregroundColor: Colors.black),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(_t('Megnyitás a Neptunban', 'Open in Neptun')),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -38,6 +38,7 @@ void main() {
     await storage.DataCache.setNeedClassNotifications(1);
     await storage.DataCache.setNeedGradeNotifications(0);
     await storage.DataCache.setNeedMailNotifications(0);
+    await storage.DataCache.setNeedOfferedGradeNotifications(0);
     await storage.DataCache.setBackgroundGradeCheckMinutes(60);
     await storage.DataCache.setClassReminderMinutes([10, 0]);
     calls.clear();

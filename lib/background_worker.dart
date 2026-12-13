@@ -9,6 +9,7 @@ import 'package:workmanager/workmanager.dart';
 import 'API/api_coms.dart' as api;
 import 'exam_center.dart';
 import 'grade_alerts.dart';
+import 'offered_grades.dart';
 import 'language.dart';
 import 'mail_alerts.dart';
 import 'neptun_outage_watch.dart';
@@ -73,6 +74,7 @@ void backgroundCallbackDispatcher() {
       // Exam watches only cost a request when the user actually set one up.
       final wantsExamWatch = await BackgroundWorker.examWatchActive();
       if (!(storage.DataCache.getNeedGradeNotifications() ?? true) &&
+          !(storage.DataCache.getNeedOfferedGradeNotifications() ?? true) &&
           !(storage.DataCache.getNeedMailNotifications() ?? true) &&
           !wantsExamWatch) {
         return true;
@@ -102,6 +104,15 @@ void backgroundCallbackDispatcher() {
         } catch (error) {
           success = false;
           debug.log('Background grade check failed (${error.runtimeType})');
+        }
+      }
+
+      if (storage.DataCache.getNeedOfferedGradeNotifications() ?? true) {
+        try {
+          await OfferedGrades.checkAndNotify();
+        } catch (error) {
+          success = false;
+          debug.log('Background offered grade check failed (${error.runtimeType})');
         }
       }
 
@@ -199,6 +210,7 @@ class BackgroundWorker {
     final wanted = signedIn &&
         minutes > 0 &&
         ((storage.DataCache.getNeedGradeNotifications() ?? true) ||
+            (storage.DataCache.getNeedOfferedGradeNotifications() ?? true) ||
             (storage.DataCache.getNeedMailNotifications() ?? true) ||
             await examWatchActive()) &&
         !(storage.DataCache.getIsDemoAccount() ?? false) &&
