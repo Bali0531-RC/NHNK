@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../colors.dart';
 import '../haptics.dart';
 import '../language.dart';
+import '../storage.dart' show DataCache;
 import '../subject_graph.dart';
+import 'semester_planner_page.dart';
 
 class SubjectGraphPage extends StatefulWidget {
   final List<GraphSubject>? initialSubjects;
@@ -652,6 +654,23 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
           style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 20),
         ),
         actions: [
+          if (DataCache.getShowSemesterPlanner())
+            IconButton(
+              tooltip: _t('Félév tervező', 'Semester planner'),
+              icon: Icon(Icons.edit_calendar_rounded, color: theme.secondary),
+              onPressed: () {
+                AppHaptics.lightImpact();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SemesterPlannerPage(
+                      graphSubjects: _subjects,
+                      isDemo: _isDemo,
+                    ),
+                  ),
+                );
+              },
+            ),
           if (_selectedCode != null)
             IconButton(
               tooltip: _t('Kijelölés törlése', 'Clear selection'),

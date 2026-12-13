@@ -678,19 +678,25 @@ class SubjectGraphRepository {
   /// (and answers 400 without `subjectType` and `termId`); the lines come from
   /// `SchedulableSubjects` filtered to that curriculum, subject type 1
   /// ("Mintatantervi"). Observed on Pannon, 2026-12.
+  ///
+  /// [termId] is a `SubjectApplication/Terms` value; without it the actual term
+  /// (`isActualTerm`) is used.
   static Future<List<dynamic>> fetchCurriculumSubjects(
     Future<dynamic> Function(String path) getData, {
     String? curriculumTemplateId,
+    String? termId,
   }) async {
-    final terms = await getData('SubjectApplication/Terms');
-    if (terms is! List || terms.isEmpty) return const [];
-    final termMaps = terms.whereType<Map>().toList();
-    if (termMaps.isEmpty) return const [];
-    final actual = termMaps.firstWhere(
-      (t) => _bool(t['isActualTerm']),
-      orElse: () => termMaps.first,
-    );
-    final termId = _str(actual['value']);
+    if (termId == null || termId.isEmpty) {
+      final terms = await getData('SubjectApplication/Terms');
+      if (terms is! List || terms.isEmpty) return const [];
+      final termMaps = terms.whereType<Map>().toList();
+      if (termMaps.isEmpty) return const [];
+      final actual = termMaps.firstWhere(
+        (t) => _bool(t['isActualTerm']),
+        orElse: () => termMaps.first,
+      );
+      termId = _str(actual['value']);
+    }
     if (termId.isEmpty) return const [];
 
     var templateId = curriculumTemplateId;

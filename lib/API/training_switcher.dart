@@ -325,7 +325,8 @@ class TrainingSwitcher {
       await prefs.remove(k);
     }
     for (final k in prefs.getKeys().toList()) {
-      if (k.startsWith('TermCache_')) {
+      // The planner's terms, subjects and courses belong to the training too.
+      if (k.startsWith('TermCache_') || k.startsWith('SemesterPlanner_')) {
         await prefs.remove(k);
       }
     }

@@ -160,6 +160,7 @@ class DataCache{
     await setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
     await setBiometricLockEnabled(_persistentSetting_biometricLock);
     await setShowTimetableShareButton(_persistentSetting_showTimetableShareButton);
+    await setShowSemesterPlanner(_persistentSetting_showSemesterPlanner);
     await setClassSilenceEnabled(_persistentSetting_classSilenceEnabled);
     await setClassSilenceMode(_persistentSetting_classSilenceMode);
     await setNativeCalendarSyncEnabled(_persistentSetting_nativeCalendarSyncEnabled);
@@ -264,6 +265,7 @@ class DataCache{
   late bool _persistentSetting_alwaysShowPayments = false;
   late bool _persistentSetting_biometricLock = true;
   late bool _persistentSetting_showTimetableShareButton = true;
+  late bool _persistentSetting_showSemesterPlanner = true;
   late bool _persistentSetting_classSilenceEnabled = false;
   late String _persistentSetting_classSilenceMode = 'vibrate';
   late bool _persistentSetting_nativeCalendarSyncEnabled = false;
@@ -398,6 +400,8 @@ class DataCache{
     _persistentSetting_biometricLock = (await getInt('SETTING_BiometricLock') ?? 1) != 0;
     _persistentSetting_showTimetableShareButton =
         (await getInt('SETTING_ShowTimetableShareButton') ?? 1) != 0;
+    _persistentSetting_showSemesterPlanner =
+        (await getInt('SETTING_ShowSemesterPlanner') ?? 1) != 0;
     _persistentSetting_classSilenceEnabled =
         (await getInt('SETTING_ClassSilenceEnabled') ?? 0) != 0;
     _persistentSetting_classSilenceMode =
@@ -915,6 +919,12 @@ class DataCache{
   static Future<void> setShowTimetableShareButton(bool value) async{
     _instance._persistentSetting_showTimetableShareButton = value;
     await saveInt('SETTING_ShowTimetableShareButton', value ? 1 : 0);
+  }
+
+  static bool getShowSemesterPlanner(){return _instance._persistentSetting_showSemesterPlanner;}
+  static Future<void> setShowSemesterPlanner(bool value) async{
+    _instance._persistentSetting_showSemesterPlanner = value;
+    await saveInt('SETTING_ShowSemesterPlanner', value ? 1 : 0);
   }
 
   static bool getClassSilenceEnabled(){return _instance._persistentSetting_classSilenceEnabled;}

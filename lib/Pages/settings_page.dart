@@ -1033,6 +1033,26 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            title: Text(
+              _t('Félév tervező', 'Semester planner'),
+              style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _t(
+                'Tervező gomb a Tárgygráf fejlécében: tárgyválasztás és ütközésmentes órarend-változatok a következő félévre.',
+                'Planner button on the Subject Graph header: pick subjects and get clash-free timetables for next term.',
+              ),
+              style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12),
+            ),
+            activeThumbColor: AppColors.getTheme().secondary,
+            value: DataCache.getShowSemesterPlanner(),
+            onChanged: (b) async {
+              AppHaptics.lightImpact();
+              await DataCache.setShowSemesterPlanner(b);
+              if (mounted) setState(() {});
+            },
+          ),
           ListTile(
             title: Text(
               _t('Órarend megosztása / Közös lyukasóra', 'Share timetable / Common free slots'),
