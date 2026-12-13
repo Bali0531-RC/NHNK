@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'API/api_coms.dart' as api;
+import 'home_widgets.dart';
 import 'language.dart';
 import 'notifications.dart';
 import 'storage.dart' as storage;
@@ -54,6 +55,7 @@ class GradeAlerts{
     }
     await storage.saveString('MarkbookCacheTime', DateTime.now().toString());
     await storage.DataCache.setHasCachedMarkbook(1);
+    await HomeWidgets.publishAverages();
   }
 
   /// Only subjects that were already known and whose grade actually moved, so a

@@ -9,6 +9,7 @@ import '../storage.dart' show DataCache;
 import 'questionnaires_page.dart';
 import '../colors.dart';
 import '../haptics.dart';
+import '../home_widgets.dart';
 import '../language.dart';
 import '../manual_exams.dart';
 import '../offered_grades.dart';
@@ -147,6 +148,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       _offered = offered;
       _loading = false;
     });
+    HomeWidgets.publishUpcoming();
   }
 
   Future<void> _openManualExam([ManualExam? existing]) async {

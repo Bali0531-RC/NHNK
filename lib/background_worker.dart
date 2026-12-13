@@ -9,6 +9,7 @@ import 'package:workmanager/workmanager.dart';
 import 'API/api_coms.dart' as api;
 import 'exam_center.dart';
 import 'grade_alerts.dart';
+import 'home_widgets.dart';
 import 'offered_grades.dart';
 import 'language.dart';
 import 'mail_alerts.dart';
@@ -68,7 +69,9 @@ void backgroundCallbackDispatcher() {
       if (task == _timetableTask) {
         if (!(storage.DataCache.getNeedClassNotifications() ?? true) &&
             !await TimetableSync.hasWidgets()) return true;
-        return await TimetableSync.refresh();
+        final refreshed = await TimetableSync.refresh();
+        await HomeWidgets.publishAll();
+        return refreshed;
       }
 
       // Exam watches only cost a request when the user actually set one up.
@@ -188,6 +191,7 @@ class BackgroundWorker {
     await NeptunOutageWatch.loadState();
     await _ensureInitialised();
     await HomeWidget.registerInteractivityCallback(onWidgetRefresh);
+    await HomeWidgets.publishAll();
     final signedIn = (storage.DataCache.getHasLogin() ?? false) &&
         !(storage.DataCache.getIsDemoAccount() ?? false) &&
         !(storage.DataCache.getHasICSFile() ?? false);

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:home_widget/home_widget.dart';
+import 'home_widgets.dart';
 import 'platform_support.dart';
 import 'startup_trace.dart';
 
@@ -113,8 +114,13 @@ class DataCache{
 
   static Future<void> _clearWidget() async{
     if(!AppPlatform.isAndroid) return;
-    await HomeWidget.saveWidgetData<String>('calendar_snapshot', null);
-    await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.TodayWidgetProvider');
+    try {
+      await HomeWidget.saveWidgetData<String>('calendar_snapshot', null);
+      await HomeWidget.updateWidget(qualifiedAndroidName: 'hu.bali0531.nhnk.app.TodayWidgetProvider');
+    } catch (_) {
+      // A missing widget channel must not abort a logout.
+    }
+    await HomeWidgets.clear();
   }
 
   Future<void> _localWipe() async{

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../API/api_coms.dart' as api;
 import '../colors.dart';
+import '../home_widgets.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../storage.dart';
@@ -42,6 +43,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
       _semesters = data;
       _loading = false;
     });
+    if (data.isNotEmpty) {
+      HomeWidgets.rememberCumulativeCredits(
+          data.fold(0, (a, s) => a + s.completedCredits));
+    }
 
     // Asked for after the page has drawn: the ring falls back to the last known
     // answer, so a slow or missing response never holds up the statistics.

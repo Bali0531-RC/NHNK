@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_averages_label">Átlag és kreditek</string>
+    <string name="widget_averages_description">A jelenlegi félév súlyozott átlaga, kreditindexe és kreditjei.</string>
+    <string name="widget_upcoming_label">Közelgő</string>
+    <string name="widget_upcoming_description">A következő vizsgáid, határidőid és saját ZH-id visszaszámlálóval.</string>
+</resources>

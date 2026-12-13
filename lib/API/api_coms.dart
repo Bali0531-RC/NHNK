@@ -1068,6 +1068,27 @@ class CalendarRequest {
     return restored;
   }
 
+  /// Cache-only view for the home-screen widget: ignores the TTL and the network,
+  /// and adds whatever exams the saved timetable weeks already hold.
+  static Future<List<CalendarEntry>> readCachedUpcoming() async{
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final out = <CalendarEntry>[];
+    final seen = <String>{};
+    for(final key in [_upcomingKey, 'BackgroundCalendarEntries']){
+      for(final line in await storage.getStringList(key) ?? const <String>[]){
+        try{
+          final e = CalendarEntry('0', '0', 'NULL', 'NULL', false).fillWithExisting(line);
+          if((e.isExam || e.isTask) && e.startEpoch > now && seen.add('${e.startEpoch}|${e.title}')){
+            out.add(e);
+          }
+        }
+        catch(_){ }
+      }
+    }
+    out.sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
+    return out;
+  }
+
   static Future<void> _writePersistedUpcoming(List<CalendarEntry> entries) async{
     await storage.saveStringList(_upcomingKey, [for(final e in entries) e.toString()]);
     await storage.saveInt(_upcomingTimeKey, DateTime.now().millisecondsSinceEpoch);

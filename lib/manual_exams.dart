@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'API/api_coms.dart' as api;
+import 'home_widgets.dart';
 import 'language.dart';
 import 'notifications.dart';
 import 'platform_support.dart';
@@ -112,6 +113,7 @@ class ManualExams {
     }
     _items.sort((a, b) => a.dateMs.compareTo(b.dateMs));
     await _persist();
+    await HomeWidgets.publishUpcoming();
     if (reschedule) {
       await rescheduleNotifications();
     }
@@ -122,6 +124,7 @@ class ManualExams {
     final removed = _items.where((e) => e.id == id).toList();
     _items.removeWhere((e) => e.id == id);
     await _persist();
+    await HomeWidgets.publishUpcoming();
     if (!AppPlatform.isWeb) {
       final stillReferenced = _items.expand((e) => e.photoPaths).toSet();
       for (final exam in removed) {
