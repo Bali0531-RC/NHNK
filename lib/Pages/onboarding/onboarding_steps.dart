@@ -9,6 +9,8 @@ import '../../colors.dart';
 import '../../haptics.dart';
 import '../../language.dart';
 import '../../storage.dart' as storage;
+import '../../accounts.dart';
+import '../../Misc/account_switcher.dart';
 import '../main_page.dart' as main_page;
 import '../setup_page.dart' as setup_page;
 import 'institute_search.dart';
@@ -388,6 +390,9 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
   bool _loading = true;
   bool _failed = false;
 
+  /// Accounts parked by "Add account" or kept by a logout; one tap brings one back.
+  List<SavedAccount> _saved = const [];
+
   /// Rendering every institution at once makes the step scroll forever, and the
   /// search box is the point of the screen.
   static const int _maxRows = 60;
@@ -409,7 +414,14 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
     super.dispose();
   }
 
+  Future<void> _loadSaved() async {
+    if (!AccountStore.isSupported) return;
+    final saved = await AccountStore.others();
+    if (mounted) setState(() => _saved = saved);
+  }
+
   Future<void> _load() async {
+    _loadSaved();
     // The login step prefills from these, so they have to be populated before it opens.
     setup_page.PageDTO.username = storage.DataCache.getUsername() ?? '';
     setup_page.PageDTO.password = await storage.DataCache.getPassword() ?? '';
@@ -575,6 +587,26 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_saved.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(_t('Mentett fiókok', 'Saved accounts'),
+                  style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+            for (final account in _saved)
+              AccountTile(
+                account: account,
+                onTap: () => switchToAccount(context, account),
+                onForget: () async {
+                  if (await forgetAccount(context, account)) _loadSaved();
+                },
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+              child: Text(_t('Vagy egy új fiók', 'Or a new account'),
+                  style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+          ],
           _searchField(),
           const SizedBox(height: 16),
           if (_loading)

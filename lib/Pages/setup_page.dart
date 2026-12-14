@@ -14,6 +14,7 @@ import 'package:nhnk/language.dart';
 import '../API/api_coms.dart' as api;
 import '../Misc/custom_snackbar.dart';
 import '../biometric_lock.dart';
+import '../accounts.dart';
 import '../storage.dart' as storage;
 import '../storage.dart';
 import 'main_page.dart' as main_page;
@@ -280,6 +281,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
 
   Future<void> _performFullCleanReset() async {
     AppHaptics.lightImpact();
+    await AccountStore.deleteAllData();
     await storage.DataCache.fullCleanReset();
     PageDTO.institutes = null;
     PageDTO.selected = null;

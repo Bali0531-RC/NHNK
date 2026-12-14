@@ -19,6 +19,7 @@ import 'package:nhnk/notifications.dart';
 import 'package:nhnk/Misc/emojirich_text.dart';
 import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
+import '../accounts.dart';
 import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
 import '../Misc/whats_new_service.dart';
@@ -614,6 +615,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   void userUnavailableAccountLogout(){
     Future.delayed(Duration.zero, ()async{
+      // Other saved accounts are not affected by this one becoming unavailable.
+      if (AccountStore.isSupported && (await AccountStore.others()).isNotEmpty) {
+        await AccountStore.logoutActiveKeepOthers();
+        return;
+      }
+      await AccountStore.deleteAllData();
       await storage.DataCache.fullCleanReset();
       await AppNotifications.cancelScheduledNotifs();
     }).whenComplete((){

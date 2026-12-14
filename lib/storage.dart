@@ -616,6 +616,11 @@ class DataCache{
     }
   }
 
+  /// For lib/accounts.dart: saved accounts live in the same encrypted store as the
+  /// active login, and go with it on logout.
+  static Future<String?> readSecure(String key) => _safeReadSecure(key);
+  static Future<void> writeSecure(String key, String? value) => _safeWriteSecure(key, value);
+
   static Future<String?> _safeReadSecure(String key) async {
     try {
       return await _secureStorage.read(key: key);

@@ -1,0 +1,42 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nhnk/accounts.dart';
+
+void main() {
+  group('SavedAccount', () {
+    test('round-trips through JSON, optional values included', () {
+      const account = SavedAccount(
+        username: 'ABC123',
+        password: 'secret',
+        instituteUrl: 'https://neptun.example.hu/hallgato',
+        fallbackUrls: ['https://neptun2.example.hu/hallgato'],
+        isModernApi: true,
+        deviceCookie: 'cookie',
+      );
+      final back = SavedAccount.fromJson(account.toJson())!;
+      expect(back.username, 'ABC123');
+      expect(back.password, 'secret');
+      expect(back.fallbackUrls, ['https://neptun2.example.hu/hallgato']);
+      expect(back.isModernApi, isTrue);
+      expect(back.deviceCookie, 'cookie');
+      expect(back.accessToken, isNull);
+    });
+
+    test('leaves empty optional values out of the JSON', () {
+      const account = SavedAccount(username: 'A', password: 'p', instituteUrl: 'https://x.hu/h', totpSecret: '');
+      expect(account.toJson().containsKey('totpSecret'), isFalse);
+    });
+
+    test('rejects entries without credentials or address', () {
+      expect(SavedAccount.fromJson({'username': 'A', 'password': '', 'instituteUrl': 'https://x.hu'}), isNull);
+      expect(SavedAccount.fromJson({'username': 'A', 'password': 'p'}), isNull);
+      expect(SavedAccount.fromJson('not a map'), isNull);
+    });
+
+    test('one id per Neptun code and server, whatever the letter case', () {
+      const a = SavedAccount(username: 'abc123', password: 'p', instituteUrl: 'https://Neptun.Example.hu/hallgato');
+      const b = SavedAccount(username: 'ABC123', password: 'q', instituteUrl: 'https://neptun.example.hu/other');
+      expect(a.id, b.id);
+      expect(a.host, 'neptun.example.hu');
+    });
+  });
+}

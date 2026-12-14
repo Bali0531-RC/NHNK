@@ -29,6 +29,8 @@ import '../biometric_lock.dart';
 import '../class_silence.dart';
 import '../native_calendar_sync.dart';
 import '../neptun_outage_watch.dart';
+import '../accounts.dart';
+import 'account_switcher.dart';
 import 'package:nhnk/platform_support.dart';
 
 class AppDrawer extends StatelessWidget {
@@ -319,15 +321,38 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
 
-            // --- bottom (logout) ---
+            // --- bottom (accounts, logout) ---
             Divider(color: theme.textColor.withValues(alpha: 0.1)),
+            if (AccountStore.isSupported)
+              ListTile(
+                leading: Icon(Icons.switch_account_rounded, color: theme.textColor),
+                title: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Fiókváltás' : 'Switch account',
+                    style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600)),
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  final host = Navigator.of(context).context;
+                  Navigator.pop(context);
+                  showAccountSwitcher(host);
+                },
+              ),
             ListTile(
               leading: Icon(Icons.logout_rounded, color: AppColors.getTheme().errorRed),
               title: Text(AppStrings.getLanguagePack().topmenu_buttons_Logout, style: TextStyle(color: AppColors.getTheme().errorRed, fontWeight: FontWeight.w700)),
               onTap: () async {
                 AppHaptics.lightImpact();
                 final nav = Navigator.of(context);
+                // With other saved accounts, logout only drops this one; they stay
+                // reachable from the sign-in screen.
+                if (AccountStore.isSupported && (await AccountStore.others()).isNotEmpty) {
+                  await AccountStore.logoutActiveKeepOthers();
+                  nav.pushAndRemoveUntil(
+                    MaterialPageRoute(builder: (context) => const root_page.Splitter()),
+                    (route) => false,
+                  );
+                  return;
+                }
                 BiometricLock.resetSession();
+                await AccountStore.deleteAllData();
                 await storage.DataCache.fullCleanReset();
                 await AppNotifications.cancelScheduledNotifs();
                 await BackgroundWorker.cancel();

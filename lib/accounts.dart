@@ -1,0 +1,297 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'API/training_switcher.dart';
+import 'background_worker.dart';
+import 'biometric_lock.dart';
+import 'class_silence.dart';
+import 'local_backup.dart';
+import 'manual_exams.dart';
+import 'native_calendar_sync.dart';
+import 'neptun_outage_watch.dart';
+import 'notifications.dart';
+import 'platform_support.dart';
+import 'startup_trace.dart';
+import 'storage.dart' as storage;
+
+/// A login kept on this phone besides the active one.
+class SavedAccount {
+  final String username;
+  final String password;
+  final String instituteUrl;
+  final List<String> fallbackUrls;
+  final bool isModernApi;
+  final String? totpSecret;
+
+  /// The session and the "trusted device" cookie, so switching back neither logs in
+  /// from scratch nor asks for a 2FA code again.
+  final String? accessToken;
+  final String? refreshToken;
+  final String? sessionCookie;
+  final String? deviceCookie;
+
+  const SavedAccount({
+    required this.username,
+    required this.password,
+    required this.instituteUrl,
+    this.fallbackUrls = const [],
+    this.isModernApi = false,
+    this.totpSecret,
+    this.accessToken,
+    this.refreshToken,
+    this.sessionCookie,
+    this.deviceCookie,
+  });
+
+  /// One account per Neptun code and server.
+  String get id => '${username.toUpperCase()}@${host.toLowerCase()}';
+
+  String get host => Uri.tryParse(instituteUrl)?.host ?? instituteUrl;
+
+  Map<String, dynamic> toJson() => {
+        'username': username,
+        'password': password,
+        'instituteUrl': instituteUrl,
+        'fallbackUrls': fallbackUrls,
+        'isModernApi': isModernApi,
+        for (final e in {
+          'totpSecret': totpSecret,
+          'accessToken': accessToken,
+          'refreshToken': refreshToken,
+          'sessionCookie': sessionCookie,
+          'deviceCookie': deviceCookie,
+        }.entries)
+          if (e.value != null && e.value!.isNotEmpty) e.key: e.value,
+      };
+
+  static SavedAccount? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final username = raw['username'];
+    final password = raw['password'];
+    final url = raw['instituteUrl'];
+    if (username is! String || password is! String || url is! String) return null;
+    if (username.isEmpty || password.isEmpty || url.isEmpty) return null;
+    final fallbacks = raw['fallbackUrls'];
+    String? optional(String key) => raw[key] is String && (raw[key] as String).isNotEmpty ? raw[key] as String : null;
+    return SavedAccount(
+      username: username,
+      password: password,
+      instituteUrl: url,
+      fallbackUrls: fallbacks is List ? [for (final f in fallbacks) if (f is String) f] : const [],
+      isModernApi: raw['isModernApi'] == true,
+      totpSecret: optional('totpSecret'),
+      accessToken: optional('accessToken'),
+      refreshToken: optional('refreshToken'),
+      sessionCookie: optional('sessionCookie'),
+      deviceCookie: optional('deviceCookie'),
+    );
+  }
+}
+
+/// Several Neptun logins on one phone. Only one is active at a time: switching parks
+/// the active account (credentials in the encrypted store, its own data such as manual
+/// exams and hidden classes in a file) and brings the other one back. Settings are
+/// shared, so they carry over unchanged.
+class AccountStore {
+  static const _secureKey = 'nhnk_saved_accounts_v1';
+
+  /// Not on the web build, which has no encrypted store to keep a second password in.
+  static bool get isSupported => !AppPlatform.isWeb;
+
+  static Future<List<SavedAccount>> load() async {
+    final raw = await storage.DataCache.readSecure(_secureKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.map(SavedAccount.fromJson).whereType<SavedAccount>().toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> _write(List<SavedAccount> accounts) async {
+    await storage.DataCache.writeSecure(
+      _secureKey,
+      accounts.isEmpty ? null : jsonEncode([for (final a in accounts) a.toJson()]),
+    );
+  }
+
+  /// The active login, or null when there is none to park (demo, calendar file, broken).
+  static Future<SavedAccount?> current() async {
+    if (!(storage.DataCache.getHasLogin() ?? false)) return null;
+    if (storage.DataCache.getIsDemoAccount() ?? false) return null;
+    final username = (storage.DataCache.getUsername() ?? '').trim();
+    final password = (await storage.DataCache.getPassword() ?? '').trim();
+    final url = (storage.DataCache.getInstituteUrl() ?? '').trim();
+    if (username.isEmpty || password.isEmpty || url.isEmpty) return null;
+    return SavedAccount(
+      username: username,
+      password: password,
+      instituteUrl: url,
+      fallbackUrls: List.of(storage.DataCache.getInstituteFallbackUrls()),
+      isModernApi: storage.DataCache.getIsModernApi(),
+      totpSecret: await storage.DataCache.getTotpSecret(),
+      accessToken: await storage.DataCache.getAccessToken(),
+      refreshToken: await storage.DataCache.getRefreshToken(),
+      sessionCookie: await storage.DataCache.getSessionCookie(),
+      deviceCookie: await storage.DataCache.getDeviceCookie(username),
+    );
+  }
+
+  /// Saved accounts other than the active one.
+  static Future<List<SavedAccount>> others() async {
+    final active = await current();
+    final all = await load();
+    return [for (final a in all) if (a.id != active?.id) a];
+  }
+
+  static Future<File?> _dataFile(String id) async {
+    if (!isSupported) return null;
+    final docs = await getApplicationDocumentsDirectory();
+    final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9@._-]'), '_');
+    return File('${docs.path}/accounts/$safe.json');
+  }
+
+  /// Stores the active account and its data so it can come back later.
+  static Future<List<SavedAccount>> _parkCurrent() async {
+    final all = await load();
+    final active = await current();
+    if (active == null) return all;
+    final updated = [for (final a in all) if (a.id != active.id) a, active];
+    await _write(updated);
+    final payload = await LocalBackupService.collectCurrentData();
+    final file = await _dataFile(active.id);
+    if (file != null) {
+      await file.parent.create(recursive: true);
+      // Photos stay where they are on disk; their paths in the exams are enough.
+      final json = payload.toJson()..['photoPayloads'] = <String, String>{};
+      await file.writeAsString(jsonEncode(json), flush: true);
+    }
+    return updated;
+  }
+
+  /// Settings only, for an account that has no data of its own yet.
+  static LocalBackupPayload _settingsOnly(LocalBackupPayload from) => LocalBackupPayload(
+        schemaVersion: from.schemaVersion,
+        app: from.app,
+        exportedAt: from.exportedAt,
+        manualExams: const [],
+        photoPayloads: const {},
+        classEndOverrides: const {},
+        hiddenTitles: const [],
+        hiddenShowInWidget: from.hiddenShowInWidget,
+        downloadedThemes: from.downloadedThemes,
+        preferences: from.preferences,
+      );
+
+  /// What logout stops, so nothing of the old account keeps running or showing.
+  static Future<void> _stopAccountServices() async {
+    await AppNotifications.cancelScheduledNotifs();
+    await BackgroundWorker.cancel();
+    await ClassSilence.cancelAll(restoreIfActive: true);
+    await NativeCalendarSync.clear();
+    await NeptunOutageWatch.stopWatch();
+    TrainingSwitcher.invalidateCache();
+    NetTrace.clear();
+  }
+
+  /// Wipes the active account the way logout does, then puts back the saved list and
+  /// [restore] (settings, and the next account's own data when it has any).
+  static Future<void> _clearActive(List<SavedAccount> keep, LocalBackupPayload restore) async {
+    await _stopAccountServices();
+    await storage.DataCache.fullCleanReset();
+    await storage.DataCache.setHasAcceptedTerms(1);
+    await _write(keep);
+    await LocalBackupService.applyBackup(restore, reschedule: false);
+  }
+
+  /// Parks the active account and leaves the app logged out, ready for another login.
+  /// The parked account can be switched back to from the first-run screens.
+  static Future<void> prepareForNewAccount() async {
+    final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
+    final kept = await _parkCurrent();
+    await _clearActive(kept, settings);
+  }
+
+  /// Makes [target] the active account. The caller restarts the app's UI afterwards.
+  static Future<void> switchTo(SavedAccount target) async {
+    final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
+    final kept = await _parkCurrent();
+
+    LocalBackupPayload restore = settings;
+    final file = await _dataFile(target.id);
+    if (file != null && await file.exists()) {
+      try {
+        final parsed = LocalBackupService.parseBackupJson(await file.readAsString());
+        if (parsed != null) {
+          // Its own data, but today's settings: those are shared between accounts.
+          restore = LocalBackupPayload(
+            schemaVersion: parsed.schemaVersion,
+            app: parsed.app,
+            exportedAt: parsed.exportedAt,
+            manualExams: parsed.manualExams,
+            photoPayloads: const {},
+            classEndOverrides: parsed.classEndOverrides,
+            hiddenTitles: parsed.hiddenTitles,
+            hiddenShowInWidget: parsed.hiddenShowInWidget,
+            downloadedThemes: settings.downloadedThemes,
+            preferences: settings.preferences,
+          );
+        }
+      } catch (_) {}
+    }
+
+    await _clearActive(kept, restore);
+    await storage.DataCache.setUsername(target.username);
+    await storage.DataCache.setPassword(target.password);
+    await storage.DataCache.setInstituteUrl(target.instituteUrl);
+    await storage.DataCache.setInstituteFallbackUrls(target.fallbackUrls);
+    await storage.DataCache.setIsModernApi(target.isModernApi);
+    if (target.totpSecret != null) await storage.DataCache.setTotpSecret(target.totpSecret);
+    if (target.accessToken != null) await storage.DataCache.setAccessToken(target.accessToken);
+    if (target.refreshToken != null) await storage.DataCache.setRefreshToken(target.refreshToken);
+    if (target.sessionCookie != null) await storage.DataCache.setSessionCookie(target.sessionCookie);
+    if (target.deviceCookie != null) await storage.DataCache.setDeviceCookie(target.username, target.deviceCookie);
+    await storage.DataCache.setHasLogin(1);
+    // The person already unlocked the app to get to the switcher.
+    BiometricLock.markSessionUnlocked();
+    await ManualExams.rescheduleNotifications();
+    await BackgroundWorker.sync();
+  }
+
+  /// Logs out of the active account only, keeping the other saved ones. Settings stay.
+  static Future<void> logoutActiveKeepOthers() async {
+    final active = await current();
+    final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
+    final all = await load();
+    final kept = [for (final a in all) if (a.id != active?.id) a];
+    if (active != null) {
+      final file = await _dataFile(active.id);
+      if (file != null && await file.exists()) await file.delete();
+    }
+    BiometricLock.resetSession();
+    await _clearActive(kept, settings);
+  }
+
+  /// Removes a saved account and its data from this phone.
+  static Future<void> forget(SavedAccount account) async {
+    final all = await load();
+    await _write([for (final a in all) if (a.id != account.id) a]);
+    final file = await _dataFile(account.id);
+    if (file != null && await file.exists()) await file.delete();
+  }
+
+  /// Logout and full resets wipe the encrypted store; this removes the data files
+  /// that went with the saved accounts in it.
+  static Future<void> deleteAllData() async {
+    if (!isSupported) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/accounts');
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+}
