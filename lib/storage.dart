@@ -178,6 +178,7 @@ class DataCache{
     await setDownloadedSupportedLanguagesData(_languageJsonBatch);
     await setPreferredAppTheme(_themePreference!);
     await setAllDownloadedAppThemes(_themesJsonBatch);
+    await setLiquidGlass(_liquidGlass);
   }
 
   static final DataCache _instance = DataCache();
@@ -290,6 +291,7 @@ class DataCache{
   late List<String> _languageJsonBatch = [];
 
   late String? _themePreference = '';
+  bool _liquidGlass = false;
   late List<String> _themesJsonBatch = [];
 
   late String? _icsLocationPath = '';
@@ -470,6 +472,8 @@ class DataCache{
   static Future<void> loadThemeOnly()async{
     _instance._themePreference = await getString('THEME_AppTheme') ?? 'Dark';
     _instance._themesJsonBatch = await getStringList('THEME_ThemesJsonBatch') ?? [];
+    final prefs = await SharedPreferences.getInstance();
+    _instance._liquidGlass = prefs.getBool('THEME_LiquidGlass') ?? false;
   }
 
   static Future<Map<String, String>>? _secureRead;
@@ -1035,6 +1039,14 @@ class DataCache{
   static Future<void> setPreferredAppTheme(String? value)async{
     _instance._themePreference = value ?? 'Dark';
     await saveString('THEME_AppTheme', value ?? 'Dark');
+  }
+
+  /// Experimental "Liquid Glass" look. Off unless the user turns it on.
+  static bool getLiquidGlass() => _instance._liquidGlass;
+  static Future<void> setLiquidGlass(bool value) async {
+    _instance._liquidGlass = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('THEME_LiquidGlass', value);
   }
 
   static List<String> getAllDownloadedAppThemes(){return _instance._themesJsonBatch;}

@@ -42,6 +42,7 @@ import '../MarkbookElements/markbook_element_widget.dart' as mbook;
 import '../PeriodsElements/periods_element_widget.dart' as priods;
 import '../Navigator/bottomnavigator.dart' as bottomnav;
 import '../Navigator/topnavigator.dart' as topnav;
+import '../Widgets/glass_surface.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -1204,11 +1205,15 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         ),
       ),
     ));
-    calendarTabViews.add(RefreshIndicator(
+    calendarTabViews.add(Builder(builder: (context) {
+      final glassInsets = GlassInsets.of(context);
+      return RefreshIndicator(
       onRefresh: ()async{AppHaptics.lightImpact(); onCalendarRefresh(false);},
+      edgeOffset: glassInsets.top,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         scrollDirection: Axis.vertical,
+        padding: glassInsets,
         child: Container(
           margin: const EdgeInsets.all(15),
           decoration: BoxDecoration(
@@ -1238,7 +1243,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
           ),
         ),
       ),
-    ));
+    );
+    }));
   }
 
   void getCalendarTabViews(BuildContext context, bool isLoading){
@@ -2465,9 +2471,8 @@ class CalendarPageWidget extends StatelessWidget{
       body: SafeArea(
         child: Stack(
         children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: <Widget>[
+          GlassPageLayout(
+            header: <Widget>[
               topnav.TopNavigatorWidget(
                 homePage: homePage,
                 displayString: AppStrings.getLanguagePack().view_header_Calendar,
@@ -2501,7 +2506,7 @@ class CalendarPageWidget extends StatelessWidget{
               ),
               Container(
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 6),
-                color: AppColors.getTheme().rootBackground,
+                color: LiquidGlass.of(context) ? Colors.transparent : AppColors.getTheme().rootBackground,
                 width: MediaQuery.of(context).size.width,
                 child: TabBar(
                   tabs: calendarTabs,
@@ -2540,16 +2545,15 @@ class CalendarPageWidget extends StatelessWidget{
                   weekEnd: api.CalendarRequest.weekEndFor(homePage.currentWeekOffset),
                 ),
               ),
-              Expanded(
-                child: TabBarView(
-                  controller: homePage.calendarTabController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: calendarTabViews,
-                ),
-              ),
-              HomePageState.getSeparatorLine(context),
-              bottomnav.BottomNavigatorWidget(homePage: homePage),
             ],
+            // The day views read the glass insets themselves (see _fillOneCalendarElement).
+            body: (context, insets) => TabBarView(
+              controller: homePage.calendarTabController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: calendarTabViews,
+            ),
+            footerDivider: HomePageState.getSeparatorLine(context),
+            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
           ),
           ],
         ),
@@ -2642,15 +2646,16 @@ class MarkbookPageWidget extends StatelessWidget{
       body: SafeArea(
         child: Stack(
         children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: <Widget>[
+          GlassPageLayout(
+            header: <Widget>[
               topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Subjects, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_subjects_CreditsInSemester, [totalCredits]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
               HomePageState.getSeparatorLine(context),
-              Expanded(
-                  child: RefreshIndicator(
+            ],
+            body: (context, insets) => RefreshIndicator(
                     onRefresh: onRefresh,
+                    edgeOffset: insets.top,
                     child: SingleChildScrollView(
+                      padding: insets,
                         physics: const AlwaysScrollableScrollPhysics(),
                         scrollDirection: Axis.vertical,
                         child: Column(
@@ -2772,11 +2777,9 @@ class MarkbookPageWidget extends StatelessWidget{
                           ],
                         ),
                     )
-                  )
-              ),
-              HomePageState.getSeparatorLine(context),
-              bottomnav.BottomNavigatorWidget(homePage: homePage),
-            ],
+                  ),
+            footerDivider: HomePageState.getSeparatorLine(context),
+            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
           ),
           Stack(
             children: _getConfetti(context),
@@ -2820,9 +2823,8 @@ class PaymentsPageWidget extends StatelessWidget{
       body: SafeArea(
         child: Stack(
         children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: <Widget>[
+          GlassPageLayout(
+            header: <Widget>[
               topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Payments, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_payments_TotalMoneySpent, [totalMoney]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
               HomePageState.getSeparatorLine(context),
               Padding(
@@ -2901,10 +2903,12 @@ class PaymentsPageWidget extends StatelessWidget{
                   ),
                 ),
               ),
-              Expanded(
-                  child: RefreshIndicator(
+            ],
+            body: (context, insets) => RefreshIndicator(
                       onRefresh: onRefresh,
+                      edgeOffset: insets.top,
                       child: SingleChildScrollView(
+                        padding: insets,
                         physics: const AlwaysScrollableScrollPhysics(),
                         scrollDirection: Axis.vertical,
                         child: Container(
@@ -2941,11 +2945,9 @@ class PaymentsPageWidget extends StatelessWidget{
                           ),
                         ),
                       )
-                  )
-              ),
-              HomePageState.getSeparatorLine(context),
-              bottomnav.BottomNavigatorWidget(homePage: homePage),
-            ],
+                  ),
+            footerDivider: HomePageState.getSeparatorLine(context),
+            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
           ),
         ],
       ),
@@ -2974,15 +2976,16 @@ class PeriodsPageWidget extends StatelessWidget{
         body: SafeArea(
           child: Stack(
           children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: <Widget>[
+            GlassPageLayout(
+              header: <Widget>[
                 topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Periods, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_periods_MainHeader, [homePage.countActivePeriods, AppStrings.getLanguagePack().topheader_periods_ActiveText, homePage.countFuturePeriods, AppStrings.getLanguagePack().topheader_periods_FutureText, homePage.countExpiredPeriods, AppStrings.getLanguagePack().topheader_periods_ExpiredText]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
                 HomePageState.getSeparatorLine(context),
-                Expanded(
-                    child: RefreshIndicator(
+              ],
+              body: (context, insets) => RefreshIndicator(
                         onRefresh: onRefresh,
+                        edgeOffset: insets.top,
                         child: SingleChildScrollView(
+                          padding: insets,
                           physics: const AlwaysScrollableScrollPhysics(),
                           scrollDirection: Axis.vertical,
                           child: Container(
@@ -3018,11 +3021,9 @@ class PeriodsPageWidget extends StatelessWidget{
                             ),
                           ),
                         )
-                    )
-                ),
-                HomePageState.getSeparatorLine(context),
-                bottomnav.BottomNavigatorWidget(homePage: homePage),
-              ],
+                    ),
+              footerDivider: HomePageState.getSeparatorLine(context),
+              footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
             ),
           ],
         ),
@@ -3051,9 +3052,8 @@ class MailsPageWidget extends StatelessWidget{
         body: SafeArea(
           child: Stack(
           children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: <Widget>[
+            GlassPageLayout(
+              header: <Widget>[
                 topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Messages, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_messages_UnreadMessages, [homePage.unreadMailCount]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
                 HomePageState.getSeparatorLine(context),
                 Padding(
@@ -3142,10 +3142,12 @@ class MailsPageWidget extends StatelessWidget{
                   ),
                 ),
                 const SizedBox(height: 6),
-                Expanded(
-                    child: RefreshIndicator(
+              ],
+              body: (context, insets) => RefreshIndicator(
                         onRefresh: onRefresh,
+                        edgeOffset: insets.top,
                         child: SingleChildScrollView(
+                          padding: insets,
                           physics: const AlwaysScrollableScrollPhysics(),
                           scrollDirection: Axis.vertical,
                           controller: homePage.currentMailPageController,
@@ -3182,11 +3184,9 @@ class MailsPageWidget extends StatelessWidget{
                             ),
                           ),
                         )
-                    )
-                ),
-                HomePageState.getSeparatorLine(context),
-                bottomnav.BottomNavigatorWidget(homePage: homePage),
-              ],
+                    ),
+              footerDivider: HomePageState.getSeparatorLine(context),
+              footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
             ),
           ],
         ),

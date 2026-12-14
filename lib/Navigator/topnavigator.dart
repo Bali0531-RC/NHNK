@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../Pages/main_page.dart';
 import '../colors.dart';
 import '../haptics.dart';
+import '../Widgets/glass_surface.dart';
 import '../Misc/emojirich_text.dart';
 
 class TopNavigatorWidget extends StatelessWidget{
@@ -17,7 +18,8 @@ class TopNavigatorWidget extends StatelessWidget{
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.getTheme().rootBackground,
+      // Under Liquid Glass the header sits on a glass surface (GlassPageLayout).
+      color: LiquidGlass.of(context) ? Colors.transparent : AppColors.getTheme().rootBackground,
       padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 10),
       child: GestureDetector(
         onHorizontalDragStart: (_){

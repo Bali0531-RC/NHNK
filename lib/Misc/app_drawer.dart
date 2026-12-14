@@ -8,6 +8,7 @@ import '../haptics.dart';
 import '../storage.dart' as storage;
 import '../Pages/startup_page.dart' as root_page;
 import '../Misc/emojirich_text.dart';
+import '../Widgets/glass_surface.dart';
 import '../language.dart';
 import '../notifications.dart';
 import '../background_worker.dart';
@@ -41,9 +42,16 @@ class AppDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppColors.getTheme();
+    final glass = LiquidGlass.of(context);
     return Drawer(
-      backgroundColor: theme.rootBackground,
-      child: SafeArea( // this solves navbar overlap!
+      backgroundColor: glass ? Colors.transparent : theme.rootBackground,
+      elevation: glass ? 0 : null,
+      shadowColor: glass ? Colors.transparent : null,
+      child: GlassSurface(
+        // Plain: a transparent pass-through, the Drawer paints the background.
+        color: glass ? theme.rootBackground : Colors.transparent,
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(AppRadius.large)),
+        child: SafeArea( // this solves navbar overlap!
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -341,6 +349,7 @@ class AppDrawer extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -381,12 +390,10 @@ class _TrainingSwitcherTileState extends State<_TrainingSwitcherTile> {
     final rootNav = Navigator.of(context, rootNavigator: true);
     final theme = AppColors.getTheme();
 
-    showModalBottomSheet<void>(
+    showGlassAwareBottomSheet<void>(
       context: context,
       backgroundColor: theme.rootBackground,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       builder: (_) => TrainingSwitcherSheet(
         trainings: _trainings,
         activeId: activeId,

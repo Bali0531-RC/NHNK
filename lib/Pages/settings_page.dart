@@ -15,7 +15,9 @@ import '../exam_center.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../live_class.dart';
+import '../main.dart' show ThemeNotifier;
 import '../material_you.dart';
+import '../Widgets/glass_surface.dart';
 import '../local_backup.dart';
 import '../local_file_actions.dart';
 import '../native_calendar_sync.dart';
@@ -295,12 +297,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   Future<void> _showBackupSheet() async {
     final theme = AppColors.getTheme();
-    await showModalBottomSheet<void>(
+    await showGlassAwareBottomSheet<void>(
       context: context,
       backgroundColor: theme.rootBackground,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xlarge)),
-      ),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xlarge)),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
@@ -602,6 +602,24 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 ),
               ],
             ),
+          ),
+
+          SwitchListTile(
+            title: Text(_t('Liquid Glass (kísérleti)', 'Liquid Glass (experimental)'), style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
+            subtitle: Text(
+              _t('Áttetsző, elmosott üveghatás a sávokon, a menün és a felugró ablakokon. Kísérleti funkció: több akkumulátort fogyaszthat és lassíthatja a régebbi telefonokat.',
+                 'Translucent, blurred glass on the bars, menu and popups. Experimental: it may use more battery and slow down older phones.'),
+              style: TextStyle(color: AppColors.mutedText(0.7), fontSize: 12),
+            ),
+            activeThumbColor: AppColors.getTheme().secondary,
+            value: LiquidGlass.enabled.value,
+            onChanged: (b) async {
+              AppHaptics.lightImpact();
+              LiquidGlass.enabled.value = b;
+              setState(() {});
+              ThemeNotifier.getInstance()?.createNewThemeData();
+              await DataCache.setLiquidGlass(b);
+            },
           ),
 
           // --- 2. notifications ---

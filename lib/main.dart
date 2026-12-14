@@ -9,6 +9,7 @@ import 'package:nhnk/platform_support.dart';
 import 'package:nhnk/storage.dart';
 import 'package:provider/provider.dart';
 import 'Pages/startup_page.dart';
+import 'Widgets/glass_surface.dart';
 import 'dev/dev_mode.dart';
 import 'dev/proc_stats.dart';
 import 'language.dart';
@@ -41,6 +42,7 @@ void main() {
     MaterialYou.load(),
   ]).whenComplete((){
     StartupTrace.mark('loadThemeOnly');
+    LiquidGlass.enabled.value = DataCache.getLiquidGlass();
     AppColors.initialize();
     AppStrings.initialize();
     StartupTrace.mark('colors + strings');
@@ -156,15 +158,16 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
       // A browser reports no safe area, so SafeArea insets nothing and headers sit
       // hard against the top edge. The web build is shown inside a phone frame on
       // the site, so it stands in for the status bar the layout expects.
-      builder: AppPlatform.isWeb
-          ? (context, child) {
-              final media = MediaQuery.of(context);
-              return MediaQuery(
-                data: media.copyWith(padding: media.padding.copyWith(top: 28)),
-                child: child!,
-              );
-            }
-          : null,
+      builder: (context, child) {
+        // Lets glass surfaces rebuild when the Liquid Glass switch is flipped.
+        final scoped = LiquidGlassScope(child: child!);
+        if (!AppPlatform.isWeb) return scoped;
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(padding: media.padding.copyWith(top: 28)),
+          child: scoped,
+        );
+      },
       home: const Splitter(),
     ),
     );

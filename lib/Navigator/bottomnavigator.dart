@@ -3,6 +3,7 @@ import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import '../Pages/main_page.dart';
 import '../haptics.dart';
+import '../Widgets/glass_surface.dart';
 
 class BottomNavigatorWidget extends StatelessWidget {
   final HomePageState homePage;
@@ -10,12 +11,13 @@ class BottomNavigatorWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // Plain: docked to the bottom edge as before. Liquid Glass: floats a little above
+    // it, so the page visibly scrolls underneath.
+    return GlassSurface(
       width: MediaQuery.of(context).size.width,
-      decoration: BoxDecoration(
-        color: AppColors.getTheme().rootBackground,
-        borderRadius: BorderRadius.only(topLeft: Radius.circular(AppRadius.large), topRight: Radius.circular(AppRadius.large)),
-      ),
+      borderRadius: const BorderRadius.only(topLeft: Radius.circular(AppRadius.large), topRight: Radius.circular(AppRadius.large)),
+      glassBorderRadius: BorderRadius.circular(AppRadius.xlarge),
+      glassMargin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
       child: Center(
         child: GestureDetector(
           onHorizontalDragStart: (_){

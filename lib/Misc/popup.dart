@@ -6,6 +6,7 @@ import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 import 'package:nhnk/Misc/custom_snackbar.dart';
 import 'package:nhnk/Misc/html_message_view.dart';
 import 'package:nhnk/Pages/main_page.dart';
+import 'package:nhnk/Widgets/glass_surface.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/haptics.dart';
 import 'package:nhnk/language.dart';
@@ -2206,13 +2207,10 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
                     child: GestureDetector(
                       onTap: () {},
                       behavior: HitTestBehavior.opaque,
-                      child: Container(
+                      child: GlassSurface(
                         padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 10),
                         margin: const EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                          color: AppColors.getTheme().rootBackground,
-                          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
-                        ),
+                        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.center,
