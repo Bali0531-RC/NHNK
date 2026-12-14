@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert' as conv;
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:nhnk/API/api_coms.dart';
 import 'package:nhnk/storage.dart';
 import 'package:provider/provider.dart';
 import 'Pages/startup_page.dart';
 import 'main.dart';
+import 'material_you.dart';
 
 /// One radius scale, because the UI had grown fifteen different corner values and
 /// cards sitting next to each other did not match.
@@ -230,7 +232,12 @@ class AppColors{
         fontFamilyFallback: const ['Roboto', 'Helvetica Neue', 'sans-serif'],
     ));
 
-    final target = DataCache.getPreferredAppTheme()!;
+    // Appended last among the built-ins, and only where the OS has dynamic colour.
+    syncMaterialYou();
+
+    final preferred = DataCache.getPreferredAppTheme()!;
+    final systemIsDark = PlatformDispatcher.instance.platformBrightness == Brightness.dark;
+    final target = fallbackForUnavailable(preferred, systemIsDark) ?? preferred;
     for(var item in getAllThemes()){
       if(item.paletteName == target){
         _themeBatchSelectedIdx = getAllThemes().indexOf(item);
@@ -238,6 +245,27 @@ class AppColors{
       }
     }
     _hasInit = true;
+  }
+
+  /// Puts the Material You palette at the end of the built-ins for the current
+  /// system brightness, replacing an older copy, or takes it out when the device has
+  /// no dynamic colour (any more). The indices of Light, Dark and OLED never move.
+  static void syncMaterialYou(){
+    _appColors.removeWhere((p) => p.paletteName == MaterialYou.paletteName);
+    final palette = MaterialYou.currentPalette();
+    if(palette != null){
+      _appColors.add(palette);
+    }
+    _cachedPalette = null;
+  }
+
+  /// The theme to switch to when [preferred] names a theme this device cannot show.
+  /// Only Material You can disappear like that (restored backup, OS downgrade, web).
+  static String? fallbackForUnavailable(String? preferred, bool systemIsDark){
+    if(preferred == MaterialYou.paletteName && !MaterialYou.isAvailable){
+      return systemIsDark ? 'Dark' : 'Light';
+    }
+    return null;
   }
 
   static AppPalette? _cachedPalette;

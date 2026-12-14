@@ -15,6 +15,7 @@ import '../exam_center.dart';
 import '../haptics.dart';
 import '../language.dart';
 import '../live_class.dart';
+import '../material_you.dart';
 import '../local_backup.dart';
 import '../local_file_actions.dart';
 import '../native_calendar_sync.dart';
@@ -472,7 +473,9 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: _themesCurrSelect,
+                  // A theme can vanish from the list (Material You without dynamic
+                  // colour); a value missing from the items would assert.
+                  value: AppColors.getThemesOnline().contains(_themesCurrSelect) ? _themesCurrSelect : null,
                   dropdownColor: AppColors.getTheme().rootBackground,
                   icon: Icon(Icons.arrow_drop_down_rounded, color: AppColors.getTheme().textColor),
                   isExpanded: true,
@@ -484,7 +487,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                           children: [
                             Icon(Icons.circle, color: AppColors.getThemePopupAccentByName(value), size: 16),
                             const SizedBox(width: 10),
-                            Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
+                            Expanded(child: Text(
+                              value == MaterialYou.paletteName ? _t('Dinamikus (Material You)', 'Material You') : value,
+                              overflow: TextOverflow.ellipsis,
+                            )),
                           ],
                         )
                     );

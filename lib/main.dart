@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:nhnk/colors.dart';
+import 'package:nhnk/material_you.dart';
 import 'package:nhnk/platform_support.dart';
 import 'package:nhnk/storage.dart';
 import 'package:provider/provider.dart';
@@ -36,6 +37,8 @@ void main() {
   Future.wait([
     DataCache.loadThemeOnly(),
     installBundledIntermediateCerts(),
+    // One method-channel call, run alongside the prefs read; a no-op off Android.
+    MaterialYou.load(),
   ]).whenComplete((){
     StartupTrace.mark('loadThemeOnly');
     AppColors.initialize();
@@ -67,6 +70,13 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
     }
     final isDark = MediaQuery.of(ctx).platformBrightness == Brightness.dark;
     AppColors.setCurrentSystemTheme(isDark);
+    if(DataCache.getPreferredAppTheme() == MaterialYou.paletteName){
+      // Material You keeps its wallpaper colours and only swaps light for dark.
+      AppColors.syncMaterialYou();
+      _applyMaterialYouOrFallback(ctx, isDark);
+      super.didChangePlatformBrightness();
+      return;
+    }
     if(!AppColors.followsSystemBrightness(DataCache.getPreferredAppTheme())){
       super.didChangePlatformBrightness();
       return;
@@ -75,6 +85,37 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
     AppColors.setUserThemeByName(preferedTheme, ctx);
     DataCache.setPreferredAppTheme(preferedTheme);
     super.didChangePlatformBrightness();
+  }
+
+  /// Re-applies Material You after its palette was rebuilt, or moves a preference
+  /// that points at it to Dark/Light when the device no longer offers it.
+  static void _applyMaterialYouOrFallback(BuildContext ctx, bool systemIsDark){
+    final fallback = AppColors.fallbackForUnavailable(DataCache.getPreferredAppTheme(), systemIsDark);
+    if(fallback != null){
+      DataCache.setPreferredAppTheme(fallback);
+      AppColors.setUserThemeByName(fallback, ctx);
+      return;
+    }
+    if(DataCache.getPreferredAppTheme() == MaterialYou.paletteName){
+      AppColors.setUserThemeByName(MaterialYou.paletteName, ctx);
+    }
+  }
+
+  /// Android has no "wallpaper colours changed" callback for Flutter, so the dynamic
+  /// colours are re-read whenever the app comes back to the foreground.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    super.didChangeAppLifecycleState(state);
+    if(state != AppLifecycleState.resumed) return;
+    final wasAvailable = MaterialYou.isAvailable;
+    MaterialYou.load().then((changed){
+      if(!changed && wasAvailable == MaterialYou.isAvailable) return;
+      final ctx = navigatorKey.currentContext;
+      if(ctx == null || !ctx.mounted) return;
+      AppColors.syncMaterialYou();
+      _applyMaterialYouOrFallback(ctx, MaterialYou.systemIsDark);
+      AppColors.refreshThemeIndexing();
+    });
   }
 
   static bool _themeSetup = false;
@@ -89,11 +130,13 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_)async{
         await AppColors.loadDownloadedPaletteData(context);
         final ctx = navigatorKey.currentContext;
-        if (ctx == null) return;
+        if (ctx == null || !ctx.mounted) return;
         final sysDark = MediaQuery.of(ctx).platformBrightness == Brightness.dark;
         AppColors.setCurrentSystemTheme(sysDark);
         final userTheme = DataCache.getPreferredAppTheme();
-        if(AppColors.followsSystemBrightness(userTheme)){
+        if(AppColors.fallbackForUnavailable(userTheme, sysDark) != null){
+          _applyMaterialYouOrFallback(ctx, sysDark);
+        } else if(AppColors.followsSystemBrightness(userTheme)){
           AppColors.setUserThemeByName(sysDark ? 'Dark' : 'Light', ctx);
         } else if (userTheme != null) {
           AppColors.setUserThemeByName(userTheme, ctx);

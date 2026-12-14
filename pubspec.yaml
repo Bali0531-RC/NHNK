@@ -64,6 +64,7 @@ dependencies:
   workmanager: ^0.10.7
   home_widget: ^0.10.0
   qr: ^3.0.2
+  dynamic_color: ^1.8.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
