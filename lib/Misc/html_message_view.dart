@@ -15,31 +15,78 @@ class HtmlMessageView extends StatelessWidget {
     required this.baseStyle,
   });
 
-  static String decodeEntities(String input) {
-    var out = input
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&apos;', "'")
-        .replaceAll('&ndash;', '–')
-        .replaceAll('&mdash;', '—')
-        .replaceAll('&hellip;', '…')
-        .replaceAll('&bull;', '•')
-        .replaceAll('&laquo;', '«')
-        .replaceAll('&raquo;', '»');
+  static const Map<String, String> _namedEntities = {
+    'nbsp': ' ',
+    'amp': '&',
+    'lt': '<',
+    'gt': '>',
+    'quot': '"',
+    'apos': "'",
+    'ndash': '–',
+    'mdash': '—',
+    'hellip': '…',
+    'bull': '•',
+    'laquo': '«',
+    'raquo': '»',
+    'bdquo': '„',
+    'rdquo': '”',
+    'ldquo': '“',
+    'lsquo': '‘',
+    'rsquo': '’',
+    'copy': '©',
+    'euro': '€',
+    'deg': '°',
+    'aacute': 'á',
+    'eacute': 'é',
+    'iacute': 'í',
+    'oacute': 'ó',
+    'uacute': 'ú',
+    'ouml': 'ö',
+    'uuml': 'ü',
+    'odblac': 'ő',
+    'udblac': 'ű',
+    'Aacute': 'Á',
+    'Eacute': 'É',
+    'Iacute': 'Í',
+    'Oacute': 'Ó',
+    'Uacute': 'Ú',
+    'Ouml': 'Ö',
+    'Uuml': 'Ü',
+    'Odblac': 'Ő',
+    'Udblac': 'Ű',
+    'otilde': 'õ',
+    'Otilde': 'Õ',
+    'ucirc': 'û',
+    'Ucirc': 'Û',
+    'auml': 'ä',
+    'Auml': 'Ä',
+    'szlig': 'ß',
+  };
 
-    out = out.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
-      final code = int.tryParse(m.group(1)!, radix: 16);
-      return code != null ? String.fromCharCode(code) : m.group(0)!;
+  static final RegExp _entityRe = RegExp(r'&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);');
+
+  static String _decodeOnce(String input) {
+    return input.replaceAllMapped(_entityRe, (m) {
+      final token = m.group(1)!;
+      if (token.startsWith('#')) {
+        final isHex = token.length > 1 && (token[1] == 'x' || token[1] == 'X');
+        final code = int.tryParse(token.substring(isHex ? 2 : 1), radix: isHex ? 16 : 10);
+        if (code != null && code > 0 && code < 0x110000) {
+          return String.fromCharCode(code);
+        }
+        return '';
+      }
+      return _namedEntities[token] ?? _namedEntities[token.toLowerCase()] ?? m.group(0)!;
     });
-    out = out.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
-      final code = int.tryParse(m.group(1)!);
-      return code != null ? String.fromCharCode(code) : m.group(0)!;
-    });
-    return out;
+  }
+
+  static String decodeEntities(String input) {
+    if (!input.contains('&')) return input;
+    final first = _decodeOnce(input);
+    if (first != input && first.contains('&')) {
+      return _decodeOnce(first);
+    }
+    return first;
   }
 
   /// Only web and mail links are followed. Message HTML is written by other people, and

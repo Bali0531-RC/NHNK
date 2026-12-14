@@ -3,6 +3,7 @@ import { Linking, ScrollView, Text, View, type TextStyle } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { decodeHtmlEntities } from '@/lib/html-entities';
 
 type Node = { tag: string; attrs: Record<string, string>; children: Node[] } | string;
 type Theme = ReturnType<typeof useTheme>;
@@ -13,23 +14,10 @@ const BLOCK = new Set([
   'p', 'div', 'section', 'article', 'header', 'footer', 'main', 'blockquote', 'center',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'table', 'hr', 'pre', 'dl', 'dt', 'dd',
 ]);
-const ENTITIES: Record<string, string> = {
-  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '-', mdash: '-', hellip: '…',
-  laquo: '«', raquo: '»', bdquo: '„', rdquo: '”', ldquo: '“', copy: '©', euro: '€', deg: '°',
-  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ouml: 'ö', uuml: 'ü', odblac: 'ő', udblac: 'ű',
-  Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ouml: 'Ö', Uuml: 'Ü', Odblac: 'Ő', Udblac: 'Ű',
-  auml: 'ä', Auml: 'Ä', szlig: 'ß',
-};
 const URL_RE = /(https?:\/\/[^\s<>"')]+|www\.[^\s<>"')]+)/g;
 
 function decode(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === '#') {
-      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : '';
-    }
-    return ENTITIES[e] ?? m;
-  });
+  return decodeHtmlEntities(s);
 }
 
 function parseAttrs(raw: string): Record<string, string> {
