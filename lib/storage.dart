@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mail_alert_ledger.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:home_widget/home_widget.dart';
@@ -88,6 +89,7 @@ class DataCache{
     _instance._totpSecret = null;
     _totpSecretPresent = false;
     _secureRead = null;
+    await MailAlertLedger.deleteAll();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     await prefs.reload();

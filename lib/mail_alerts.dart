@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'API/api_coms.dart' as api;
 import 'language.dart';
+import 'mail_alert_ledger.dart';
 import 'notifications.dart';
 import 'storage.dart' as storage;
 
@@ -150,8 +151,31 @@ class MailAlerts{
       for(final mail in fresh)
         if(mail.ID.isNotEmpty && !mail.isRead && !notified.contains(mail.ID)) mail.ID: mail,
     };
-    if(unique.isEmpty) return;
+    final knownByPrefs = fresh.where((m) => m.ID.isNotEmpty && !m.isRead && notified.contains(m.ID)).length;
+    if(unique.isEmpty && knownByPrefs == 0) return;
 
+    // The ledger has the final say: it is shared by the app and the background check
+    // without either one's stale copy of the preferences getting in the way.
+    final ledgerAccount = userKey ?? key;
+    final candidates = unique.keys.toList();
+    try {
+      await MailAlertLedger.claim(
+        ledgerAccount,
+        candidates,
+        (ids) => _show({for (final id in ids) id: unique[id]!}, key),
+        knownElsewhere: knownByPrefs,
+      );
+    } catch (_) {
+      // No ledger (no file system, or it broke): fall back to the preferences alone.
+      await _show(unique, key);
+    }
+    // All candidates, including the ones the ledger already knew, so the
+    // preferences catch up with it.
+    await _remember(prefs, candidates, key, userKey, seenKey, userSeenKey);
+  }
+
+  static Future<void> _show(Map<String, api.MailEntry> unique, String key) async {
+    if (unique.isEmpty) return;
     final pending = unique.values.toList();
     final lang = AppStrings.getLanguagePack();
     if(pending.length == 1){
@@ -169,8 +193,17 @@ class MailAlerts{
         batchKey: '$key|${jsonEncode(ids)}',
       );
     }
+  }
 
-    notified.addAll(unique.keys);
+  static Future<void> _remember(SharedPreferences prefs, Iterable<String> ids, String key,
+      String? userKey, String seenKey, String? userSeenKey) async {
+    if (ids.isEmpty) return;
+    await _safeReload(prefs);
+    final notified = <String>{
+      ...(prefs.getStringList(key) ?? const <String>[]),
+      if (userKey != null) ...(prefs.getStringList(userKey) ?? const <String>[]),
+      ...ids,
+    };
     final notifiedList = notified.toList();
     await prefs.setStringList(key, notifiedList);
     if (userKey != null) {
@@ -179,7 +212,7 @@ class MailAlerts{
     final seen = <String>{
       ...(prefs.getStringList(seenKey) ?? const <String>[]),
       if (userSeenKey != null) ...(prefs.getStringList(userSeenKey) ?? const <String>[]),
-      ...unique.keys,
+      ...ids,
     }.toList();
     await prefs.setStringList(seenKey, seen);
     if (userSeenKey != null) {

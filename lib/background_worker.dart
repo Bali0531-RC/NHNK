@@ -13,6 +13,7 @@ import 'home_widgets.dart';
 import 'offered_grades.dart';
 import 'language.dart';
 import 'mail_alerts.dart';
+import 'mail_alert_ledger.dart';
 import 'neptun_outage_watch.dart';
 import 'storage.dart' as storage;
 import 'timetable_sync.dart';
@@ -47,6 +48,7 @@ void backgroundCallbackDispatcher() {
     }
     try {
       WidgetsFlutterBinding.ensureInitialized();
+      MailAlertLedger.source = 'bg';
       await installBundledIntermediateCerts();
       AppStrings.initialize();
       await (await SharedPreferences.getInstance()).reload();

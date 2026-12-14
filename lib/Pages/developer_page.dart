@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../mail_alert_ledger.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,6 +32,7 @@ class _DeveloperPageState extends State<DeveloperPage> {
   List<CacheEntry> _caches = const [];
   Map<String, String> _build = const {};
   Map<String, int> _footprint = const {};
+  List<String> _mailAlertLog = const [];
   bool _loading = true;
 
   Timer? _ticker;
@@ -63,12 +65,14 @@ class _DeveloperPageState extends State<DeveloperPage> {
     final caches = await DevDiagnostics.readCaches();
     final build = await DevDiagnostics.readBuildInfo();
     final footprint = await DevDiagnostics.readFootprint();
+    final mailAlertLog = await MailAlertLedger.readLog();
     if (!mounted) return;
     setState(() {
       _keys = keys;
       _caches = caches;
       _build = build;
       _footprint = footprint;
+      _mailAlertLog = mailAlertLog;
       _loading = false;
     });
   }
@@ -590,6 +594,13 @@ class _DeveloperPageState extends State<DeveloperPage> {
     b.writeln('\nstored keys (${_keys.length} listed, $withheld values withheld)');
     for (final k in _keys) {
       b.writeln('  ${k.key} = ${k.value ?? "<${k.type}, ${_bytes(k.bytes)}>"}');
+    }
+
+    // Message alert decisions from the app and the background check, for tracing
+    // repeated alerts. Shortened message IDs and counts only.
+    b.writeln('\nmail alerts (${_mailAlertLog.length} decisions)');
+    for (final line in _mailAlertLog.reversed.take(60)) {
+      b.writeln('  $line');
     }
 
     final log = DevLog.lines;

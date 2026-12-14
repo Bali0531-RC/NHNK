@@ -4,6 +4,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/API/api_coms.dart' as api;
 import 'package:nhnk/language.dart';
+import 'dart:io';
+
+import 'package:nhnk/mail_alert_ledger.dart';
 import 'package:nhnk/mail_alerts.dart';
 import 'package:nhnk/storage.dart' as storage;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +20,7 @@ void main() {
   api.MailEntry mail(String id) => api.MailEntry('Subject', 'Body', 'Sender', 1000, false, id);
 
   setUp(() async {
+    MailAlertLedger.directory = () async => throw UnsupportedError('no ledger in tests');
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     AppStrings.initialize();
@@ -173,5 +177,60 @@ void main() {
     expect(prefs.getString('CachedMails_0'), isNotNull);
     expect(prefs.getString('CachedMails_1'), isNull);
     expect(prefs.getString('CachedMails_2'), isNull);
+  });
+
+  group('with the shared ledger', () {
+    late Directory dir;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('nhnk_ledger_test');
+      MailAlertLedger.directory = () async => dir;
+    });
+
+    tearDown(() async {
+      MailAlertLedger.directory = () async => throw UnsupportedError('no ledger in tests');
+      await dir.delete(recursive: true);
+    });
+
+    test('a message is not announced again after the preference history is lost', () async {
+      await MailAlerts.notify([mail('x'), mail('y')]);
+      expect(shown, hasLength(1));
+
+      // What another isolate's stale copy, or anything else that drops the
+      // preference history, used to cause: the same unread mail looked new again.
+      SharedPreferences.setMockInitialValues({});
+      await storage.DataCache.setUsername('TEST');
+      await storage.DataCache.setInstituteUrl('https://example.invalid/hallgato');
+      await storage.DataCache.setNeedMailNotifications(1);
+      await storage.DataCache.setIsDemoAccount(0);
+
+      await MailAlerts.notify([mail('x'), mail('y')]);
+      expect(shown, hasLength(1));
+
+      await MailAlerts.notify([mail('x'), mail('z')]);
+      expect(shown, hasLength(2));
+      expect(shown.last.arguments['body'], contains('Sender'));
+    });
+
+    test('simultaneous claims announce once', () async {
+      var announcements = 0;
+      Future<List<String>> claim() => MailAlertLedger.claim('acct', ['a', 'b'], (_) async {
+            announcements++;
+            await Future<void>.delayed(const Duration(milliseconds: 30));
+          });
+      final results = await Future.wait([claim(), claim()]);
+      expect(announcements, 1);
+      expect(results.expand((r) => r).toList()..sort(), ['a', 'b']);
+    });
+
+    test('logs each decision without subjects', () async {
+      await MailAlerts.notify([mail('0123456789abcdef')]);
+      await MailAlerts.notify([mail('0123456789abcdef')]);
+      final log = await MailAlertLedger.readLog();
+      expect(log, hasLength(2));
+      expect(log.first, contains('new=1 [01234567]'));
+      expect(log.last, contains('prefsKnew=1 new=0'));
+      expect(log.join(), isNot(contains('Subject')));
+    });
   });
 }
