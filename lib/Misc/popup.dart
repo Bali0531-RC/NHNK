@@ -14,11 +14,11 @@ import 'package:nhnk/storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../API/api_coms.dart';
 import '../API/api_coms.dart' as api;
-import '../API/totp.dart';
 import '../MailElements/mail_element_widget.dart';
 import '../Pages/startup_page.dart';
 import '../TimetableElements/timetable_element_widget.dart';
 import 'emojirich_text.dart';
+import 'two_factor_prompt.dart';
 import 'package:nhnk/platform_support.dart';
 
 typedef Callback = void Function(dynamic);
@@ -2022,114 +2022,16 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
         ));
         return list;
       case 9: // 2FA Mód
-        final hu2fa = AppStrings.getCurrentLangCode() == 'hu';
-        list.add(Text(hu2fa ? "Kétlépcsős azonosítás" : "Two-factor authentication", style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 22, fontWeight: FontWeight.bold)));
-        list.add(const SizedBox(height: 10));
-        list.add(Text(
-          hu2fa
-              ? "Add meg a hitelesítő alkalmazásban generált 6 jegyű kódot!"
-              : "Enter the 6-digit code generated in your authenticator app.",
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7)),
-        ));
-        list.add(const SizedBox(height: 25));
-        list.add(TextField(
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          // Without this a secret pasted into the focused field is cut to six characters
-          // and submitted as if it were the code.
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 28, letterSpacing: 8, fontWeight: FontWeight.bold),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.medium), borderSide: BorderSide.none),
-          ),
-          onChanged: (val) {
-            if (val.length == 6) {
-              PopupWidgetHandler._instance!.callback(val); // Amint beírta a 6. számot, visszaküldi a loginnak!
-            }
-          },
-        ));
-        list.add(const SizedBox(height: 20));
-        list.add(Divider(color: AppColors.getTheme().textColor.withValues(alpha: 0.1)));
-        list.add(const SizedBox(height: 10));
-        list.add(Text(
-          DataCache.hasTotpSecret()
-              ? (hu2fa
-                  ? "A titkos kulcs el van mentve, az app magától jelentkezik be."
-                  : "Secret key saved; the app will sign in automatically.")
-              : (hu2fa
-                  ? "Nem akarsz többet kódot begépelni? Mentsd el a 2FA titkos kulcsot (az a hosszú kód vagy QR, amit a hitelesítő alkalmazás beállításakor kaptál)."
-                  : "Tired of typing codes? Save your 2FA secret key (the setup key from your authenticator app)."),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7), fontSize: 12),
-        ));
-        list.add(const SizedBox(height: 4));
-        list.add(Text(
-          hu2fa
-              ? "Figyelem: a kulcs a készüléken tárolva a kétlépcsős védelmet egylépcsőssé teszi."
-              : "Note: storing the secret on this device reduces two-factor login to one factor.",
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.getTheme().errorRed.withValues(alpha: 0.8), fontSize: 11),
-        ));
-        list.add(const SizedBox(height: 10));
-        list.add(TextField(
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 13),
-          decoration: InputDecoration(
-            hintText: DataCache.hasTotpSecret()
-                ? (hu2fa ? "Elmentve - ide írj újat a cseréhez" : "Saved - paste a new key to replace")
-                : (hu2fa ? "2FA titkos kulcs (nem kötelező)" : "2FA secret key (optional)"),
-            hintStyle: TextStyle(color: AppColors.mutedText(0.35), fontSize: 12),
-            filled: true,
-            fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.medium), borderSide: BorderSide.none),
-          ),
-          onChanged: (val) {
-            final secret = Totp.extractSecret(val);
-            if (secret == null) {
-              return;
-            }
-            final generated = Totp.generate(secret);
-            Future.delayed(Duration.zero, () async {
-              await DataCache.setTotpSecret(secret);
-            });
-            Fluttertoast.showToast(
-              msg: AppStrings.getCurrentLangCode() == 'hu'
-                  ? (generated == null ? "Kulcs elmentve" : "Kulcs elmentve, beléptetés...")
-                  : (generated == null ? "Key saved" : "Key saved, signing in..."),
-              toastLength: Toast.LENGTH_LONG,
-              gravity: ToastGravity.SNACKBAR,
-              backgroundColor: AppColors.getTheme().rootBackground,
-              textColor: AppColors.getTheme().textColor,
-            );
-            // The point of pasting the key here is to get in, so answer the challenge
-            // with it rather than making the user type a code as well.
-            if (generated != null) {
-              PopupWidgetHandler._instance!.callback(generated);
-            }
-          },
-        ));
         // The barrier and the back button are disabled for this mode so a stray tap
-        // cannot abandon a sign-in, which left no way out at all: the code prompt shown
-        // when a session expires in the background trapped the user until the app was
-        // killed. Cancelling only closes the popup; the code callback is not called.
-        list.add(const SizedBox(height: 12));
-        list.add(TextButton(
-          onPressed: (){
-            if(!PopupWidgetHandler._instance!._inUse || !mounted){
-              return;
-            }
+        // cannot abandon a sign-in. Cancelling only closes the popup; the code
+        // callback is not called.
+        list.add(TwoFactorPrompt(
+          onSubmit: (answer) => PopupWidgetHandler._instance!.callback(answer),
+          onCancel: () {
+            if (!PopupWidgetHandler._instance!._inUse || !mounted) return;
             AppHaptics.lightImpact();
             PopupWidgetHandler.closePopup(context);
           },
-          child: Text(
-            hu2fa ? "Mégse" : "Cancel",
-            style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.7), fontWeight: FontWeight.w700),
-          ),
         ));
         return list;
       default:

@@ -20,6 +20,7 @@ import 'package:nhnk/Misc/emojirich_text.dart';
 import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
 import '../accounts.dart';
+import '../Misc/two_factor_prompt.dart';
 import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
 import '../Misc/whats_new_service.dart';
@@ -555,6 +556,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         final ok = await api.InstitutesRequest.submitTwoFactorCode(username, password, kod.toString());
         if (ok) {
           succeeded = true;
+          if (kod is TwoFactorAnswer && kod.secretToSave != null) {
+            await storage.DataCache.setTotpSecret(kod.secretToSave);
+          }
           if (mounted) {
             PopupWidgetHandler.closePopup(context);
             Future.microtask(() => onCalendarRefresh(false));

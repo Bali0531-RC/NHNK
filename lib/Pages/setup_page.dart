@@ -15,6 +15,7 @@ import '../API/api_coms.dart' as api;
 import '../Misc/custom_snackbar.dart';
 import '../biometric_lock.dart';
 import '../accounts.dart';
+import '../Misc/two_factor_prompt.dart';
 import '../storage.dart' as storage;
 import '../storage.dart';
 import 'main_page.dart' as main_page;
@@ -446,6 +447,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                 }
 
                 // Mivel jó a kód, elmentjük az adatokat és beléptetjük
+                // The pasted key is stored only now that Neptun accepted its code.
+                if (kod is TwoFactorAnswer && kod.secretToSave != null) {
+                  await storage.DataCache.setTotpSecret(kod.secretToSave);
+                }
                 await storage.DataCache.setUsername(_username.toUpperCase());
                 await storage.DataCache.setPassword(_password);
                 if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
