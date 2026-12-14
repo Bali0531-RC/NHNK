@@ -16,31 +16,31 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.7
 
 concurrency:
   group: prerelease-${{ github.ref }}
   cancel-in-progress: false
 
+# Build on the self-hosted VM (no secrets), sign + publish on GitHub-hosted. See release.yml.
 jobs:
-  prerelease:
-    runs-on: ubuntu-latest
+  build:
+    runs-on: [self-hosted, nhnk-vm]
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
 
-      - name: Setup Java
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Flutter SDK
-        uses: flutter-actions/setup-flutter@c7fdb36b173fc3e88e5c5a3733c2b66bd9ac91a1 # v3.7
-        with:
-          version: 3.47.7
+      - name: Check toolchain matches the VM image
+        run: |
+          flutter --version
+          if [ "$NHNK_CI_IMAGE_FLUTTER" != "$FLUTTER_VERSION" ]; then
+            echo "::error::Runner image has Flutter $NHNK_CI_IMAGE_FLUTTER, workflow wants $FLUTTER_VERSION. Rebuild the base image."
+            exit 1
+          fi
 
       - name: Install dependencies
         run: flutter pub get
@@ -50,6 +50,45 @@ jobs:
 
       - name: Test
         run: flutter test --no-pub
+
+      - name: Build APKs (debug-signed; re-signed in the next job)
+        env:
+          NHNK_ALLOW_DEBUG_SIGNED_RELEASE: 1
+        run: |
+          # NHNK_DEBUG_LOG turns on the sanitized in-app step log with copy/save buttons.
+          # Only this workflow sets it; release.yml and betabuild.yml never do.
+          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
+          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
+
+      - name: Collect unsigned outputs
+        run: |
+          mkdir -p unsigned
+          cp build/app/outputs/flutter-apk/app-*-github-release.apk build/app/outputs/flutter-apk/app-github-release.apk unsigned/
+          (cd unsigned && sha256sum * > BUILD-SHA256SUMS.txt && cat BUILD-SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-prerelease
+          path: unsigned/
+          retention-days: 1
+          if-no-files-found: error
+
+  sign_and_publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned-prerelease
+          path: unsigned
 
       - name: Decode signing keystore
         env:
@@ -61,17 +100,23 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Build signed APKs
+      - name: Sign with the release key
         env:
-          NHNK_KEYSTORE: ${{ runner.temp }}/release.jks
-          NHNK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          NHNK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          NHNK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # NHNK_DEBUG_LOG turns on the sanitized in-app step log with copy/save buttons.
-          # Only this workflow sets it; release.yml and betabuild.yml never do.
-          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
-          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github --dart-define=NHNK_DEBUG_LOG=true
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p build/app/outputs/flutter-apk
+          for apk in unsigned/*.apk; do
+            out="build/app/outputs/flutter-apk/$(basename "$apk")"
+            "$BUILD_TOOLS/apksigner" sign --alignment-preserved \
+              --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KS_PASS \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+              --out "$out" "$apk"
+            "$BUILD_TOOLS/zipalign" -c -P 16 4 "$out"
+          done
+          rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Verify nothing is debug-signed
         run: |

@@ -1,41 +1,86 @@
 name: Release
 
+# Two jobs, so the signing key never touches the self-hosted runner:
+#   build             – self-hosted ephemeral VM, no secrets. Produces release builds signed
+#                       with a throwaway debug key (NHNK_ALLOW_DEBUG_SIGNED_RELEASE).
+#   sign_and_publish  – GitHub-hosted. Re-signs those builds with the real key, verifies them,
+#                       publishes the GitHub release and uploads to Google Play.
 on:
   push:
     tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.7
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    runs-on: [self-hosted, nhnk-vm]
     # workflow_dispatch is for manual testing; only a tag should publish.
     if: startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        # Full history and tags, so the notes can be derived from the previous tag.
-        with:
-          fetch-depth: 0
 
-      - name: Setup Java
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Flutter SDK
-        uses: flutter-actions/setup-flutter@c7fdb36b173fc3e88e5c5a3733c2b66bd9ac91a1 # v3.7
-        with:
-          version: 3.47.7
+      - name: Check toolchain matches the VM image
+        run: |
+          flutter --version
+          if [ "$NHNK_CI_IMAGE_FLUTTER" != "$FLUTTER_VERSION" ]; then
+            echo "::error::Runner image has Flutter $NHNK_CI_IMAGE_FLUTTER, workflow wants $FLUTTER_VERSION. Rebuild the base image."
+            exit 1
+          fi
 
       - name: Install dependencies
         run: flutter pub get
 
       - name: Analyze
         run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Build (debug-signed; re-signed in the next job)
+        env:
+          NHNK_ALLOW_DEBUG_SIGNED_RELEASE: 1
+        # The github flavor keeps the in-app updater. The playstore flavor drops it and ships as
+        # an .aab, the only format Play accepts for new apps.
+        run: |
+          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github
+          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github
+          flutter build appbundle --release --flavor playstore --dart-define=NHNK_DISTRIBUTION=playstore
+
+      - name: Collect unsigned outputs
+        run: |
+          mkdir -p unsigned
+          cp build/app/outputs/flutter-apk/app-*-github-release.apk build/app/outputs/flutter-apk/app-github-release.apk unsigned/
+          cp build/app/outputs/bundle/playstoreRelease/*.aab unsigned/app-playstore-release.aab
+          (cd unsigned && sha256sum * > BUILD-SHA256SUMS.txt && cat BUILD-SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-release
+          path: unsigned/
+          retention-days: 1
+          if-no-files-found: error
+
+  sign_and_publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      # Full history and tags, so the notes can be derived from the previous tag.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned-release
+          path: unsigned
 
       - name: Decode signing keystore
         env:
@@ -47,45 +92,56 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Build signed artifacts
+      - name: Sign with the release key
         env:
-          NHNK_KEYSTORE: ${{ runner.temp }}/release.jks
-          NHNK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          NHNK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          NHNK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        # The github flavor keeps the in-app updater. The playstore flavor drops it and ships as
-        # an .aab, the only format Play accepts for new apps.
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --split-per-abi --flavor github --dart-define=NHNK_DISTRIBUTION=github
-          flutter build apk --release --flavor github --dart-define=NHNK_DISTRIBUTION=github
-          flutter build appbundle --release --flavor playstore --dart-define=NHNK_DISTRIBUTION=playstore
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p signed
+          for apk in unsigned/*.apk; do
+            # apksigner replaces the throwaway debug signature; keep Gradle's 16 KB .so alignment.
+            "$BUILD_TOOLS/apksigner" sign --alignment-preserved \
+              --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KS_PASS \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+              --out "signed/$(basename "$apk")" "$apk"
+            "$BUILD_TOOLS/zipalign" -c -P 16 4 "signed/$(basename "$apk")"
+          done
+          # An .aab is signed like a jar: strip the debug signature, then jarsign.
+          cp unsigned/app-playstore-release.aab signed/
+          zip -q -d signed/app-playstore-release.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
+          jarsigner -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -keypass:env KEY_PASS \
+            signed/app-playstore-release.aab "$KEY_ALIAS"
+          rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Verify nothing is debug-signed
         run: |
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+          for apk in signed/*.apk; do
             echo "== $apk"
-            if "$BUILD_TOOLS/apksigner" verify --print-certs "$apk" | grep -q "CN=Android Debug"; then
+            "$BUILD_TOOLS/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+            cat "$RUNNER_TEMP/certs.txt"
+            if grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
               echo "::error::$apk is debug-signed"
               exit 1
             fi
           done
-          for aab in build/app/outputs/bundle/playstoreRelease/*.aab; do
-            echo "== $aab"
-            if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then
-              echo "::error::$aab is debug-signed"
-              exit 1
-            fi
-          done
+          echo "== signed/app-playstore-release.aab"
+          jarsigner -verify signed/app-playstore-release.aab
+          if keytool -printcert -jarfile signed/app-playstore-release.aab | grep -q "CN=Android Debug"; then
+            echo "::error::aab is debug-signed"
+            exit 1
+          fi
 
       - name: Verify the Play build drops the sideload permission
         run: |
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          if ! "$BUILD_TOOLS/aapt2" dump permissions build/app/outputs/flutter-apk/app-github-release.apk | grep -q REQUEST_INSTALL_PACKAGES; then
+          if ! "$BUILD_TOOLS/aapt2" dump permissions signed/app-github-release.apk | grep -q REQUEST_INSTALL_PACKAGES; then
             echo "::error::github build is missing REQUEST_INSTALL_PACKAGES, the in-app updater would silently fail"
             exit 1
           fi
-          unzip -p build/app/outputs/bundle/playstoreRelease/*.aab base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest.bin"
+          unzip -p signed/app-playstore-release.aab base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest.bin"
           if grep -qa REQUEST_INSTALL_PACKAGES "$RUNNER_TEMP/play-manifest.bin"; then
             echo "::error::playstore build still declares REQUEST_INSTALL_PACKAGES, Play will reject it"
             exit 1
@@ -95,13 +151,12 @@ jobs:
         id: stage
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          APK_DIR=build/app/outputs/flutter-apk
           mkdir -p dist
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            cp "$APK_DIR/app-${abi}-github-release.apk" "dist/NHNK-${VERSION}-${abi}.apk"
+            cp "signed/app-${abi}-github-release.apk" "dist/NHNK-${VERSION}-${abi}.apk"
           done
-          cp "$APK_DIR/app-github-release.apk" "dist/NHNK-${VERSION}-universal.apk"
-          cp build/app/outputs/bundle/playstoreRelease/*.aab "dist/NHNK-${VERSION}-playstore.aab"
+          cp signed/app-github-release.apk "dist/NHNK-${VERSION}-universal.apk"
+          cp signed/app-playstore-release.aab "dist/NHNK-${VERSION}-playstore.aab"
           # Listing explicitly: a bare glob would include the checksum file the shell
           # has already created by the time sha256sum runs.
           (cd dist && sha256sum $(ls | grep -E '\.(apk|aab)$') > SHA256SUMS.txt)
