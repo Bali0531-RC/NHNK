@@ -59,6 +59,9 @@ class GlassSurface extends StatelessWidget {
   /// Forces the style on or off regardless of the setting (tests, previews).
   final bool? enabled;
 
+  /// Outline for the plain surface; glass draws its own rim instead.
+  final BoxBorder? border;
+
   const GlassSurface({
     super.key,
     required this.child,
@@ -72,6 +75,7 @@ class GlassSurface extends StatelessWidget {
     this.sigma = 16,
     this.blur = true,
     this.enabled,
+    this.border,
   });
 
   @override
@@ -84,7 +88,7 @@ class GlassSurface extends StatelessWidget {
         width: width,
         margin: margin,
         padding: padding,
-        decoration: BoxDecoration(color: base, borderRadius: borderRadius),
+        decoration: BoxDecoration(color: base, borderRadius: borderRadius, border: border),
         child: child,
       );
     }

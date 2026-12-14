@@ -23,6 +23,12 @@ import 'package:nhnk/platform_support.dart';
 
 typedef Callback = void Function(dynamic);
 
+/// The outlined accent shape every popup action button shares.
+OutlinedBorder _popupButtonShape() => RoundedRectangleBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+      side: BorderSide(color: AppColors.getTheme().onPrimaryContainer, width: 1.5),
+    );
+
 class PopupWidgetHandler{
   static bool _hasPopupActive = false;
   static bool get isOpen => _hasPopupActive;
@@ -392,7 +398,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1335,7 +1342,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1391,7 +1399,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1503,7 +1512,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1676,7 +1686,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1818,7 +1829,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1873,7 +1885,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1932,7 +1945,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -1991,7 +2005,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -2142,7 +2157,8 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
             AppHaptics.lightImpact();
           },
           style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .1)),
+            backgroundColor: WidgetStateProperty.all(AppColors.getTheme().onPrimaryContainer.withValues(alpha: .12)),
+            shape: WidgetStateProperty.all(_popupButtonShape()),
             overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
           ),
           child: Container(
@@ -2208,9 +2224,11 @@ class PopupWidget extends State<PopupWidgetState> with TickerProviderStateMixin{
                       onTap: () {},
                       behavior: HitTestBehavior.opaque,
                       child: GlassSurface(
-                        padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 10),
-                        margin: const EdgeInsets.all(15),
-                        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+                        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+                        margin: const EdgeInsets.all(18),
+                        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 8)),
+                        // Outlined like the cards behind it, so a popup reads as part of the app.
+                        border: Border.all(color: AppColors.getTheme().onPrimaryContainer.withValues(alpha: .8), width: 1.5),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.center,

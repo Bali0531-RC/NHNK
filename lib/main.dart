@@ -268,6 +268,23 @@ class ThemeNotifier extends ChangeNotifier {
         }),
         entryModeIconColor: palette.textColor,
       ),
+      // Every plain dialog and sheet gets the outlined card look of the home screen.
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.rootBackground,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 8)),
+          side: BorderSide(color: palette.onPrimaryContainer.withValues(alpha: 0.8), width: 1.5),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: palette.rootBackground,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.large + 8)),
+          side: BorderSide(color: palette.textColor.withValues(alpha: 0.16), width: 1.2),
+        ),
+      ),
       useMaterial3: true,
     );
   }
