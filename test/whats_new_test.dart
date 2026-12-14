@@ -195,10 +195,8 @@ void main() {
       final dir = Directory('whats-new');
       final listed = parseWhatsNewIndex(File('${dir.path}/index.json').readAsStringSync()).toSet();
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      final match = RegExp(r'^version:\s*(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?', multiLine: true).firstMatch(pubspec)!;
+      final match = RegExp(r'^version:\s*(\d+\.\d+\.\d+)', multiLine: true).firstMatch(pubspec)!;
       final current = match.group(1)!;
-      // A pre-release build (2.1.2-dev) has not shipped yet, so its notes are a draft too.
-      final currentIsPrerelease = match.group(2) != null;
       final files = dir
           .listSync()
           .whereType<File>()
@@ -208,9 +206,9 @@ void main() {
           .toSet();
 
       // Notes for a version newer than pubspec are drafts written ahead of a release.
-      // They stay out of the index until it ships, or the history list would show
-      // notes for a version nobody can have yet.
-      final drafts = files.where((v) => compareVersions(v, current) > 0 || (currentIsPrerelease && v == current)).toSet();
+      // The app's own release (also for a 2.1.2-dev build) is listed: the app hides
+      // index entries newer than itself, so people on older versions never see it.
+      final drafts = files.where((v) => compareVersions(v, current) > 0).toSet();
       expect(files.difference(drafts), listed, reason: 'index.json and the released version files disagree');
       expect(listed.intersection(drafts), isEmpty, reason: 'unreleased drafts must not be in index.json yet');
 
@@ -231,6 +229,36 @@ void main() {
       final version = RegExp(r'^version:\s*(\d+\.\d+\.\d+)', multiLine: true).firstMatch(pubspec)!.group(1)!;
       expect(File('whats-new/$version.json').existsSync(), isTrue,
           reason: 'add whats-new/$version.json before releasing (see whats-new/README.md)');
+    });
+  });
+
+  group('pre-release builds and the history list', () {
+    test('a -dev or +build suffix maps to its release', () {
+      expect(releaseVersionOf('2.1.2-dev'), '2.1.2');
+      expect(releaseVersionOf('2.1.2-dev+51'), '2.1.2');
+      expect(releaseVersionOf('2.1.2+52'), '2.1.2');
+      expect(releaseVersionOf('2.1.1'), '2.1.1');
+    });
+
+    test('the history hides notes newer than the running app', () {
+      const index = ['2.2.0', '2.1.2', '2.1.1'];
+      expect(versionsVisibleTo(index, '2.1.1'), ['2.1.1']);
+      expect(versionsVisibleTo(index, '2.1.2-dev'), ['2.1.2', '2.1.1']);
+      expect(versionsVisibleTo(index, '2.2.0+60'), index);
+      // An unreadable version does not hide everything.
+      expect(versionsVisibleTo(index, 'weird'), index);
+    });
+
+    test('a 2.1.2-dev build is offered the 2.1.2 notes after an update', () {
+      expect(
+        decideWhatsNew(current: releaseVersionOf('2.1.2-dev'), lastSeen: '2.1.1', hadPriorData: true),
+        WhatsNewDecision.show,
+      );
+      // The release itself does not show them a second time.
+      expect(
+        decideWhatsNew(current: releaseVersionOf('2.1.2'), lastSeen: '2.1.2', hadPriorData: true),
+        WhatsNewDecision.skip,
+      );
     });
   });
 }

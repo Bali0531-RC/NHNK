@@ -35,6 +35,20 @@ bool isTrustedWhatsNewUrl(String? url) {
 /// Versions are used to build a URL, so only plain dotted numbers are accepted.
 bool isValidVersion(String? v) => v != null && RegExp(r'^\d{1,4}(\.\d{1,4}){1,3}$').hasMatch(v);
 
+/// The release an app version belongs to: "2.1.2-dev+51" and "2.1.2+51" are both
+/// "2.1.2", so a pre-release build shows the notes of the release it leads up to.
+String releaseVersionOf(String appVersion) => appVersion.trim().split(RegExp(r'[-+]')).first;
+
+/// The versions from the index that someone running [appVersion] may see in the
+/// history: nothing newer than their own release. Notes can then be listed in the
+/// index before a release ships without showing up for people on older versions.
+/// An unreadable app version leaves the list unfiltered.
+List<String> versionsVisibleTo(List<String> versions, String appVersion) {
+  final current = releaseVersionOf(appVersion);
+  if (!isValidVersion(current)) return versions;
+  return [for (final v in versions) if (compareVersions(v, current) <= 0) v];
+}
+
 /// -1, 0 or 1 like [Comparable.compareTo]. Missing parts count as 0.
 int compareVersions(String a, String b) {
   final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();

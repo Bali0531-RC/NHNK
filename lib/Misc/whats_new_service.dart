@@ -81,7 +81,22 @@ class WhatsNewService {
 
   /// Version list for the replay screen, newest first. Falls back to the last
   /// copy that was fetched.
-  static Future<List<String>> loadIndex() async {
+  /// Versions newer than the running app are left out, see [versionsVisibleTo].
+  static Future<List<String>> loadIndex({String? appVersion}) async {
+    final version = appVersion ?? await _appVersion();
+    final all = await _loadFullIndex();
+    return version == null ? all : versionsVisibleTo(all, version);
+  }
+
+  static Future<String?> _appVersion() async {
+    try {
+      return (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<String>> _loadFullIndex() async {
     if (await _online()) {
       final res = await _get(whatsNewIndexUri(), _maxJsonBytes);
       if (res.status == FetchStatus.ok) {
@@ -186,7 +201,8 @@ class WhatsNewService {
   /// [hadPrior] must be sampled before the updater runs, see [hadPriorData].
   static Future<void> maybeShowAfterUpdate(BuildContext context, {required bool hadPrior}) async {
     try {
-      final current = (await PackageInfo.fromPlatform()).version;
+      // A 2.1.2-dev build shows the 2.1.2 notes.
+      final current = releaseVersionOf((await PackageInfo.fromPlatform()).version);
       final decision = decideWhatsNew(
         current: current,
         lastSeen: await getString(_lastSeenKey),

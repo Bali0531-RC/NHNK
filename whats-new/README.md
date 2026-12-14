@@ -8,10 +8,12 @@ now. The format is plain JSON so the iOS app can reuse it.
 
 1. Create `whats-new/<version>.json`. `<version>` must equal `version:` in
    `pubspec.yaml` without the build number, for example `2.2.0`.
-2. Add the version to `index.json` **when it ships**, not before. You can write
-   `<version>.json` ahead of time as a draft: a version newer than `pubspec.yaml`
-   is treated as a draft, and the popup only ever shows the notes for the version
-   the user is running.
+2. Add the version to `index.json`. You can do this before the release ships:
+   the app hides index entries newer than its own version, so people on older
+   versions never see them, while a pre-release build (`2.2.0-dev`) already
+   counts as `2.2.0` and shows those notes. A file for a version newer than
+   `pubspec.yaml` is a draft and stays out of the index (a test checks this).
+   (What's New first shipped in 2.1.2, so no older build reads this list.)
 3. Put pictures and GIFs in `whats-new/media/`.
 4. Merge to `main`. The app reads the files straight from `main`, so a release
    can be corrected afterwards without a new build.
