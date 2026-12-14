@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 import 'home_widgets.dart';
 import 'platform_support.dart';
 import 'startup_trace.dart';
+import 'prefs.dart';
 
 Future<void> saveString(String key, String value) async {
   final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -48,30 +49,11 @@ Future<List<String>?> getStringList(String key) async {
   return prefs.getStringList(key);
 }
 
+
 class DataCache{
-  static Future<void> dataWipe() async{
-    try {
-      await clearSecureData();
-    } catch (_) {}
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-    await prefs.reload();
-    await _instance._localWipe();
-    await _clearWidget();
-  }
-
-  static Future<void> dataWipeNoKeep()async{
-    try {
-      await clearSecureData();
-    } catch (_) {}
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-    await prefs.reload();
-    await _clearWidget();
-  }
-
   /// Complete nuclear wipe of all SharedPreferences, FlutterSecureStorage, and Android
   /// KeyStore aliases, returning the app to a fresh first-launch OOBE state.
+  /// Device preferences (theme, language, notification choices) are kept.
   static Future<void> fullCleanReset() async {
     if (AppPlatform.isAndroid) {
       try {
@@ -94,8 +76,6 @@ class DataCache{
     await prefs.clear();
     await prefs.reload();
     await _instance._localWipe();
-    _instance._hasLogin = false;
-    _instance._hasAcceptedTerms = false;
     await _clearWidget();
   }
 
@@ -141,49 +121,13 @@ class DataCache{
     _icsExportUrl = '';
     _totpSecret = '';
     _hasNetwork = false;
-    _hasLogin = false;
-    _hasCachedCalendar = false;
-    _hasCachedMarkbook = false;
-    _hasCachedPayments = false;
-    _hasCachedFirstWeekEpoch = false;
-    _hasCachedPeriods = false;
-    _hasCachedMail = false;
-    _isModernApi = false;
-    _firstweekOfSemesterEpoch = 0;
-    _isDemoAccount = false;
-    _icsLocationPath = '';
-    _icsIsUploaded = false;
-    await setNeedFamilyFriendlyComments(_persistentSetting_familyFriendlyLoadingComments! ? 1 : 0);
-    await setNeedExamNotifications(_persistentSetting_showExamNotifications! ? 1 : 0);
-    await setNeedClassNotifications(_persistentSetting_showClassNotifications! ? 1 : 0);
-    await setNeedPaymentsNotifications(_persistentSetting_showPaymentsNotifications! ? 1 : 0);
-    await setNeedPeriodsNotifications(_persistentSetting_showPeriodsNotifications! ? 1 : 0);
-    await setClassReminderMinutes(_persistentSetting_classReminderMinutes);
-    await setAlwaysShowPayments(_persistentSetting_alwaysShowPayments);
-    await setBiometricLockEnabled(_persistentSetting_biometricLock);
-    await setShowTimetableShareButton(_persistentSetting_showTimetableShareButton);
-    await setShowSemesterPlanner(_persistentSetting_showSemesterPlanner);
-    await setClassSilenceEnabled(_persistentSetting_classSilenceEnabled);
-    await setClassSilenceMode(_persistentSetting_classSilenceMode);
-    await setNativeCalendarSyncEnabled(_persistentSetting_nativeCalendarSyncEnabled);
-    await setNativeCalendarLastSyncAt(0);
-    await setLiveClassNotificationEnabled(_persistentSetting_liveClassNotificationEnabled);
-    await setNextClassTileEnabled(_persistentSetting_nextClassTileEnabled);
-    _financialStatus = '';
-    await setUserWeekOffset(_persistentSetting_weekOffset!);
-    await setUserSelectedLanguage(_persistentSetting_userSelectedLanguage!);
-    await setNeedsHaptics(_persistentSetting_needBetterHaptics! ? 1 : 0);
-    await setIsInstalledFromGPlay(_permanentConfiguration_isInstalledFromGooglePlay!);
-    await setFirstUsedEpoch(_permanentConfiguration_firstUsedEpoch);
-    await setHasShownRatePrompt(_permanentConfiguration_hasShownRatePrompt);
-    await setDownloadedSupportedLanguages(_languageJsonSupportedLangs);
-    await setDownloadedSupportedLanguagesData(_languageJsonBatch);
-    await setPreferredAppTheme(_themePreference!);
-    await setAllDownloadedAppThemes(_themesJsonBatch);
-    await setLiquidGlass(_liquidGlass);
+    for (final pref in _p.all) {
+      await pref.afterClear();
+    }
   }
 
   static final DataCache _instance = DataCache();
+  static final _Prefs _p = _Prefs();
 
   late String? _username = '';
   late String? _password = '';
@@ -195,115 +139,10 @@ class DataCache{
   late String? _icsExportUrl = '';
   late String? _totpSecret = '';
   late bool _hasNetwork = false;
-  late bool? _hasLogin = false;
-  late bool? _hasCachedCalendar = false;
-  late bool? _hasCachedMarkbook = false;
-  late bool? _hasCachedPayments = false;
-  late bool? _hasCachedPeriods = false;
-  late bool? _hasCachedMail = false;
-  late bool? _hasCachedFirstWeekEpoch = false;
-  late int? _firstweekOfSemesterEpoch = 0;
-  late bool? _isDemoAccount = false;
-
-  bool _isModernApi = false;
-
-  static bool getIsModernApi() {
-    return _instance._isModernApi;
-  }
-
-  static Future<void> setIsModernApi(bool value) async {
-    _instance._isModernApi = value;
-    await saveInt('IsModernApi', value ? 1 : 0);
-  }
-
-  Future<void> saveBool(String key, bool value) async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(key, value);
-  }
-
-  Future<bool?> getBool(String key) async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(key);
-  }
-  static double getFontScale() {
-    return _prefs?.getDouble('FontScale') ?? 1.0;
-  }
-
-  static Future<void> setFontScale(double scale) async {
-    await _prefs?.setDouble('FontScale', scale);
-  }
-
-  /// 0 means the student has not told us how long their programme is.
-  static int getDegreeCreditTarget() {
-    return _prefs?.getInt('DegreeCreditTarget') ?? 0;
-  }
-
-  static Future<void> setDegreeCreditTarget(int credits) async {
-    await _prefs?.setInt('DegreeCreditTarget', credits);
-  }
-
-  /// The requirement as Neptun reports it, kept so the ring still draws offline.
-  /// 0 means we have never had an answer from the server.
-  static int getServerDegreeCreditTarget() {
-    return _prefs?.getInt('DegreeCreditTargetServer') ?? 0;
-  }
-
-  static Future<void> setServerDegreeCreditTarget(int credits) async {
-    await _prefs?.setInt('DegreeCreditTargetServer', credits);
-  }
-
-  late bool? _persistentSetting_familyFriendlyLoadingComments = false;
-  late bool? _persistentSetting_showExamNotifications = true;
-  late bool? _persistentSetting_showClassNotifications = true;
-  late bool? _persistentSetting_showGradeNotifications = true;
-  late bool? _persistentSetting_showMailNotifications = true;
-  /// Background check of watched exam dates (seat freed / new date); only works when a watch exists.
-  late bool _persistentSetting_examSeatWatch = true;
-  late bool? _persistentSetting_showOfferedGradeNotifications = true;
-  late bool _hasAcceptedTerms = false;
-  /// Minutes between background grade checks; 0 disables it.
-  late int _persistentSetting_backgroundGradeCheckMinutes = 60;
-  /// Funding form for the current term as Neptun words it, empty until fetched.
-  late String _financialStatus = '';
-  late bool _persistentSetting_alwaysShowPayments = false;
-  late bool _persistentSetting_biometricLock = true;
-  late bool _persistentSetting_showTimetableShareButton = true;
-  late bool _persistentSetting_showSemesterPlanner = true;
-  late bool _persistentSetting_classSilenceEnabled = false;
-  late String _persistentSetting_classSilenceMode = 'vibrate';
-  late bool _persistentSetting_nativeCalendarSyncEnabled = false;
-  late bool _persistentSetting_liveClassNotificationEnabled = false;
-  late bool _persistentSetting_nextClassTileEnabled = false;
-  late int _nativeCalendarLastSyncAt = 0;
-  /// Minutes before a class that get a reminder; 0 is the start itself.
-  late List<int> _persistentSetting_classReminderMinutes = [10, 0];
-  late bool? _persistentSetting_showPaymentsNotifications = true;
-  late bool? _persistentSetting_showPeriodsNotifications = true;
-  late int? _persistentSetting_weekOffset = 0;
-  late bool? _persistentSetting_needBetterHaptics = true;
-  late int? _persistentSetting_userSelectedLanguage = -1;
-
-  late int? _permanentConfiguration_isInstalledFromGooglePlay = 0;
-  late int _permanentConfiguration_firstUsedEpoch = 0;
-  late bool _permanentConfiguration_hasShownRatePrompt = false;
-
-
-
-  late List<String> _languageJsonSupportedLangs = [];
-  late List<String> _languageJsonBatch = [];
-
-  late String? _themePreference = '';
-  bool _liquidGlass = false;
-  late List<String> _themesJsonBatch = [];
-
-  late String? _icsLocationPath = '';
-  late bool? _icsIsUploaded = false;
 
   static Future<void> loadData() async{return _instance._loadData();}
 
   Future<void> _loadData() async{
-    int? tmp;
-
     _username = await getString('Username');
     _instituteUrl = await getString('URL');
     _instituteFallbackUrls = await getStringList('URL_Fallbacks') ?? [];
@@ -315,30 +154,6 @@ class DataCache{
     prewarmSecureStorage();
     _totpSecretPresent = (await getInt('SECURE_HasTotpSecret') ?? 0) != 0;
 
-    tmp = await getInt('IsModernApi');
-    _isModernApi = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasLogin');
-    _hasLogin = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasAcceptedTerms');
-    _hasAcceptedTerms = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasCachedCalendar');
-    _hasCachedCalendar = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasCachedMarkbook');
-    _hasCachedMarkbook = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasCachedPayments');
-    _hasCachedPayments = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasCachedPeriods');
-    _hasCachedPeriods = tmp != null && tmp != 0;
-
-    tmp = await getInt('HasCachedMail');
-    _hasCachedMail = tmp != null && tmp != 0;
-
     // checkConnectivity returns a List since connectivity_plus 4; comparing the list
     // itself to ConnectivityResult.none is always true, which left the app permanently
     // believing it was online.
@@ -347,135 +162,23 @@ class DataCache{
       _hasNetwork = _isOnline(event);
     });
 
-    tmp = await getInt('HasCachedFirstWeekEpoch');
-    _hasCachedFirstWeekEpoch = tmp != null && tmp != 0;
-
-    tmp = await getInt('FirstWeekOfSemesterEpoch');
-    _firstweekOfSemesterEpoch = tmp ?? 0;
-
-    tmp = await getInt('IsDemoAccount');
-    _isDemoAccount = tmp != null && tmp != 0;
-
     final prefs = await SharedPreferences.getInstance();
     // _prefs was declared but never assigned, so getFontScale() always answered 1.0
     // and setFontScale() wrote into a null. The font size slider did nothing at all.
     _prefs = prefs;
-    _displayClasses = prefs.getBool('CALENDAR_DisplayClasses') ?? true;
-    _displayExams = prefs.getBool('CALENDAR_DisplayExams') ?? true;
-    _displayPeriods = prefs.getBool('CALENDAR_DisplayPeriods') ?? true;
-
-    tmp = await getInt('SETTING_IsFamilyFriendlyLoading');
-    _persistentSetting_familyFriendlyLoadingComments = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_familyFriendlyLoadingComments = false;  // this is the default value
+    for (final pref in _p.all) {
+      pref.load(prefs);
     }
-
-    tmp = await getInt('SETTING_IsNeedExamNotifications');
-    _persistentSetting_showExamNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showExamNotifications = true;  // this is the default value, not false
+    if (_p.firstUsedEpoch.value <= 0) {
+      await _p.firstUsedEpoch.set(DateTime.now().millisecondsSinceEpoch);
     }
-
-    tmp = await getInt('SETTING_IsNeedClassNotifications');
-    _persistentSetting_showClassNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showClassNotifications = true;  // this is the default value, not false
-    }
-
-    tmp = await getInt('SETTING_IsNeedGradeNotifications');
-    _persistentSetting_showGradeNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showGradeNotifications = true;
-    }
-
-    tmp = await getInt('SETTING_IsNeedOfferedGradeNotifications');
-    _persistentSetting_showOfferedGradeNotifications = tmp == null || tmp != 0;
-
-    tmp = await getInt('SETTING_IsNeedMailNotifications');
-    _persistentSetting_showMailNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showMailNotifications = true;
-    }
-
-    _persistentSetting_examSeatWatch = (await getInt('SETTING_ExamSeatWatch') ?? 1) != 0;
-    _persistentSetting_backgroundGradeCheckMinutes = await getInt('SETTING_BackgroundGradeCheckMinutes') ?? 60;
-    _financialStatus = await getString('FinancialStatus') ?? '';
-    _persistentSetting_alwaysShowPayments = (await getInt('SETTING_AlwaysShowPayments') ?? 0) != 0;
-    _persistentSetting_biometricLock = (await getInt('SETTING_BiometricLock') ?? 1) != 0;
-    _persistentSetting_showTimetableShareButton =
-        (await getInt('SETTING_ShowTimetableShareButton') ?? 1) != 0;
-    _persistentSetting_showSemesterPlanner =
-        (await getInt('SETTING_ShowSemesterPlanner') ?? 1) != 0;
-    _persistentSetting_classSilenceEnabled =
-        (await getInt('SETTING_ClassSilenceEnabled') ?? 0) != 0;
-    _persistentSetting_classSilenceMode =
-        await getString('SETTING_ClassSilenceMode') ?? 'vibrate';
-    _persistentSetting_nativeCalendarSyncEnabled =
-        (await getInt('SETTING_NativeCalendarSyncEnabled') ?? 0) != 0;
-    _nativeCalendarLastSyncAt = await getInt('NativeCalendarLastSyncAt') ?? 0;
-    _persistentSetting_liveClassNotificationEnabled =
-        (await getInt('SETTING_LiveClassNotification') ?? 0) != 0;
-    _persistentSetting_nextClassTileEnabled =
-        (await getInt('SETTING_NextClassTile') ?? 0) != 0;
-
-    final reminders = await getString('SETTING_ClassReminderMinutes');
-    if(reminders != null){
-      _persistentSetting_classReminderMinutes = reminders.split(',').map(int.tryParse).whereType<int>().toList();
-    }
-
-    tmp = await getInt('SETTING_IsNeedPaymentsNotifications');
-    _persistentSetting_showPaymentsNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showPaymentsNotifications = true;  // this is the default value, not false
-    }
-
-    tmp = await getInt('SETTING_IsNeedPeriodsNotifications');
-    _persistentSetting_showPeriodsNotifications = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_showPeriodsNotifications = true;  // this is the default value, not false
-    }
-
-    tmp = await getInt('SETTING_NeedHaptics');
-    _persistentSetting_needBetterHaptics = tmp != null && tmp != 0;
-    if(tmp == null){
-      _persistentSetting_needBetterHaptics = true;
-    }
-
-    tmp = await getInt('SETTING_UserWeekOffset');
-    _persistentSetting_weekOffset = tmp ?? 0;
-
-    tmp = await getInt('SETTING_UserSelectedLanguage');
-    _persistentSetting_userSelectedLanguage = tmp ?? -1;
-
-    tmp = await getInt('CONFIG_IsInstalledFromGPlay');
-    _permanentConfiguration_isInstalledFromGooglePlay = tmp ?? 0;
-
-    tmp = await getInt('CONFIG_FirstUsedEpoch');
-    if (tmp == null || tmp <= 0) {
-      _permanentConfiguration_firstUsedEpoch = DateTime.now().millisecondsSinceEpoch;
-      await saveInt('CONFIG_FirstUsedEpoch', _permanentConfiguration_firstUsedEpoch);
-    } else {
-      _permanentConfiguration_firstUsedEpoch = tmp;
-    }
-
-    tmp = await getInt('CONFIG_HasShownRatePrompt');
-    _permanentConfiguration_hasShownRatePrompt = tmp != null && tmp != 0;
-
-
-    _languageJsonSupportedLangs = await getStringList('LANGUAGE_DownloadedSupportedLangs') ?? [];
-    _languageJsonBatch = await getStringList('LANGUAGE_DownloadedLanguagesJsonBatch') ?? [];
-
-    _icsLocationPath = await getString('ICS_FileLocation') ?? '';
-
-    tmp = await getInt('ICS_HasIcsUpload');
-    _icsIsUploaded = tmp != null && tmp != 0;
   }
 
   static Future<void> loadThemeOnly()async{
-    _instance._themePreference = await getString('THEME_AppTheme') ?? 'Dark';
-    _instance._themesJsonBatch = await getStringList('THEME_ThemesJsonBatch') ?? [];
     final prefs = await SharedPreferences.getInstance();
-    _instance._liquidGlass = prefs.getBool('THEME_LiquidGlass') ?? false;
+    _p.theme.load(prefs);
+    _p.themes.load(prefs);
+    _p.liquidGlass.load(prefs);
   }
 
   static Future<Map<String, String>>? _secureRead;
@@ -787,317 +490,233 @@ class DataCache{
 
   static bool getHasNetwork(){return _instance._hasNetwork;}
 
-  static bool getHasAcceptedTerms(){return _instance._hasAcceptedTerms;}
-  static Future<void> setHasAcceptedTerms(int? value) async{
-    _instance._hasAcceptedTerms = value != null && value != 0;
-    await saveInt('HasAcceptedTerms', value ?? 0);
-  }
-
   static bool isOnline(List<ConnectivityResult> results) =>
       results.any((r) => r != ConnectivityResult.none);
 
   static bool _isOnline(List<ConnectivityResult> results) => isOnline(results);
 
-  static bool? getHasLogin(){return _instance._hasLogin;}
-  static Future<void> setHasLogin(int? value) async {
-    _instance._hasLogin = value != null && value != 0;
-    await saveInt('HasLogin', value ?? 0);
-  }
+  // Account state.
+  static bool getIsModernApi() => _p.modernApi.value;
+  static Future<void> setIsModernApi(bool value) => _p.modernApi.set(value);
+  static bool getHasAcceptedTerms() => _p.acceptedTerms.value;
+  static Future<void> setHasAcceptedTerms(int? value) => _p.acceptedTerms.setInt(value);
+  static bool? getHasLogin() => _p.hasLogin.value;
+  static Future<void> setHasLogin(int? value) => _p.hasLogin.setInt(value);
+  static bool? getIsDemoAccount() => _p.demo.value;
+  static Future<void> setIsDemoAccount(int? value) => _p.demo.setInt(value);
+  static bool? getHasCachedCalendar() => _p.cachedCalendar.value;
+  static Future<void> setHasCachedCalendar(int? value) => _p.cachedCalendar.setInt(value);
+  static bool? getHasCachedMarkbook() => _p.cachedMarkbook.value;
+  static Future<void> setHasCachedMarkbook(int? value) => _p.cachedMarkbook.setInt(value);
+  static bool? getHasCachedPayments() => _p.cachedPayments.value;
+  static Future<void> setHasCachedPayments(int? value) => _p.cachedPayments.setInt(value);
+  static bool? getHasCachedPeriods() => _p.cachedPeriods.value;
+  static Future<void> setHasCachedPeriods(int? value) => _p.cachedPeriods.setInt(value);
+  static bool? getHasCachedMail() => _p.cachedMail.value;
+  static Future<void> setHasCachedMail(int? value) => _p.cachedMail.setInt(value);
+  static bool? getHasCachedFirstWeekEpoch() => _p.cachedFirstWeek.value;
+  static Future<void> setHasCachedFirstWeekEpoch(int? value) => _p.cachedFirstWeek.setInt(value);
+  static int? getFirstWeekEpoch() => _p.firstWeekEpoch.value;
+  static Future<void> setFirstWeekEpoch(int? value) => _p.firstWeekEpoch.set(value ?? 0);
+  static String? getICSFileLocation() => _p.icsPath.value;
+  static Future<void> setICSFileLocation(String? value) => _p.icsPath.set(value ?? '');
+  static bool? getHasICSFile() => _p.icsUploaded.value;
+  static Future<void> setHasICSFile(bool? value) => _p.icsUploaded.set(value ?? false);
 
-  static bool? getHasCachedCalendar(){return _instance._hasCachedCalendar;}
-  static Future<void> setHasCachedCalendar(int? value) async {
-    _instance._hasCachedCalendar = value != null && value != 0;
-    await saveInt('HasCachedCalendar', value ?? 0);
-  }
-
-  static bool? getHasCachedMarkbook(){return _instance._hasCachedMarkbook;}
-  static Future<void> setHasCachedMarkbook(int? value) async {
-    _instance._hasCachedMarkbook = value != null && value != 0;
-    await saveInt('HasCachedMarkbook', value ?? 0);
-  }
-
-  static bool? getHasCachedPayments(){return _instance._hasCachedPayments;}
-  static Future<void> setHasCachedPayments(int? value) async{
-    _instance._hasCachedPayments = value != null && value != 0;
-    await saveInt('HasCachedPayments', value ?? 0);
-  }
-
-  static bool? getHasCachedPeriods(){return _instance._hasCachedPeriods;}
-  static Future<void> setHasCachedPeriods(int? value) async{
-    _instance._hasCachedPeriods = value != null && value != 0;
-    await saveInt('HasCachedPeriods', value ?? 0);
-  }
-
-  static bool? getHasCachedMail(){return _instance._hasCachedMail;}
-  static Future<void> setHasCachedMail(int? value) async{
-    _instance._hasCachedMail = value != null && value != 0;
-    await saveInt('HasCachedMail', value ?? 0);
-  }
-
-  static bool? getHasCachedFirstWeekEpoch(){return _instance._hasCachedFirstWeekEpoch;}
-  static Future<void> setHasCachedFirstWeekEpoch(int? value) async{
-    _instance._hasCachedFirstWeekEpoch = value != null && value != 0;
-    await saveInt('HasCachedFirstWeekEpoch', value ?? 0);
-  }
-
-  static int? getFirstWeekEpoch(){return _instance._firstweekOfSemesterEpoch;}
-  static Future<void> setFirstWeekEpoch(int? value) async{
-    _instance._firstweekOfSemesterEpoch = value ?? 0;
-    await saveInt('FirstWeekOfSemesterEpoch', value ?? 0);
-  }
-
-  static bool? getIsDemoAccount(){return _instance._isDemoAccount;}
-  static Future<void> setIsDemoAccount(int? value) async{
-    _instance._isDemoAccount = value != null && value != 0;
-    await saveInt('IsDemoAccount', value ?? 0);
-  }
-
-  static bool? getNeedFamilyFriendlyComments(){return _instance._persistentSetting_familyFriendlyLoadingComments;}
-  static Future<void> setNeedFamilyFriendlyComments(int? value) async{
-    _instance._persistentSetting_familyFriendlyLoadingComments = value != null && value != 0;
-    await saveInt('SETTING_IsFamilyFriendlyLoading', value ?? 0);
-  }
-
-  static bool? getNeedExamNotifications(){return _instance._persistentSetting_showExamNotifications;}
-  static Future<void> setNeedExamNotifications(int? value) async{
-    _instance._persistentSetting_showExamNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedExamNotifications', value ?? 1);
-  }
-
-  static bool? getNeedClassNotifications(){return _instance._persistentSetting_showClassNotifications;}
-  static Future<void> setNeedClassNotifications(int? value) async{
-    _instance._persistentSetting_showClassNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedClassNotifications', value ?? 1);
-  }
-
-  static bool? getNeedGradeNotifications(){return _instance._persistentSetting_showGradeNotifications;}
-  static Future<void> setNeedGradeNotifications(int? value) async{
-    _instance._persistentSetting_showGradeNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedGradeNotifications', value ?? 1);
-  }
-
-  static bool? getNeedOfferedGradeNotifications(){return _instance._persistentSetting_showOfferedGradeNotifications;}
-  static Future<void> setNeedOfferedGradeNotifications(int? value) async{
-    _instance._persistentSetting_showOfferedGradeNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedOfferedGradeNotifications', value ?? 1);
-  }
-
-  static bool? getNeedMailNotifications(){return _instance._persistentSetting_showMailNotifications;}
-  static Future<void> setNeedMailNotifications(int? value) async{
-    _instance._persistentSetting_showMailNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedMailNotifications', value ?? 1);
-  }
-
-  static bool getExamSeatWatch(){return _instance._persistentSetting_examSeatWatch;}
-  static Future<void> setExamSeatWatch(bool value) async{
-    _instance._persistentSetting_examSeatWatch = value;
-    await saveInt('SETTING_ExamSeatWatch', value ? 1 : 0);
-  }
-
-  static int getBackgroundGradeCheckMinutes(){return _instance._persistentSetting_backgroundGradeCheckMinutes;}
-  static Future<void> setBackgroundGradeCheckMinutes(int value) async{
-    _instance._persistentSetting_backgroundGradeCheckMinutes = value;
-    await saveInt('SETTING_BackgroundGradeCheckMinutes', value);
-  }
-
-  static String getFinancialStatus(){return _instance._financialStatus;}
+  static String getFinancialStatus() => _p.financialStatus.value;
   static Future<void> setFinancialStatus(String value) async{
-    _instance._financialStatus = value;
-    await saveString('FinancialStatus', value);
+    await _p.financialStatus.set(value);
     await saveInt('FinancialStatusTime', DateTime.now().millisecondsSinceEpoch);
   }
 
   /// Fully state-funded students pay no tuition, so only "Állami ösztöndíjas" counts;
   /// partial ("részösztöndíjas") and self-funded students still pay.
   static bool isStateFunded(){
-    final status = _instance._financialStatus.toLowerCase();
+    final status = _p.financialStatus.value.toLowerCase();
     return status.contains('állami') && status.contains('ösztöndíjas') && !status.contains('rész');
   }
 
-  static bool getAlwaysShowPayments(){return _instance._persistentSetting_alwaysShowPayments;}
-  static Future<void> setAlwaysShowPayments(bool value) async{
-    _instance._persistentSetting_alwaysShowPayments = value;
-    await saveInt('SETTING_AlwaysShowPayments', value ? 1 : 0);
-  }
+  // Notifications.
+  static bool? getNeedFamilyFriendlyComments() => _p.familyFriendly.value;
+  static Future<void> setNeedFamilyFriendlyComments(int? value) => _p.familyFriendly.setInt(value);
+  static bool? getNeedExamNotifications() => _p.examNotifications.value;
+  static Future<void> setNeedExamNotifications(int? value) => _p.examNotifications.setInt(value);
+  static bool? getNeedClassNotifications() => _p.classNotifications.value;
+  static Future<void> setNeedClassNotifications(int? value) => _p.classNotifications.setInt(value);
+  static bool? getNeedGradeNotifications() => _p.gradeNotifications.value;
+  static Future<void> setNeedGradeNotifications(int? value) => _p.gradeNotifications.setInt(value);
+  static bool? getNeedOfferedGradeNotifications() => _p.offeredGradeNotifications.value;
+  static Future<void> setNeedOfferedGradeNotifications(int? value) => _p.offeredGradeNotifications.setInt(value);
+  static bool? getNeedMailNotifications() => _p.mailNotifications.value;
+  static Future<void> setNeedMailNotifications(int? value) => _p.mailNotifications.setInt(value);
+  static bool? getNeedPaymentsNotifications() => _p.paymentNotifications.value;
+  static Future<void> setNeedPaymentsNotifications(int? value) => _p.paymentNotifications.setInt(value);
+  static bool? getNeedPeriodsNotifications() => _p.periodNotifications.value;
+  static Future<void> setNeedPeriodsNotifications(int? value) => _p.periodNotifications.setInt(value);
+  static bool getExamSeatWatch() => _p.examSeatWatch.value;
+  static Future<void> setExamSeatWatch(bool value) => _p.examSeatWatch.set(value);
+  static int getBackgroundGradeCheckMinutes() => _p.backgroundCheckMinutes.value;
+  static Future<void> setBackgroundGradeCheckMinutes(int value) => _p.backgroundCheckMinutes.set(value);
 
-  static bool getBiometricLockEnabled(){return _instance._persistentSetting_biometricLock;}
-  static Future<void> setBiometricLockEnabled(bool value) async{
-    _instance._persistentSetting_biometricLock = value;
-    await saveInt('SETTING_BiometricLock', value ? 1 : 0);
-  }
-
-  static bool getShowTimetableShareButton(){return _instance._persistentSetting_showTimetableShareButton;}
-  static Future<void> setShowTimetableShareButton(bool value) async{
-    _instance._persistentSetting_showTimetableShareButton = value;
-    await saveInt('SETTING_ShowTimetableShareButton', value ? 1 : 0);
-  }
-
-  static bool getShowSemesterPlanner(){return _instance._persistentSetting_showSemesterPlanner;}
-  static Future<void> setShowSemesterPlanner(bool value) async{
-    _instance._persistentSetting_showSemesterPlanner = value;
-    await saveInt('SETTING_ShowSemesterPlanner', value ? 1 : 0);
-  }
-
-  static bool getClassSilenceEnabled(){return _instance._persistentSetting_classSilenceEnabled;}
-  static Future<void> setClassSilenceEnabled(bool value) async{
-    _instance._persistentSetting_classSilenceEnabled = value;
-    await saveInt('SETTING_ClassSilenceEnabled', value ? 1 : 0);
-  }
-
-  static String getClassSilenceMode(){return _instance._persistentSetting_classSilenceMode;}
-  static Future<void> setClassSilenceMode(String value) async{
-    final normalized = value == 'dnd' ? 'dnd' : 'vibrate';
-    _instance._persistentSetting_classSilenceMode = normalized;
-    await saveString('SETTING_ClassSilenceMode', normalized);
-  }
-
-  static bool getNativeCalendarSyncEnabled(){return _instance._persistentSetting_nativeCalendarSyncEnabled;}
-  static Future<void> setNativeCalendarSyncEnabled(bool value) async{
-    _instance._persistentSetting_nativeCalendarSyncEnabled = value;
-    await saveInt('SETTING_NativeCalendarSyncEnabled', value ? 1 : 0);
-  }
-
-  static bool getLiveClassNotificationEnabled(){return _instance._persistentSetting_liveClassNotificationEnabled;}
-  static Future<void> setLiveClassNotificationEnabled(bool value) async{
-    _instance._persistentSetting_liveClassNotificationEnabled = value;
-    await saveInt('SETTING_LiveClassNotification', value ? 1 : 0);
-  }
-
-  static bool getNextClassTileEnabled(){return _instance._persistentSetting_nextClassTileEnabled;}
-  static Future<void> setNextClassTileEnabled(bool value) async{
-    _instance._persistentSetting_nextClassTileEnabled = value;
-    await saveInt('SETTING_NextClassTile', value ? 1 : 0);
-  }
-
-  static int getNativeCalendarLastSyncAt(){return _instance._nativeCalendarLastSyncAt;}
-  static Future<void> setNativeCalendarLastSyncAt(int epochMs) async{
-    _instance._nativeCalendarLastSyncAt = epochMs;
-    await saveInt('NativeCalendarLastSyncAt', epochMs);
-  }
-
-  static List<int> getClassReminderMinutes(){return List.of(_instance._persistentSetting_classReminderMinutes);}
-  static Future<void> setClassReminderMinutes(List<int> value) async{
+  static List<int> getClassReminderMinutes() =>
+      _p.classReminders.value.split(',').map(int.tryParse).whereType<int>().toList();
+  static Future<void> setClassReminderMinutes(List<int> value) {
     final sorted = value.toSet().toList()..sort((a, b) => b.compareTo(a));
-    _instance._persistentSetting_classReminderMinutes = sorted;
-    await saveString('SETTING_ClassReminderMinutes', sorted.join(','));
+    return _p.classReminders.set(sorted.join(','));
   }
 
-  static bool? getNeedPaymentsNotifications(){return _instance._persistentSetting_showPaymentsNotifications;}
-  static Future<void> setNeedPaymentsNotifications(int? value) async{
-    _instance._persistentSetting_showPaymentsNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedPaymentsNotifications', value ?? 1);
+  // Features.
+  static bool getAlwaysShowPayments() => _p.alwaysShowPayments.value;
+  static Future<void> setAlwaysShowPayments(bool value) => _p.alwaysShowPayments.set(value);
+  static bool getBiometricLockEnabled() => _p.biometricLock.value;
+  static Future<void> setBiometricLockEnabled(bool value) => _p.biometricLock.set(value);
+  static bool getShowTimetableShareButton() => _p.shareButton.value;
+  static Future<void> setShowTimetableShareButton(bool value) => _p.shareButton.set(value);
+  static bool getShowSemesterPlanner() => _p.semesterPlanner.value;
+  static Future<void> setShowSemesterPlanner(bool value) => _p.semesterPlanner.set(value);
+  static bool getClassSilenceEnabled() => _p.classSilence.value;
+  static Future<void> setClassSilenceEnabled(bool value) => _p.classSilence.set(value);
+  static String getClassSilenceMode() => _p.classSilenceMode.value;
+  static Future<void> setClassSilenceMode(String value) => _p.classSilenceMode.set(value == 'dnd' ? 'dnd' : 'vibrate');
+  static bool getNativeCalendarSyncEnabled() => _p.nativeCalendarSync.value;
+  static Future<void> setNativeCalendarSyncEnabled(bool value) => _p.nativeCalendarSync.set(value);
+  static int getNativeCalendarLastSyncAt() => _p.nativeCalendarLastSync.value;
+  static Future<void> setNativeCalendarLastSyncAt(int epochMs) => _p.nativeCalendarLastSync.set(epochMs);
+  static bool getLiveClassNotificationEnabled() => _p.liveClass.value;
+  static Future<void> setLiveClassNotificationEnabled(bool value) => _p.liveClass.set(value);
+  static bool getNextClassTileEnabled() => _p.nextClassTile.value;
+  static Future<void> setNextClassTileEnabled(bool value) => _p.nextClassTile.set(value);
+
+  static bool? getDisplayClasses() => _p.displayClasses.value;
+  static Future<void> setDisplayClasses(bool? value) => _p.displayClasses.set(value ?? true);
+  static bool? getDisplayExams() => _p.displayExams.value;
+  static Future<void> setDisplayExams(bool? value) => _p.displayExams.set(value ?? true);
+  static bool? getDisplayPeriods() => _p.displayPeriods.value;
+  static Future<void> setDisplayPeriods(bool? value) => _p.displayPeriods.set(value ?? true);
+
+  static int? getUserWeekOffset() => _p.weekOffset.value;
+  static Future<void> setUserWeekOffset(int? value) => _p.weekOffset.set(value ?? 0);
+  static int? getUserSelectedLanguage() => _p.language.value;
+  static Future<void> setUserSelectedLanguage(int? value) => _p.language.set(value ?? -1);
+  static bool? getNeedsHaptics() => _p.haptics.value;
+  static Future<void> setNeedsHaptics(int? value) => _p.haptics.setInt(value);
+
+  static double getFontScale() {
+    return _prefs?.getDouble('FontScale') ?? 1.0;
   }
 
-  static bool? getNeedPeriodsNotifications(){return _instance._persistentSetting_showPeriodsNotifications;}
-  static Future<void> setNeedPeriodsNotifications(int? value) async{
-    _instance._persistentSetting_showPeriodsNotifications = value != null && value != 0;
-    await saveInt('SETTING_IsNeedPeriodsNotifications', value ?? 1);
+  static Future<void> setFontScale(double scale) async {
+    await _prefs?.setDouble('FontScale', scale);
   }
 
-  static int? getUserWeekOffset(){return _instance._persistentSetting_weekOffset;}
-  static Future<void> setUserWeekOffset(int? value)async{
-    _instance._persistentSetting_weekOffset = value ?? 0;
-    await saveInt('SETTING_UserWeekOffset', value ?? 0);
+  /// 0 means the student has not told us how long their programme is.
+  static int getDegreeCreditTarget() {
+    return _prefs?.getInt('DegreeCreditTarget') ?? 0;
   }
 
-  static int? getUserSelectedLanguage(){return _instance._persistentSetting_userSelectedLanguage;}
-  static Future<void> setUserSelectedLanguage(int? value)async{
-    _instance._persistentSetting_userSelectedLanguage = value ?? -1;
-    await saveInt('SETTING_UserSelectedLanguage', value ?? -1);
+  static Future<void> setDegreeCreditTarget(int credits) async {
+    await _prefs?.setInt('DegreeCreditTarget', credits);
   }
 
-  static bool? getNeedsHaptics(){return _instance._persistentSetting_needBetterHaptics;}
-  static Future<void> setNeedsHaptics(int? value)async{
-    _instance._persistentSetting_needBetterHaptics =  value != null && value != 0;
-    await saveInt('SETTING_NeedHaptics', value ?? 1);
+  /// The requirement as Neptun reports it, kept so the ring still draws offline.
+  /// 0 means we have never had an answer from the server.
+  static int getServerDegreeCreditTarget() {
+    return _prefs?.getInt('DegreeCreditTargetServer') ?? 0;
   }
 
-  static int? getIsInstalledFromGPlay({bool excludeDefaultState = true}){return _instance._permanentConfiguration_isInstalledFromGooglePlay! - (excludeDefaultState ? 1 : 0);}
-  static Future<void> setIsInstalledFromGPlay(int? value)async{
-    _instance._permanentConfiguration_isInstalledFromGooglePlay = value ?? 0;
-    await saveInt('CONFIG_IsInstalledFromGPlay', value ?? 0);
+  static Future<void> setServerDegreeCreditTarget(int credits) async {
+    await _prefs?.setInt('DegreeCreditTargetServer', credits);
   }
 
-  static int getFirstUsedEpoch() => _instance._permanentConfiguration_firstUsedEpoch;
-  static Future<void> setFirstUsedEpoch(int value) async {
-    _instance._permanentConfiguration_firstUsedEpoch = value;
-    await saveInt('CONFIG_FirstUsedEpoch', value);
-  }
+  // Install facts.
+  static int? getIsInstalledFromGPlay({bool excludeDefaultState = true}) =>
+      _p.installedFromGPlay.value - (excludeDefaultState ? 1 : 0);
+  static Future<void> setIsInstalledFromGPlay(int? value) => _p.installedFromGPlay.set(value ?? 0);
+  static int getFirstUsedEpoch() => _p.firstUsedEpoch.value;
+  static Future<void> setFirstUsedEpoch(int value) => _p.firstUsedEpoch.set(value);
+  static bool getHasShownRatePrompt() => _p.ratePromptShown.value;
+  static Future<void> setHasShownRatePrompt(bool value) => _p.ratePromptShown.set(value);
 
-  static bool getHasShownRatePrompt() => _instance._permanentConfiguration_hasShownRatePrompt;
-  static Future<void> setHasShownRatePrompt(bool value) async {
-    _instance._permanentConfiguration_hasShownRatePrompt = value;
-    await saveInt('CONFIG_HasShownRatePrompt', value ? 1 : 0);
-  }
-
-  static List<String> getDownloadedSupportedLanguages(){return _instance._languageJsonSupportedLangs;}
-  static Future<void> setDownloadedSupportedLanguages(List<String>? value)async{
-    _instance._languageJsonSupportedLangs = value ?? [];
-    await saveStringList('LANGUAGE_DownloadedSupportedLangs', value ?? []);
-  }
-
-  static List<String> getDownloadedSupportedLanguagesData(){return _instance._languageJsonBatch;}
-  static Future<void> setDownloadedSupportedLanguagesData(List<String>? value)async{
-    _instance._languageJsonBatch = value ?? [];
-    await saveStringList('LANGUAGE_DownloadedLanguagesJsonBatch', value ?? []);
-  }
-
-  static String? getPreferredAppTheme(){return _instance._themePreference;}
-  static Future<void> setPreferredAppTheme(String? value)async{
-    _instance._themePreference = value ?? 'Dark';
-    await saveString('THEME_AppTheme', value ?? 'Dark');
-  }
-
+  // Downloaded languages and themes.
+  static List<String> getDownloadedSupportedLanguages() => _p.languages.value;
+  static Future<void> setDownloadedSupportedLanguages(List<String>? value) => _p.languages.set(value ?? []);
+  static List<String> getDownloadedSupportedLanguagesData() => _p.languageData.value;
+  static Future<void> setDownloadedSupportedLanguagesData(List<String>? value) => _p.languageData.set(value ?? []);
+  static String? getPreferredAppTheme() => _p.theme.value;
+  static Future<void> setPreferredAppTheme(String? value) => _p.theme.set(value ?? 'Dark');
   /// Experimental "Liquid Glass" look. Off unless the user turns it on.
-  static bool getLiquidGlass() => _instance._liquidGlass;
-  static Future<void> setLiquidGlass(bool value) async {
-    _instance._liquidGlass = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('THEME_LiquidGlass', value);
-  }
+  static bool getLiquidGlass() => _p.liquidGlass.value;
+  static Future<void> setLiquidGlass(bool value) => _p.liquidGlass.set(value);
+  static List<String> getAllDownloadedAppThemes() => _p.themes.value;
+  static Future<void> setAllDownloadedAppThemes(List<String>? value) => _p.themes.set(value ?? []);
+}
 
-  static List<String> getAllDownloadedAppThemes(){return _instance._themesJsonBatch;}
-  static Future<void> setAllDownloadedAppThemes(List<String>? value)async{
-    _instance._themesJsonBatch = value ?? [];
-    await saveStringList('THEME_ThemesJsonBatch', value ?? []);
-  }
+/// Every plain preference: its key, its default, and whether it outlives a
+/// logout. The keys are the ones the app has always written.
+class _Prefs {
+  // Data of the signed-in account: forgotten on logout.
+  final modernApi = FlagPref('IsModernApi', false);
+  final acceptedTerms = FlagPref('HasAcceptedTerms', false);
+  final hasLogin = FlagPref('HasLogin', false);
+  final demo = FlagPref('IsDemoAccount', false);
+  final cachedCalendar = FlagPref('HasCachedCalendar', false);
+  final cachedMarkbook = FlagPref('HasCachedMarkbook', false);
+  final cachedPayments = FlagPref('HasCachedPayments', false);
+  final cachedPeriods = FlagPref('HasCachedPeriods', false);
+  final cachedMail = FlagPref('HasCachedMail', false);
+  final cachedFirstWeek = FlagPref('HasCachedFirstWeekEpoch', false);
+  final firstWeekEpoch = IntPref('FirstWeekOfSemesterEpoch', 0);
+  final financialStatus = StringPref('FinancialStatus', '');
+  final icsPath = StringPref('ICS_FileLocation', '');
+  final icsUploaded = FlagPref('ICS_HasIcsUpload', false);
+  final nativeCalendarLastSync = IntPref('NativeCalendarLastSyncAt', 0);
 
-  static String? getICSFileLocation(){return _instance._icsLocationPath;}
-  static Future<void> setICSFileLocation(String? value)async{
-    _instance._icsLocationPath = value ?? '';
-    await saveString('ICS_FileLocation', value ?? '');
-  }
+  // Device preferences: kept.
+  final familyFriendly = FlagPref('SETTING_IsFamilyFriendlyLoading', false, keepOnLogout: true);
+  final examNotifications = FlagPref('SETTING_IsNeedExamNotifications', true, keepOnLogout: true);
+  final classNotifications = FlagPref('SETTING_IsNeedClassNotifications', true, keepOnLogout: true);
+  final gradeNotifications = FlagPref('SETTING_IsNeedGradeNotifications', true, keepOnLogout: true);
+  final offeredGradeNotifications = FlagPref('SETTING_IsNeedOfferedGradeNotifications', true, keepOnLogout: true);
+  final mailNotifications = FlagPref('SETTING_IsNeedMailNotifications', true, keepOnLogout: true);
+  final paymentNotifications = FlagPref('SETTING_IsNeedPaymentsNotifications', true, keepOnLogout: true);
+  final periodNotifications = FlagPref('SETTING_IsNeedPeriodsNotifications', true, keepOnLogout: true);
+  final examSeatWatch = FlagPref('SETTING_ExamSeatWatch', true, keepOnLogout: true);
+  final backgroundCheckMinutes = IntPref('SETTING_BackgroundGradeCheckMinutes', 60, keepOnLogout: true);
+  final classReminders = StringPref('SETTING_ClassReminderMinutes', '10,0', keepOnLogout: true);
+  final alwaysShowPayments = FlagPref('SETTING_AlwaysShowPayments', false, keepOnLogout: true);
+  final biometricLock = FlagPref('SETTING_BiometricLock', true, keepOnLogout: true);
+  final shareButton = FlagPref('SETTING_ShowTimetableShareButton', true, keepOnLogout: true);
+  final semesterPlanner = FlagPref('SETTING_ShowSemesterPlanner', true, keepOnLogout: true);
+  final classSilence = FlagPref('SETTING_ClassSilenceEnabled', false, keepOnLogout: true);
+  final classSilenceMode = StringPref('SETTING_ClassSilenceMode', 'vibrate', keepOnLogout: true);
+  final nativeCalendarSync = FlagPref('SETTING_NativeCalendarSyncEnabled', false, keepOnLogout: true);
+  final liveClass = FlagPref('SETTING_LiveClassNotification', false, keepOnLogout: true);
+  final nextClassTile = FlagPref('SETTING_NextClassTile', false, keepOnLogout: true);
+  final displayClasses = BoolPref('CALENDAR_DisplayClasses', true, keepOnLogout: true);
+  final displayExams = BoolPref('CALENDAR_DisplayExams', true, keepOnLogout: true);
+  final displayPeriods = BoolPref('CALENDAR_DisplayPeriods', true, keepOnLogout: true);
+  final weekOffset = IntPref('SETTING_UserWeekOffset', 0, keepOnLogout: true);
+  final language = IntPref('SETTING_UserSelectedLanguage', -1, keepOnLogout: true);
+  final haptics = FlagPref('SETTING_NeedHaptics', true, keepOnLogout: true);
+  final installedFromGPlay = IntPref('CONFIG_IsInstalledFromGPlay', 0, keepOnLogout: true);
+  final firstUsedEpoch = IntPref('CONFIG_FirstUsedEpoch', 0, keepOnLogout: true);
+  final ratePromptShown = FlagPref('CONFIG_HasShownRatePrompt', false, keepOnLogout: true);
+  final languages = StringListPref('LANGUAGE_DownloadedSupportedLangs', keepOnLogout: true);
+  final languageData = StringListPref('LANGUAGE_DownloadedLanguagesJsonBatch', keepOnLogout: true);
+  final theme = StringPref('THEME_AppTheme', 'Dark', keepOnLogout: true);
+  final themes = StringListPref('THEME_ThemesJsonBatch', keepOnLogout: true);
+  final liquidGlass = BoolPref('THEME_LiquidGlass', false, keepOnLogout: true);
 
-  static bool? getHasICSFile(){return _instance._icsIsUploaded;}
-  static Future<void> setHasICSFile(bool? value)async{
-    _instance._icsIsUploaded = value ?? false;
-    await saveInt('ICS_HasIcsUpload', (value ?? false) ? 1 : 0);
-  }
-  // Saját memóriaváltozók, hogy ne kelljen a _prefs-re támaszkodni
-  static bool? _displayClasses = true;
-  static bool? _displayExams = true;
-  static bool? _displayPeriods = true;
-
-  static bool? getDisplayClasses() => _displayClasses;
-  static Future<void> setDisplayClasses(bool? value) async {
-    _displayClasses = value ?? true;
-    // Saját mentés közvetlenül a SharedPreferences-be (nem kell hozzá saveBool)
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('CALENDAR_DisplayClasses', _displayClasses!);
-  }
-
-  static bool? getDisplayExams() => _displayExams;
-  static Future<void> setDisplayExams(bool? value) async {
-    _displayExams = value ?? true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('CALENDAR_DisplayExams', _displayExams!);
-  }
-
-  static bool? getDisplayPeriods() => _displayPeriods;
-  static Future<void> setDisplayPeriods(bool? value) async {
-    _displayPeriods = value ?? true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('CALENDAR_DisplayPeriods', _displayPeriods!);
-  }
-
+  late final List<Pref<Object>> all = [
+    modernApi, acceptedTerms, hasLogin, demo, cachedCalendar, cachedMarkbook, cachedPayments,
+    cachedPeriods, cachedMail, cachedFirstWeek, firstWeekEpoch, financialStatus, icsPath,
+    icsUploaded, nativeCalendarLastSync,
+    familyFriendly, examNotifications, classNotifications, gradeNotifications,
+    offeredGradeNotifications, mailNotifications, paymentNotifications, periodNotifications,
+    examSeatWatch, backgroundCheckMinutes, classReminders, alwaysShowPayments, biometricLock,
+    shareButton, semesterPlanner, classSilence, classSilenceMode, nativeCalendarSync, liveClass,
+    nextClassTile, displayClasses, displayExams, displayPeriods, weekOffset, language, haptics,
+    installedFromGPlay, firstUsedEpoch, ratePromptShown, languages, languageData, theme, themes,
+    liquidGlass,
+  ];
 }

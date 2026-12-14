@@ -380,7 +380,7 @@ void main() {
       expect(prefs.getString(ExamCenterApi.cacheKey), isNotNull);
       expect(jsonDecode(prefs.getString(ExamWatches.prefsKey)!), hasLength(1));
 
-      await storage.DataCache.dataWipe();
+      await storage.DataCache.fullCleanReset();
 
       expect(await ExamCenterApi.readCache(), isNull);
       expect(await ExamWatches.load(), isEmpty);

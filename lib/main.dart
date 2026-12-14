@@ -17,7 +17,6 @@ import 'startup_trace.dart';
 import 'tls_certs.dart';
 
 void main() {
-  //DataCache.dataWipeNoKeep();
   StartupTrace.begin();
   ProcStats.markLaunch();
   // Installed before anything else so the developer log does not start halfway
