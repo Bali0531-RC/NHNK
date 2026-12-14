@@ -2697,56 +2697,12 @@ class MarkbookPageWidget extends StatelessWidget{
                           children: [
                             Visibility(
                               visible: homePage.markbookList.isNotEmpty,
-                              child: Container(
-                                margin: const EdgeInsets.only(top: 10, left: 10, right: 10),
-                                padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 12),
-                                width: MediaQuery.of(context).size.width,
-                                decoration: BoxDecoration(
-                                  color: AppColors.getTheme().textColor.withValues(alpha: 0.03),
-                                  borderRadius: BorderRadius.circular(AppRadius.large),
-                                  //border: Border.all(color: Colors.white.withOpacity(.2), width: 1)
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.max,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      '${AppStrings.getCurrentLangCode() == 'hu' ? 'Számtani átlag' : 'Arithmetic average'}: '
-                                      '${homePage.arithmeticAvg.isNaN ? AppStrings.getLanguagePack().markbookPage_NoGrades : homePage.arithmeticAvg.toStringAsFixed(2)}',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: AppColors.getTheme().onPrimaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13.0,
-                                      ),
-                                    ),
-                                    EmojiRichText(
-                                      text: AppStrings.getStringWithParams(AppStrings.getLanguagePack().markbookPage_AverageDisplay, [totalAvg.isNaN || totalAvg <= 0 ? AppStrings.getLanguagePack().markbookPage_NoGrades : totalAvg.toStringAsFixed(2), api.Generic.reactionForAvg(totalAvg)]),                                      defaultStyle: TextStyle(
-                                        color: AppColors.getTheme().onPrimaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13.0,
-                                      ),
-                                      emojiStyle: TextStyle(
-                                          color: AppColors.getTheme().onPrimaryContainer,
-                                          fontSize: 14.0,
-                                          fontFamily: "Noto Color Emoji"
-                                      ),
-                                    ),
-                                    EmojiRichText(
-                                      text: AppStrings.getStringWithParams(AppStrings.getLanguagePack().markbookPage_AverageScholarshipDisplay, [totalAvg30.isNaN || totalAvg30 <= 0 ? AppStrings.getLanguagePack().markbookPage_NoGrades : totalAvg30.toStringAsFixed(2), api.Generic.reactionForAvg(totalAvg30)]),
-                                      defaultStyle: TextStyle(
-                                        color: AppColors.getTheme().onPrimaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13.0,
-                                      ),
-                                      emojiStyle: TextStyle(
-                                          color: AppColors.getTheme().onPrimaryContainer,
-                                          fontSize: 14.0,
-                                          fontFamily: "Noto Color Emoji"
-                                      ),
-                                    ),
-                                  ],
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(15, 12, 15, 10),
+                                child: _AverageTiles(
+                                  arithmetic: homePage.arithmeticAvg,
+                                  weighted: totalAvg,
+                                  scholarship: totalAvg30,
                                 ),
                               ),
                             ),
@@ -2775,11 +2731,8 @@ class MarkbookPageWidget extends StatelessWidget{
                               ),
                             ),
                             Container(
-                              margin: const EdgeInsets.all(15),
-                              decoration: BoxDecoration(
-                                color: homePage.markbookList.isNotEmpty ? AppColors.getTheme().textColor.withValues(alpha: 0.03) : Colors.transparent,
-                                borderRadius: BorderRadius.circular(AppRadius.medium),
-                              ),
+                              // The subject cards carry their own outline and side margin.
+                              margin: const EdgeInsets.symmetric(vertical: 8),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                 mainAxisSize: MainAxisSize.max,
@@ -2818,6 +2771,61 @@ class MarkbookPageWidget extends StatelessWidget{
           )
         ],
       ),
+      ),
+    );
+  }
+}
+
+/// The three averages as side-by-side tiles; a missing one shows a dash.
+class _AverageTiles extends StatelessWidget {
+  final double arithmetic;
+  final double weighted;
+  final double scholarship;
+  const _AverageTiles({required this.arithmetic, required this.weighted, required this.scholarship});
+
+  @override
+  Widget build(BuildContext context) {
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    return Row(
+      children: [
+        Expanded(child: _tile(hu ? 'Számtani' : 'Arithmetic', arithmetic, withReaction: false)),
+        const SizedBox(width: 8),
+        Expanded(child: _tile(hu ? 'Súlyozott' : 'Weighted', weighted)),
+        const SizedBox(width: 8),
+        Expanded(child: _tile(hu ? 'Ösztöndíj' : 'Scholarship', scholarship)),
+      ],
+    );
+  }
+
+  Widget _tile(String label, double value, {bool withReaction = true}) {
+    final theme = AppColors.getTheme();
+    final has = !value.isNaN && value > 0;
+    final reaction = has && withReaction ? ' ${api.Generic.reactionForAvg(value)}' : '';
+    return Semantics(
+      label: '$label: ${has ? value.toStringAsFixed(2) : '-'}',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        decoration: BoxDecoration(
+          color: theme.textColor.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(AppRadius.large),
+          border: Border.all(color: theme.textColor.withValues(alpha: 0.16), width: 1.2),
+        ),
+        child: Column(
+          children: [
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: EmojiRichText(
+                text: '${has ? value.toStringAsFixed(2) : '–'}$reaction',
+                defaultStyle: TextStyle(color: theme.onPrimaryContainer, fontWeight: FontWeight.w800, fontSize: 22),
+                emojiStyle: TextStyle(color: theme.onPrimaryContainer, fontSize: 16, fontFamily: "Noto Color Emoji"),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
