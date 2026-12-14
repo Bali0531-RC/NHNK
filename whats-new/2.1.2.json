@@ -1,24 +1,64 @@
 {
   "version": "2.1.2",
   "headline": {
-    "hu": "Tárgygráf a teljes tantervvel, oktatói névjegyzék, új témák és stabilabb működés Neptun-leállások idején.",
-    "en": "Subject graph with your whole curriculum, a teachers directory, new themes and steadier behaviour when Neptun is down."
+    "hu": "Vizsgák egy helyen, félévtervező, megajánlott jegyek, élő óra értesítés, új widgetek és témák.",
+    "en": "Exams in one place, a semester planner, offered grades, a live class notification, new widgets and themes."
   },
   "slides": [
     {
-      "icon": "grades",
-      "title": { "hu": "Tárgygráf", "en": "Subject graph" },
+      "icon": "calendar",
+      "title": { "hu": "Vizsgák", "en": "Exams" },
       "body": {
-        "hu": "A teljes mintatanterved félévekre bontva, a választható tárgyak alul. Az előfeltételeket közvetlenül a Neptunból olvassuk, így látod, mi vehető fel most és mi zárolt még. A \"mi lenne, ha\" szimulációval kipróbálhatod, mit nyitna meg egy teljesített tárgy.",
-        "en": "Your whole curriculum by semester, with electives at the bottom. Prerequisites come straight from Neptun, so you can see what you can take now and what is still locked. The what-if simulation shows what completing a subject would unlock."
+        "hu": "Új Vizsgák oldal a menüben: a felvett vizsgáid visszaszámlálással, tárgyanként a meghirdetett időpontok szabad helyekkel, és figyelmeztetés, ha két vizsgád vagy egy saját ZH-d ütközik. Betelt vizsgánál kérhetsz értesítést, ha felszabadul egy hely vagy új időpont jelenik meg.",
+        "en": "A new Exams page in the menu: your registered exams with a countdown, the offered dates per subject with free seats, and a warning when two exams or one of your own tests clash. On a full exam you can ask to be notified when a seat frees up or a new date appears."
+      }
+    },
+    {
+      "icon": "grades",
+      "title": { "hu": "Tárgygráf és félévtervező", "en": "Subject graph and semester planner" },
+      "body": {
+        "hu": "A teljes mintatanterved félévekre bontva, a választható tárgyak alul, az előfeltételek közvetlenül a Neptunból. A tárgygráfból nyíló félévtervezőben kiválaszthatod a következő félév tárgyait, és az app ütközésmentes órarendeket rak össze a meghirdetett kurzusokból. A kurzuskódokat egy gombbal kimásolhatod a tárgyfelvételhez.",
+        "en": "Your whole curriculum by semester, electives at the bottom, prerequisites straight from Neptun. The semester planner, opened from the subject graph, lets you pick next term's subjects and builds clash-free timetables from the announced courses. Copy the course codes with one tap for registration."
+      }
+    },
+    {
+      "icon": "bell",
+      "title": { "hu": "Megajánlott jegyek, hírek, feladatok", "en": "Offered grades, news and tasks" },
+      "body": {
+        "hu": "Értesítést kapsz, ha egy oktató jegyet ajánl meg, amit a Neptunban el kell fogadnod. A Közelgő oldalon megjelennek a Neptun hírei és feladatai is, például a kitöltendő kérdőívek a határidejükkel. Mindkettő kikapcsolható a Beállításokban.",
+        "en": "Get notified when a teacher offers a grade you have to accept in Neptun. The Upcoming page now also shows Neptun's news and tasks, such as questionnaires with their deadlines. Both can be turned off in Settings."
+      }
+    },
+    {
+      "icon": "money",
+      "title": { "hu": "Pénzügyek idővonalon", "en": "Money on a timeline" },
+      "body": {
+        "hu": "A Befizetendők fülön az Idővonal nézet egy helyen mutatja az ösztöndíjakat és a befizetendő tételeket hónapokra bontva, a félév összesítésével. Határidős befizetésnél 3 nappal előtte és a határidő napján reggel emlékeztet az app.",
+        "en": "The Timeline view on the Payments tab shows scholarships and fees together by month, with a total for the term. For payments with a deadline the app reminds you 3 days before and on the morning of the deadline."
+      }
+    },
+    {
+      "icon": "widget",
+      "title": { "hu": "Widgetek és élő óra értesítés", "en": "Widgets and a live class notification" },
+      "body": {
+        "hu": "Két új kezdőképernyő-widget: Átlag és kreditek, valamint Közelgő a következő vizsgáiddal és határidőiddel. Bekapcsolható egy folyamatos értesítés az épp zajló óráról visszaszámlálással és a következő órával (Android 16-on élő frissítésként), és egy gyorsbeállítás-csempe a következő órával.",
+        "en": "Two new home screen widgets: Averages & credits, and Upcoming with your next exams and deadlines. You can also turn on an ongoing notification for the class in progress with a countdown and the next class (a Live Update on Android 16), and a Quick Settings tile with your next class."
+      }
+    },
+    {
+      "icon": "palette",
+      "title": { "hu": "Új témák és Liquid Glass", "en": "New themes and Liquid Glass" },
+      "body": {
+        "hu": "Midnight Serif, Terminal Mono, Warm Paper és Rose Quartz saját betűtípussal, valamint a háttérképed színeit követő Material You téma (Android 12-től). Kísérleti Liquid Glass stílus is kipróbálható: áttetsző, elmosott üvegsávok bármelyik témán. Alapból ki van kapcsolva.",
+        "en": "Midnight Serif, Terminal Mono, Warm Paper and Rose Quartz with their own fonts, plus a Material You theme that follows your wallpaper colours (Android 12+). You can also try the experimental Liquid Glass style: translucent, blurred glass bars on any theme. It is off by default."
       }
     },
     {
       "icon": "mail",
       "title": { "hu": "Oktatók", "en": "Teachers" },
       "body": {
-        "hu": "Az órarendedből összeáll az oktatóid listája. Hozzáadhatod az e-mail címüket, telefonszámukat és irodájukat, és egy koppintással írhatsz vagy hívhatsz. A keresés ékezetek nélkül is működik. Kijelentkezéskor ezek az adatok is törlődnek.",
-        "en": "Your teachers are collected from your timetable. Add their email, phone and office, then write or call with one tap. Search works without accents too. This data is wiped when you log out."
+        "hu": "Az órarendedből összeáll az oktatóid listája. Hozzáadhatod az e-mail címüket, telefonszámukat és irodájukat, és egy koppintással írhatsz vagy hívhatsz. Kijelentkezéskor ezek az adatok is törlődnek.",
+        "en": "Your teachers are collected from your timetable. Add their email, phone and office, then write or call with one tap. This data is wiped when you log out."
       }
     },
     {
@@ -30,11 +70,11 @@
       }
     },
     {
-      "icon": "palette",
-      "title": { "hu": "Négy új téma", "en": "Four new themes" },
+      "icon": "lock",
+      "title": { "hu": "Megbízhatóbb belépés", "en": "More reliable sign-in" },
       "body": {
-        "hu": "Midnight Serif, Terminal Mono, Warm Paper és Rose Quartz: mindegyiknek saját betűtípusa is van. Az időválasztó színei is olvashatóbbak lettek.",
-        "en": "Midnight Serif, Terminal Mono, Warm Paper and Rose Quartz, each with its own font. The time picker colours are easier to read too."
+        "hu": "A kétlépcsős kód ablakát most már be lehet zárni. Az ELTE lejárt munkamenetét is felismeri az app, nem indít feleslegesen újabb belépést, és egy üzenet megnyitása hidegindítás után is sikerül.",
+        "en": "The two-factor code prompt can now be closed. The app also recognises ELTE's expired sessions, stops starting needless extra logins, and opening a message works after a cold start."
       }
     },
     {
@@ -46,11 +86,11 @@
       }
     },
     {
-      "icon": "lock",
-      "title": { "hu": "Megbízhatóbb belépés", "en": "More reliable sign-in" },
+      "icon": "fix",
+      "title": { "hu": "Apróságok", "en": "Small things" },
       "body": {
-        "hu": "A kétlépcsős kód ablakát most már be lehet zárni. Az ELTE lejárt munkamenetét is felismeri az app, nem indít feleslegesen újabb belépést, és egy üzenet megnyitása hidegindítás után is sikerül.",
-        "en": "The two-factor code prompt can now be closed. The app also recognises ELTE's expired sessions, stops starting needless extra logins, and opening a message works after a cold start."
+        "hu": "A dátum- és időválasztók, gombok és súgók most magyarul jelennek meg. Az üzenetek, az oktatók és az egyetemválasztó keresője ékezetek nélkül is talál: a \"jegyzokonyv\" megtalálja a \"Jegyzőkönyv\"-et.",
+        "en": "Date and time pickers, buttons and tooltips now follow the app language. Search in messages, teachers and the university picker ignores accents: \"jegyzokonyv\" finds \"Jegyzőkönyv\"."
       }
     }
   ]
