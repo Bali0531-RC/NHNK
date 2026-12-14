@@ -35,12 +35,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check toolchain matches the VM image
+        id: toolchain
         run: |
-          flutter --version
-          if [ "$NHNK_CI_IMAGE_FLUTTER" != "$FLUTTER_VERSION" ]; then
-            echo "::error::Runner image has Flutter $NHNK_CI_IMAGE_FLUTTER, workflow wants $FLUTTER_VERSION. Rebuild the base image."
-            exit 1
+          if [ "$NHNK_CI_IMAGE_FLUTTER" = "$FLUTTER_VERSION" ]; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            # The image rebuilds itself within ~30 min of a Flutter bump on main
+            # (nhnk-image-check.timer on the runner host); until then, fetch it for this job.
+            echo "::warning::Runner image has Flutter $NHNK_CI_IMAGE_FLUTTER, workflow wants $FLUTTER_VERSION; installing it for this job."
+            echo "match=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Setup Flutter SDK (VM image is behind)
+        if: steps.toolchain.outputs.match == 'false'
+        uses: flutter-actions/setup-flutter@c7fdb36b173fc3e88e5c5a3733c2b66bd9ac91a1 # v3.7
+        with:
+          version: ${{ env.FLUTTER_VERSION }}
 
       - name: Install dependencies
         run: flutter pub get
