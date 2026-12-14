@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:url_launcher/url_launcher.dart';
-
 import '../API/api_coms.dart' as api;
 import '../API/neptun_feed.dart';
 import '../storage.dart' show DataCache;
