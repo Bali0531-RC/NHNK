@@ -1191,16 +1191,49 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     });
   }
 
-  void _fillOneCalendarElement(BuildContext context, List<Widget> w, String name, bool isLoading){
-    calendarTabs.add(Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15),
-      child: Tab(
-        child: Text(
-          name,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 12
+  /// Short day names for the day tabs, so all seven fit next to their dates.
+  static String _shortDayName(int dayIndex, String fullName){
+    const hu = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
+    const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    switch (AppStrings.getCurrentLangCode()) {
+      case 'hu': return hu[dayIndex];
+      case 'en': return en[dayIndex];
+      default: return fullName.length <= 3 ? fullName : fullName.substring(0, 3);
+    }
+  }
+
+  void _fillOneCalendarElement(BuildContext context, List<Widget> w, int dayIndex, String name, bool isLoading){
+    final date = api.CalendarRequest.weekStartFor(currentWeekOffset).add(Duration(days: dayIndex));
+    final now = DateTime.now();
+    final isToday = date.year == now.year && date.month == now.month && date.day == now.day;
+    // A day with nothing on it is dimmed, so the busy days stand out before tapping.
+    final isEmptyDay = !isLoading && w.isEmpty;
+    calendarTabs.add(Tab(
+      height: 52,
+      child: Semantics(
+        label: '$name, ${date.month}. ${date.day}.',
+        excludeSemantics: true,
+        child: Opacity(
+          opacity: isEmptyDay ? .45 : 1,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _shortDayName(dayIndex, name),
+                maxLines: 1,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                '${date.day}',
+                maxLines: 1,
+                style: TextStyle(
+                  fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
+                  fontSize: 12,
+                  color: isToday ? AppColors.getTheme().onPrimaryContainer : null,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1215,11 +1248,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         scrollDirection: Axis.vertical,
         padding: glassInsets,
         child: Container(
-          margin: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: w.isNotEmpty ? AppColors.getTheme().textColor.withValues(alpha: 0.03) : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.medium),
-          ),
+          // Each class is its own card now, so the day needs no panel behind them.
+          margin: const EdgeInsets.fromLTRB(15, 12, 15, 15),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             mainAxisSize: MainAxisSize.max,
@@ -1248,13 +1278,13 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void getCalendarTabViews(BuildContext context, bool isLoading){
-    _fillOneCalendarElement(context, mondayCalendar, AppStrings.getLanguagePack().api_dayMon_Universal, isLoading);
-    _fillOneCalendarElement(context, tuesdayCalendar, AppStrings.getLanguagePack().api_dayTue_Universal, isLoading);
-    _fillOneCalendarElement(context, wednessdayCalendar, AppStrings.getLanguagePack().api_dayWed_Universal, isLoading);
-    _fillOneCalendarElement(context, thursdayCalendar, AppStrings.getLanguagePack().api_dayThu_Universal, isLoading);
-    _fillOneCalendarElement(context, fridayCalendar, AppStrings.getLanguagePack().api_dayFri_Universal, isLoading);
-    _fillOneCalendarElement(context, saturdayCalendar, AppStrings.getLanguagePack().api_daySat_Universal, isLoading);
-    _fillOneCalendarElement(context, sundayCalendar, AppStrings.getLanguagePack().api_daySun_Universal, isLoading);
+    _fillOneCalendarElement(context, mondayCalendar, 0, AppStrings.getLanguagePack().api_dayMon_Universal, isLoading);
+    _fillOneCalendarElement(context, tuesdayCalendar, 1, AppStrings.getLanguagePack().api_dayTue_Universal, isLoading);
+    _fillOneCalendarElement(context, wednessdayCalendar, 2, AppStrings.getLanguagePack().api_dayWed_Universal, isLoading);
+    _fillOneCalendarElement(context, thursdayCalendar, 3, AppStrings.getLanguagePack().api_dayThu_Universal, isLoading);
+    _fillOneCalendarElement(context, fridayCalendar, 4, AppStrings.getLanguagePack().api_dayFri_Universal, isLoading);
+    _fillOneCalendarElement(context, saturdayCalendar, 5, AppStrings.getLanguagePack().api_daySat_Universal, isLoading);
+    _fillOneCalendarElement(context, sundayCalendar, 6, AppStrings.getLanguagePack().api_daySun_Universal, isLoading);
   }
 
   void _mbookPopupResult(int result, int idx){
@@ -2505,13 +2535,15 @@ class CalendarPageWidget extends StatelessWidget{
                     : null,
               ),
               Container(
-                padding: const EdgeInsets.fromLTRB(0, 0, 0, 6),
                 color: LiquidGlass.of(context) ? Colors.transparent : AppColors.getTheme().rootBackground,
                 width: MediaQuery.of(context).size.width,
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                 child: TabBar(
                   tabs: calendarTabs,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
+                  // Seven short tabs fit side by side, so no day hides off screen.
+                  isScrollable: false,
+                  labelPadding: EdgeInsets.zero,
+                  indicatorSize: TabBarIndicatorSize.tab,
                   dividerColor: Colors.transparent,
                   automaticIndicatorColorAdjustment: true,
                   controller: homePage.calendarTabController,
@@ -2521,7 +2553,7 @@ class CalendarPageWidget extends StatelessWidget{
                   ),
                   indicator: BoxDecoration(
                     color: AppColors.getTheme().textColor.withValues(alpha: .1),
-                    borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xlarge))
+                    borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large))
                   ),
                   onTap: (index){
                     return;

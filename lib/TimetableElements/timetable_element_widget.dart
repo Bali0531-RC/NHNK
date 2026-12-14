@@ -253,21 +253,23 @@ class TimetableElementWidget extends StatelessWidget {
       }
     },
     child: Container(
-      margin: EdgeInsets.symmetric(horizontal: 15, vertical: currentOverride ? 10 : 25),
-      padding: (isExam || isTask || currentOverride) ? const EdgeInsets.symmetric(vertical: 20, horizontal: 15) : null,
-      decoration: (isExam || isTask) || currentOverride ? BoxDecoration(
+      // Every entry is its own outlined card; exams, tasks and the class in progress
+      // keep their colour on the outline.
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      decoration: BoxDecoration(
         border: Border.all(
-          color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .5) :
-                 isTask ? Colors.amber.shade600.withValues(alpha: .5) :
-                 AppColors.getTheme().currentClassGreen.withValues(alpha: .5),
-          width: .75
+          color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .6) :
+                 isTask ? Colors.amber.shade600.withValues(alpha: .6) :
+                 currentOverride ? AppColors.getTheme().currentClassGreen.withValues(alpha: .8) :
+                 AppColors.getTheme().textColor.withValues(alpha: .16),
+          width: currentOverride ? 1.5 : 1.2
         ),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 4)),
         color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .05) :
                isTask ? Colors.amber.shade600.withValues(alpha: .05) :
-               AppColors.getTheme().currentClassGreen.withValues(alpha: .05)
-      ) : const BoxDecoration(
-        color: Colors.transparent
+               currentOverride ? AppColors.getTheme().currentClassGreen.withValues(alpha: .06) :
+               AppColors.getTheme().textColor.withValues(alpha: .03)
       ),
       child: SizedBox(
         width: MediaQuery.of(context).size.width,
@@ -505,7 +507,8 @@ class WeekoffseterElementWidget extends StatelessWidget{
         homePage.calendarWeekSwitchValue += e.delta.dx;
       },
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 30, vertical: 2),
+        // Lines up with the class cards below it.
+        margin: const EdgeInsets.symmetric(horizontal: 15, vertical: 2),
         color: Colors.black.withValues(alpha: 0.01),
         child: SizedBox(
           width: MediaQuery.of(context).size.width,
