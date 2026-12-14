@@ -5,7 +5,7 @@ import 'package:nhnk/language.dart';
 import '../API/api_coms.dart' as api;
 import '../Misc/cheer.dart';
 import '../Misc/emojirich_text.dart';
-import '../Misc/popup.dart';
+import '../Popups/popups.dart';
 import '../Pages/main_page.dart';
 import '../Pages/manual_exam_page.dart';
 import '../class_end_overrides.dart';
@@ -16,10 +16,6 @@ import '../hidden_classes.dart';
 typedef Callback = Future<void> Function();
 
 String _tt(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
-
-class TimetableCurrentlySelected{
-  static api.CalendarEntry? entry;
-}
 
 class TimetableElementWidget extends StatelessWidget {
 
@@ -157,9 +153,7 @@ class TimetableElementWidget extends StatelessWidget {
     },
     onTap: () {
       if (isExam) {
-        TimetableCurrentlySelected.entry = entry;
-        PopupWidgetHandler(mode: 5, callback: (_) {});
-        PopupWidgetHandler.doPopup(context);
+        showExamInfoPopup(context, entry);
         return;
       }
       if (isTask && entry.taskId != null && entry.taskId!.isNotEmpty) {
@@ -247,9 +241,7 @@ class TimetableElementWidget extends StatelessWidget {
         );
       } else {
 
-        TimetableCurrentlySelected.entry = entry;
-        PopupWidgetHandler(mode: 4, callback: (_) {});
-        PopupWidgetHandler.doPopup(context);
+        showSubjectInfoPopup(context, entry);
       }
     },
     child: Container(

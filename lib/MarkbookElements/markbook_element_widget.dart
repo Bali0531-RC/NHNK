@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:nhnk/Misc/popup.dart';
+import 'package:nhnk/Popups/popups.dart';
 import '../API/api_coms.dart' as api;
 import '../Misc/emojirich_text.dart';
 import '../Pages/subject_detail_page.dart';
@@ -26,12 +26,9 @@ class MarkbookElementWidget extends StatelessWidget{
   /// Only subjects without a real grade can be given one to try out.
   bool get _canGhost => grade < 2;
 
-  void _openGhostPopup(BuildContext context){
-    AppHaptics.lightImpact();
-    PopupWidgetHandler(mode: 0, callback: (r){
-      onPopupResult(r as int, listIndex);
-    });
-    PopupWidgetHandler.doPopup(context);
+  Future<void> _openGhostPopup(BuildContext context) async {
+    final picked = await showGhostGradePopup(context);
+    if (picked != null) onPopupResult(picked, listIndex);
   }
 
   void _openDetails(BuildContext context){

@@ -15,13 +15,12 @@ import '../API/api_coms.dart' as api;
 import '../Misc/custom_snackbar.dart';
 import '../biometric_lock.dart';
 import '../accounts.dart';
-import '../Misc/two_factor_prompt.dart';
 import '../storage.dart' as storage;
 import '../storage.dart';
 import 'main_page.dart' as main_page;
 import 'onboarding/onboarding_shell.dart';
 import 'onboarding/onboarding_steps.dart' as onboarding;
-import '../Misc/popup.dart';
+import '../Popups/popups.dart';
 
 class SetupPageURLInput extends StatefulWidget{
   const SetupPageURLInput({super.key});
@@ -435,67 +434,53 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
         setState(() {
           _isLoading = false; // Kikapcsoljuk a töltőképernyőt a 2FA-hoz!
         });
-        PopupWidgetHandler(
-            mode: 9,
-            callback: (kod) async {
-              // JAVÍTVA: Hozzáadva az InstitutesRequest és a .toString()
-              bool isOk = await api.InstitutesRequest.submitTwoFactorCode( _username.toUpperCase(), _password, kod.toString());
-
-              if (isOk) {
-                if (mounted) {
-                  PopupWidgetHandler.closePopup(context);
-                }
-
-                // Mivel jó a kód, elmentjük az adatokat és beléptetjük
-                // The pasted key is stored only now that Neptun accepted its code.
-                if (kod is TwoFactorAnswer && kod.secretToSave != null) {
-                  await storage.DataCache.setTotpSecret(kod.secretToSave);
-                }
-                await storage.DataCache.setUsername(_username.toUpperCase());
-                await storage.DataCache.setPassword(_password);
-                if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
-                  await storage.DataCache.setInstituteUrl(selected.URL);
-                }
-                await storage.DataCache.setHasLogin(1);
-                BiometricLock.markSessionUnlocked();
-
-                if (!mounted) return;
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (context) => const main_page.HomePage()),
-                  (route) => false,
-                );
-              } else {
-                // The popup stays open so a wrong code can be retyped without
-                // starting the whole login over.
-                Fluttertoast.showToast(
-                  msg: AppStrings.getCurrentLangCode() == 'hu'
-                      ? "Hibás vagy lejárt kód, próbáld újra"
-                      : "Wrong or expired code, try again",
-                  toastLength: Toast.LENGTH_LONG,
-                  gravity: ToastGravity.SNACKBAR,
-                  backgroundColor: AppColors.getTheme().rootBackground,
-                  textColor: AppColors.getTheme().textColor,
-                );
-                // Rossz 2FA kód esetén pirosra festjük a beviteli mezőket
-                if (!mounted) return;
-                setState(() {
-                  _paintRed = true;
-                  _canProceed = true;
-                  _isLoading = false;
-                  _showNeptunServerError = false;
-                });
+        // The popup closes itself once a code is accepted, so the home page is
+        // pushed only after it is gone. Navigating while it was still animating out
+        // used to pop the new home page and leave a black screen.
+        final accepted = await showTwoFactorPopup(
+          context,
+          onSubmit: (answer) async {
+            final isOk = await api.InstitutesRequest.submitTwoFactorCode(
+                _username.toUpperCase(), _password, answer.code);
+            if (isOk) {
+              await storage.DataCache.setUsername(_username.toUpperCase());
+              await storage.DataCache.setPassword(_password);
+              if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
+                await storage.DataCache.setInstituteUrl(selected.URL);
               }
-            },
-            // Cancelled without a valid code: let the user try the login again.
-            onCloseCallback: () {
-              if (!mounted) return;
-              setState(() {
-                _isLoading = false;
-                _canProceed = _password.isNotEmpty && _username.isNotEmpty;
-              });
-            },
+              // The pasted key is stored only now that Neptun accepted its code.
+              if (answer.secretToSave != null) {
+                await storage.DataCache.setTotpSecret(answer.secretToSave);
+              }
+              await storage.DataCache.setHasLogin(1);
+              BiometricLock.markSessionUnlocked();
+              return true;
+            }
+            Fluttertoast.showToast(
+              msg: AppStrings.getCurrentLangCode() == 'hu'
+                  ? "Hibás vagy lejárt kód, próbáld újra"
+                  : "Wrong or expired code, try again",
+              toastLength: Toast.LENGTH_LONG,
+              gravity: ToastGravity.SNACKBAR,
+              backgroundColor: AppColors.getTheme().rootBackground,
+              textColor: AppColors.getTheme().textColor,
+            );
+            return false;
+          },
         );
-        PopupWidgetHandler.doPopup(context);
+        if (!mounted) return;
+        if (accepted) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => const main_page.HomePage()),
+            (route) => false,
+          );
+          return;
+        }
+        // Cancelled without a valid code: let the user try the login again.
+        setState(() {
+          _isLoading = false;
+          _canProceed = _password.isNotEmpty && _username.isNotEmpty;
+        });
         return;
       }
       else { // 0: HIBÁS JELSZÓ VAGY NEPTUN KÓD

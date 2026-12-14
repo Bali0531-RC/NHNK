@@ -40,7 +40,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: TwoFactorPrompt(onSubmit: answers.add, onCancel: () {}),
+            child: TwoFactorPrompt(onSubmit: (a) async => answers.add(a), onCancel: () {}),
           ),
         ),
       ));

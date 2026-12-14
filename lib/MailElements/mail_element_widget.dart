@@ -1,19 +1,13 @@
 import 'dart:core';
 import 'package:flutter/material.dart';
 import 'package:nhnk/API/api_coms.dart';
-import 'package:nhnk/Misc/popup.dart';
+import 'package:nhnk/Popups/app_popup.dart';
+import 'package:nhnk/Popups/popups.dart';
 import 'package:nhnk/language.dart';
 
 import '../Misc/emojirich_text.dart';
 import '../colors.dart';
 import '../storage.dart'; // ÚJ: Betűméret lekéréséhez
-
-class MailPopupDisplayTexts{
-  static String title = "";
-  static List<InlineSpan> description = [];
-  static String mailID = "";
-  static VoidCallback? onReadConfirmed;
-}
 
 class MailElementWidget extends StatelessWidget{
   final String subject;
@@ -55,14 +49,14 @@ class MailElementWidget extends StatelessWidget{
       child: ExcludeSemantics(
         child: GestureDetector(
           onTap: (){
-            if(PopupWidgetHandler.isOpen) return;
-            MailPopupDisplayTexts.title = subject;
-            MailPopupDisplayTexts.description = Generic.textToInlineSpan(details);
-            MailPopupDisplayTexts.mailID = mailID;
-            MailPopupDisplayTexts.onReadConfirmed = () => callback(this);
-
-            PopupWidgetHandler(mode: 3, callback: (_){});
-            PopupWidgetHandler.doPopup(context);
+            if(isAppPopupOpen) return;
+            showMessagePopup(
+              context,
+              mailId: mailID,
+              subject: subject,
+              preview: details,
+              onReadConfirmed: () => callback(this),
+            );
           },
       child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),

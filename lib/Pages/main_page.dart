@@ -20,7 +20,6 @@ import 'package:nhnk/Misc/emojirich_text.dart';
 import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
 import '../accounts.dart';
-import '../Misc/two_factor_prompt.dart';
 import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
 import '../Misc/whats_new_service.dart';
@@ -52,7 +51,8 @@ import '../Pages/startup_page.dart' as root_page;
 import '../Misc/app_drawer.dart';
 import '../Misc/average_calculator.dart';
 import '../Misc/offline_notice.dart';
-import '../Misc/popup.dart';
+import '../Popups/app_popup.dart';
+import '../Popups/popups.dart';
 import 'package:nhnk/platform_support.dart';
 import '../Misc/text_search.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -79,49 +79,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   static HomePageState? _instance;
   HomePageState(){
     _instance = this;
-  }
-
-  static void showBlurPopup(bool b){
-    // A popup opened before the home page exists (the 2FA prompt at sign-in) would
-    // otherwise reach the page left over from before logout.
-    final page = _instance;
-    if(page == null || !page.mounted) return;
-    page.setBlurComplex(b);
-  }
-
-  bool _showBlur = false;
-  void setBlur(bool state){
-    setState(() {
-      _showBlur = state;
-    });
-  }
-
-  late AnimationController blurController;
-  late Animation<double> blurAnimation;
-
-  void setBlurComplex(bool state){
-    setState(() {
-      if(state) {
-        SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-            statusBarIconBrightness: AppColors.isDarktheme() ? Brightness.light : Brightness.dark,
-            systemNavigationBarColor: AppColors.getTheme().navbarNavibarColor, // navigation bar color
-            statusBarColor: AppColors.getTheme().navbarStatusBarColor, // status bar color
-        ));
-        blurController.forward();
-        _showBlur = true;
-        return;
-      }
-      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-        statusBarIconBrightness: AppColors.isDarktheme() ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: AppColors.getTheme().rootBackground, // navigation bar color
-        statusBarColor: AppColors.getTheme().rootBackground, // status bar color
-      ));
-      blurController.reverse().whenComplete((){
-        setState(() {
-          _showBlur = false;
-        });
-      });
-    });
   }
 
   late List<api.CalendarEntry> calendarEntries = <api.CalendarEntry>[].toList();
@@ -332,14 +289,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }
     });
 
-    blurController = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 350),
-    );
-    blurAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: blurController, curve: Curves.linear),
-    );
-
     _confettiController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 7),
@@ -528,49 +477,39 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       // Mark shown immediately so even dismissing the dialog never prompts again.
       await storage.DataCache.setHasShownRatePrompt(true);
       if (!mounted) return;
-      PopupWidgetHandler(
-        mode: 2,
-        callback: (_) async {
-          final uri = Uri.parse(
-            'https://play.google.com/store/apps/details?id=hu.bali0531.nhnk.app',
-          );
-          try {
-            await launchUrl(uri, mode: LaunchMode.externalApplication);
-          } catch (_) {}
-        },
+      if (!await showRateAppPopup(context)) return;
+      final uri = Uri.parse(
+        'https://play.google.com/store/apps/details?id=hu.bali0531.nhnk.app',
       );
-      PopupWidgetHandler.doPopup(context);
+      try {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {}
     });
   }
 
   /// The session expired and the silent re-login stopped at the 2FA step (no stored TOTP
   /// secret). Ask for a code here, otherwise every request keeps failing.
-  void _promptRenewalTwoFactor() {
+  Future<void> _promptRenewalTwoFactor() async {
     final gate = api.InstitutesRequest.renewalPromptGate;
-    if (PopupWidgetHandler.isOpen) {
+    if (isAppPopupOpen) {
       // Another popup is up; try again after the snooze rather than stacking them.
       gate.closed(succeeded: false, snooze: const Duration(seconds: 20));
       return;
     }
-    var succeeded = false;
-    PopupWidgetHandler(
-      mode: 9,
-      callback: (kod) async {
+    final succeeded = await showTwoFactorPopup(
+      context,
+      onSubmit: (answer) async {
         final username = storage.DataCache.getUsername();
         final password = await storage.DataCache.getPassword();
-        if (username == null || password == null) return;
-        final ok = await api.InstitutesRequest.submitTwoFactorCode(username, password, kod.toString());
+        if (username == null || password == null) return false;
+        final ok = await api.InstitutesRequest.submitTwoFactorCode(username, password, answer.code);
         if (ok) {
-          succeeded = true;
-          if (kod is TwoFactorAnswer && kod.secretToSave != null) {
-            await storage.DataCache.setTotpSecret(kod.secretToSave);
+          if (answer.secretToSave != null) {
+            await storage.DataCache.setTotpSecret(answer.secretToSave);
           }
-          if (mounted) {
-            PopupWidgetHandler.closePopup(context);
-            Future.microtask(() => onCalendarRefresh(false));
-          }
-        } else {
-          Fluttertoast.showToast(
+          return true;
+        }
+        Fluttertoast.showToast(
             msg: AppStrings.getCurrentLangCode() == 'hu'
                 ? "Hibás vagy lejárt kód, próbáld újra"
                 : "Wrong or expired code, try again",
@@ -579,11 +518,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
             backgroundColor: AppColors.getTheme().rootBackground,
             textColor: AppColors.getTheme().textColor,
           );
-        }
+        return false;
       },
-      onCloseCallback: () => gate.closed(succeeded: succeeded),
     );
-    PopupWidgetHandler.doPopup(context);
+    gate.closed(succeeded: succeeded);
+    if (succeeded && mounted) onCalendarRefresh(false);
   }
 
   void _showCorruptedSessionDialog() {
@@ -2363,7 +2302,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     _connectivitySub?.cancel();
     settingsUserWeekOffset.dispose();
     currentMailPageController.dispose();
-    blurController.dispose();
     _confettiController.dispose();
   }
 
@@ -2478,22 +2416,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
           Visibility(
             visible: currentView == 4,
             child: MailsPageWidget(homePage: this),
-          ),
-          Visibility(
-            visible: _showBlur,
-            child: AnimatedBuilder(
-              animation: blurController,
-              builder: (context, widget) {
-                return Positioned.fill(
-                  child: BackdropFilter(
-                     filter: ImageFilter.blur(sigmaX: blurAnimation.value * 15, sigmaY: blurAnimation.value * 15),
-                     child: Container(
-                       color: Colors.black.withValues(alpha: blurAnimation.value * 0.4),
-                     ),
-                   ),
-                );
-              },
-            ),
           ),
         ],
       ),

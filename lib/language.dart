@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:nhnk/storage.dart';
 import 'API/api_coms.dart';
-import 'Misc/popup.dart';
+import 'Popups/popups.dart';
 import 'Pages/startup_page.dart';
 class AppStrings{
   static bool _hasInit = false;
@@ -1528,14 +1528,13 @@ class LanguageManager{
     AppStrings.setupPopupPreviews(langPack);
     await saveInt('SuggestLangUpdateCacheTime', DateTime.now().millisecondsSinceEpoch);
     await saveInt('SuggestLangNudgeTime', nudgeAmount + 1);
-    PopupWidgetHandler(mode: 8, callback: (_)async{
-      final idx = AppStrings.getAllLangCodes().indexOf(deviceLang);
-      await DataCache.setUserSelectedLanguage(idx);
-      AppStrings.initialize();
-      Navigator.popUntil(context, (route) => route.willHandlePopInternally);
-      Navigator.push(context, MaterialPageRoute(builder: (context) => const Splitter()));
-    });
-    PopupWidgetHandler.doPopup(context, blur: blur, closeBlur: closeBlur);
+    if (!context.mounted || !await showLanguageSuggestionPopup(context)) return;
+    final idx = AppStrings.getAllLangCodes().indexOf(deviceLang);
+    await DataCache.setUserSelectedLanguage(idx);
+    AppStrings.initialize();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const Splitter()), (route) => false);
   }
 
   static Future<void> refreshAllDownloadedLangs()async{

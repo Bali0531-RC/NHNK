@@ -40,7 +40,8 @@ String? usableTotpSecret(String input) {
 /// The 2FA step: a code from an authenticator app, or the setup key itself, with what
 /// each one does spelled out.
 class TwoFactorPrompt extends StatefulWidget {
-  final void Function(TwoFactorAnswer answer) onSubmit;
+  /// Completes when Neptun has answered. The prompt stays usable for a retry.
+  final Future<void> Function(TwoFactorAnswer answer) onSubmit;
   final VoidCallback onCancel;
 
   const TwoFactorPrompt({super.key, required this.onSubmit, required this.onCancel});
@@ -75,15 +76,19 @@ class _TwoFactorPromptState extends State<TwoFactorPrompt> {
     super.dispose();
   }
 
-  void _submit(TwoFactorAnswer answer) {
+  Future<void> _submit(TwoFactorAnswer answer) async {
     if (_submitting) return;
     AppHaptics.lightImpact();
     setState(() => _submitting = true);
-    widget.onSubmit(answer);
-    // The caller closes the popup on success; on a wrong code let the person retry.
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _submitting = false);
-    });
+    try {
+      await widget.onSubmit(answer);
+    } finally {
+      // Still here means the code was not accepted: clear it for the next one.
+      if (mounted) {
+        if (!_useSecret) _code.clear();
+        setState(() => _submitting = false);
+      }
+    }
   }
 
   void _onCode(String value) {
