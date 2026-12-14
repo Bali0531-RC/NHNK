@@ -127,7 +127,12 @@ class PopupWidgetHandler{
     if(_instance!.widgetAnimController != null){
       _instance!.widgetAnimController!.reverse(from: 1).whenComplete((){
         PopupWidgetHandler._hasPopupActive = false;
+        // The caller may have replaced the whole stack while the popup animated out
+        // (the 2FA prompt does, straight into the home page). Its context is gone
+        // then, and popping through it removed the new page, leaving a black screen.
+        if(!context.mounted) return;
         Future.delayed(Duration.zero, (){
+          if(!context.mounted) return;
           Navigator.of(context).pop();
         });
         if(_instance!._settingsLanguageCurrent != _instance!._settingsLanguagePrevious || _instance!._settingsThemesCurrent != _instance!._settingsThemesPrevious){

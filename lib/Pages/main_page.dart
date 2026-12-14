@@ -82,7 +82,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   static void showBlurPopup(bool b){
-    _instance?.setBlurComplex(b);
+    // A popup opened before the home page exists (the 2FA prompt at sign-in) would
+    // otherwise reach the page left over from before logout.
+    final page = _instance;
+    if(page == null || !page.mounted) return;
+    page.setBlurComplex(b);
   }
 
   bool _showBlur = false;
@@ -262,6 +266,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final whatsNewHadPrior = WhatsNewService.hadPriorData();
 
     Future.delayed(const Duration(seconds: 4), () async {
+      if (!mounted) return;
       // Az új letöltő meghívása
       await AppUpdater.checkAndInstallUpdate(context);
       // After the updater so the two dialogs never stack, and only once the app
@@ -272,6 +277,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     });
 
     Future.delayed(Duration(seconds: 4),()async{
+      if (!mounted) return;
       await LanguageManager.suggestLang(context, null, null);
     });
     Future.delayed(Duration(seconds: 1),()async{
@@ -776,6 +782,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void setupCalendar(bool thisweekCalendar){
+    // Called when loads finish, which can be after the page was left.
+    if (!mounted) return;
     setState(() {
       _setupCalendar(thisweekCalendar);
       canDoCalendarPaging = true;
@@ -783,12 +791,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     });
   }
   void setupMarkbook(){
+    if (!mounted) return;
     setState(() {
       _setupMarkbook();
     });
   }
 
   void setupPayments(){
+    if (!mounted) return;
     setState(() {
       _setupPayments();
     });
