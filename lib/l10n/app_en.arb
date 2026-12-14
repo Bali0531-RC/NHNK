@@ -1,0 +1,253 @@
+{
+  "@@locale": "en",
+  "language_flag": "🇺🇸/🇬🇧",
+  "instituteSelection_setupPage_LoadingText": "Loading...",
+  "instituteSelection_setupPage_NoNetwork": "No network...",
+  "instituteSelection_setupPage_Search": "Search",
+  "instituteSelection_setupPage_SearchNotFound": "Nothing found...",
+  "instituteSelection_setupPage_InstituteCantFindHelpText": "Can't find your school in the list?",
+  "any_setupPage_ProceedLogin": "Proceed",
+  "urlLogin_setupPage_InvalidUrl": "Enter a valid Neptun URL!",
+  "urlLogin_setupPage_LoginViaURlHeader": "Login via URL",
+  "urlLogin_setupPage_InstituteNeptunUrl": "Institute Neptun URL",
+  "urlLogin_setupPage_InstituteNeptunUrlInvalid": "This is not a valid Neptun URL! \n\nPaste something similar here:\nhttps://neptun-ws01.uni-pannon.hu/hallgato/login.aspx",
+  "urlLogin_setupPage_WhereIsURLHelper": "Where do I find the URL?",
+  "urlLogin_setupPage_WhereIsURLHelperDescription": "Go to your school's Neptun website, and paste the link from up top. \n\nEx: https://neptun-ws01.uni-pannon.hu/hallgato/login.aspx",
+  "loginPage_setupPage_InvalidCredentials": "Provide valid credentials!",
+  "loginPage_setupPage_LoginHeaderText": "Log in",
+  "loginPage_setupPage_ActivityCacheInvalidHelper": "ERROR! Please go back!",
+  "loginPage_setupPage_NeptunCode": "Neptun code",
+  "loginPage_setupPage_Password": "Password",
+  "loginPage_setupPage_InvalidCredentialsEntered": "Invalid username or password!",
+  "loginPage_setupPage_LogInButton": "Login",
+  "loginPage_setupPage_LoginInProgress": "Logging in...",
+  "loginPage_setupPage_LoginInProgressSlow": "Neptun servers are having a hard time...",
+  "api_monthJan_Universal": "january",
+  "api_monthFeb_Universal": "february",
+  "api_monthMar_Universal": "march",
+  "api_monthApr_Universal": "april",
+  "api_monthJun_Universal": "june",
+  "api_monthMay_Universal": "may",
+  "api_monthJul_Universal": "july",
+  "api_monthAug_Universal": "august",
+  "api_monthSep_Universal": "september",
+  "api_monthOkt_Universal": "october",
+  "api_monthNov_Universal": "november",
+  "api_monthDec_Universal": "december",
+  "api_dayMon_Universal": "Monday",
+  "api_dayTue_Universal": "Tuesday",
+  "api_dayWed_Universal": "Wednesday",
+  "api_dayThu_Universal": "Thursday",
+  "api_dayFri_Universal": "Friday",
+  "api_daySat_Universal": "Saturday",
+  "api_daySun_Universal": "Sunday",
+  "api_loadingScreenHintFriendly1_Universal": "Your phone would go up in flames if this was faster...",
+  "api_loadingScreenHintFriendly2_Universal": "Still better than the non-existent Neptun mobile app...",
+  "api_loadingScreenHintFriendly3_Universal": "Loads in any millennium now...",
+  "api_loadingScreenHintFriendly4_Universal": "There's a power outage in the Neptun server room...",
+  "api_loadingScreenHintFriendly5_Universal": "The Neptun servers are taking a coffee break...",
+  "api_loadingScreenHintFriendly6_Universal": "Did you know? \"Neptun 2\", the project this is based on, was created in about 1 week...",
+  "api_loadingScreenHintFriendly7_Universal": "Too slow? Sadly this one is out of NHNK's hands...",
+  "api_loadingScreenHint1_Universal": "The Neptun servers are working as hard as an average publicly funded road project...",
+  "api_loadingScreenHint2_Universal": "You could have worked out your average by hand in this time...",
+  "api_loadingScreenHint3_Universal": "Be patient, the servers are down because a rat got into them...",
+  "api_loadingScreenHint4_Universal": "I'm more likely to believe there are penguins at the North Pole than that anyone has spent money on the Neptun servers...",
+  "api_loadingScreenHint5_Universal": "Neptun servers are so reliable, I would do my banking on them...",
+  "api_loadingScreenHint6_Universal": "Instead of an official mobile app, we got a website that also opens on a phone...",
+  "api_loadingScreenHint7_Universal": "I would bet my house that you are still reading this because it is still loading...",
+  "api_loadingScreenHintFriendlyMini1_Universal": "Just a second...",
+  "api_loadingScreenHintFriendlyMini2_Universal": "We are getting there...",
+  "api_loadingScreenHintFriendlyMini3_Universal": "Easy does it...",
+  "api_loadingScreenHintFriendlyMini4_Universal": "It's really loading something...",
+  "api_loadingScreenHintMini1_Universal": "So, found it?...",
+  "api_loadingScreenHintMini2_Universal": "Hold up! It can't do it that fast...",
+  "api_loadingScreenHintMini3_Universal": "Forgot what you just read? Try taking B6 vitamins!...",
+  "view_header_Calendar": "Calendar",
+  "view_header_Messages": "Messages",
+  "view_header_Payments": "Payments",
+  "view_header_Periods": "Periods",
+  "view_header_Subjects": "Subjects",
+  "topheader_calendar_greetMessage_1to6": "Merry midnight!",
+  "topheader_calendar_greetMessage_6to9": "Good morning!",
+  "topheader_calendar_greetMessage_9to13": "Good day!",
+  "topheader_calendar_greetMessage_13to17": "Good afternoon!",
+  "topheader_calendar_greetMessage_17to21": "Good evening!",
+  "topheader_calendar_greetMessage_21to1": "Good night!",
+  "topheader_subjects_CreditsInSemester": "Your credits this semester: %0",
+  "topheader_payments_TotalMoneySpent": "You have spent %0Huf on university",
+  "topheader_periods_ActiveText": "Active",
+  "topheader_periods_ExpiredText": "Expired",
+  "topheader_periods_FutureText": "Future",
+  "topheader_periods_MainHeader": "%0 %1, %2 %3, %4 %5",
+  "topheader_messages_UnreadMessages": "You have %0 unread messages",
+  "topmenu_buttons_Bugreport": "Bug report",
+  "topmenu_buttons_About": "About",
+  "@topmenu_buttons_About": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "topmenu_buttons_Logout": "Log out",
+  "topmenu_buttons_Settings": "Settings",
+  "topmenu_buttons_SupportDev": "Support developer",
+  "topmenu_Greet": "Hello %0!",
+  "topmenu_LoginPlace": "You are logged in here: \n%0",
+  "topmenu_buttons_LogoutSuccessToast": "You have logged out successfully!",
+  "calendarPage_FreeDay": "Free Day!",
+  "calendarPage_weekNav_ClassesThisWeekFull": "Classes this week: %0 %1. - %2 %3.",
+  "calendarPage_weekNav_ClassesThisWeekOneDay": "Class this week: %0 %1. (%2)",
+  "calendarPage_weekNav_StudyWeek": "%0. education week",
+  "calendarPage_weekNav_ClassesThisWeekEmpty": "This week is empty!",
+  "calendarPage_weekNav_ClassesThisWeekLoading": "Thinking...",
+  "settings_GradeNotifications": "New grade notifications",
+  "@settings_GradeNotifications": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_MailNotifications": "New message notifications",
+  "@settings_MailNotifications": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_MailNotificationsDescription": "Tells you when a refresh finds an unread message in your Neptun inbox.",
+  "@settings_MailNotificationsDescription": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "notification_NewMail_Title": "You have a new message!",
+  "@notification_NewMail_Title": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "notification_NewMail_One": "%0: %1",
+  "@notification_NewMail_One": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "notification_NewMail_Many": "You have %0 new unread messages.",
+  "@notification_NewMail_Many": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_ExportCalendar": "Export timetable",
+  "@settings_ExportCalendar": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BackgroundGradeCheck": "Check in the background",
+  "@settings_BackgroundGradeCheck": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BackgroundCheckOff": "Off",
+  "@settings_BackgroundCheckOff": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BatteryOptimisation": "Battery restrictions",
+  "@settings_BatteryOptimisation": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_OemBackground": "Manufacturer restrictions",
+  "@settings_OemBackground": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_OemBackgroundDescription": "Your phone maker keeps its own list of apps allowed to run in the background. Tap to add NHNK to it.",
+  "@settings_OemBackgroundDescription": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BatteryOptimisationOn": "The system restricts this app, so background checks run rarely or not at all. Tap to open the setting.",
+  "@settings_BatteryOptimisationOn": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BatteryOptimisationOff": "Not restricted. Background checks can run at the interval you picked.",
+  "@settings_BatteryOptimisationOff": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BackgroundCheckMinutes": "every %0 minutes",
+  "@settings_BackgroundCheckMinutes": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BackgroundCheckHours": "every %0 hours",
+  "@settings_BackgroundCheckHours": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_BackgroundGradeCheckDescription": "Looks for new grades a few times a day even when the app is closed. Only runs while connected, and skips when the battery is low.",
+  "@settings_BackgroundGradeCheckDescription": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_ExportCalendarDescription": "Saves your timetable as an .ics file that your phone calendar can import.",
+  "@settings_ExportCalendarDescription": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_ExportCalendarDone": "Export ready, opening with your calendar...",
+  "@settings_ExportCalendarDone": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_ExportCalendarFailed": "Could not export the timetable.",
+  "@settings_ExportCalendarFailed": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "settings_GradeNotificationsDescription": "Tells you when a refresh finds a new grade in your markbook, so you do not have to keep checking manually.",
+  "@settings_GradeNotificationsDescription": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "notification_NewGrade_Title": "You have a new grade!",
+  "@notification_NewGrade_Title": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "notification_NewGrade_One": "%0: %1",
+  "@notification_NewGrade_One": {
+    "description": "Optional in downloaded packs: falls back to English when missing.",
+    "x-optional": true
+  },
+  "markbookPage_Empty": "You don't have any subjects",
+  "markbookPage_CompletedLine": "Completed",
+  "paymentPage_Empty": "All paid",
+  "paymentPage_MoneyDisplay": "%0Huf",
+  "paymentPage_PaymentDeadlineTime": "(%0 days remaining)",
+  "paymentPage_PaymentMissedTime": "(%0 days since deadline)",
+  "periodPage_ActiveDays": "(%0 days remaining)",
+  "periodPage_Empty": "Break time",
+  "periodPage_Expired": "Expired: ",
+  "periodPage_ExpiredDays": "(%0 days ago)",
+  "periodPage_StartDays": "(in %0 days)",
+  "periodPage_Starts": "Starts: ",
+  "messagePage_Empty": "You don't have any messages",
+  "popup_case0_GhostGradeHeader": "Ghost grade",
+  "popup_case0_SelectGrade": "Select grade...",
+  "popup_caseAll_OkButton": "Ok",
+  "popup_case1_settingOption1_FamilyFriendlyLoadingText": "Outspoken loading texts",
+  "popup_case1_settingOption2_ExamNotifications": "Exam notifications",
+  "popup_case1_settingOption3_ClassNotifications": "Notifications before classes",
+  "popup_case1_settingOption4_PaymentNotifications": "Payment due reminders",
+  "popup_case1_settingOption5_PeriodsNotifications": "Period notifications",
+  "popup_case1_settingOption6_AppHaptics": "App haptics",
+  "popup_case1_settingOption7_WeekOffset": "Study week offset",
+  "popup_case2_RateAppPopup": "Rate The App!",
+  "popup_case2_RateAppPopupDescription": "Do you like the app? Do you hate it? Rate it on Google Play!\nIt takes about 10 seconds, and it gives me and other users feedback.",
+  "popup_case2_RateButton": "Rate it",
+  "popup_case3_MessagesHeader": "Message",
+  "clickableText_OnCopy": "Copied!",
+  "popup_case4_SubjectInfo": "Subject Info",
+  "popup_case5_ExamInfo": "Exam Info",
+  "popup_case1_settingOption8_LangaugeSelection": "App language",
+  "popup_case8_AcceptLanguageSuggestion": "App Language",
+  "popup_case8_AcceptLanguageSuggestionDescription": "The app supports the language you are speaking.\nChange it if you want to.",
+  "popup_case8_ButtonAcceptLang": "Change",
+  "popup_case1_langSwap_DownloadingLang": "Downloading language",
+  "popup_case1_langSwap_DownloadingLangFail": "Can't download, no internet",
+  "popup_case1_settingOption9_ThemeSwap": "App theme"
+}

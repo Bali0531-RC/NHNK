@@ -4220,7 +4220,7 @@ class CashinEntry{
       if (response == null || response.statusCode != 200) {
         return null;
       }
-      return LanguagePack.fromJson(neededID, response.body, (){}); // auto registers itself, as its downloaded, no need for the callback, def not invalid as it has just been downloaded
+      return LanguagePacks.fromJson(neededID, response.body, (){}); // auto registers itself, as its downloaded, no need for the callback, def not invalid as it has just been downloaded
     }
 
     static List<LangPackMap>? _langMapCache;
