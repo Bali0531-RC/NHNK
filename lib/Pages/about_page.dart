@@ -101,6 +101,9 @@ class _AboutPageState extends State<AboutPage> {
           _credit(theme, 'Béres Marcell (mp_bmx)', _t('NHNK (iOS) — iOS fejlesztő és App Store kiadó', 'NHNK (iOS) — iOS developer & App Store publisher')),
           _credit(theme, 'Kurucz Zoltán (zoligamer)', _t('Neptun Mobile — köztes fork', 'Neptun Mobile — intermediate fork')),
           _credit(theme, 'Dömötör Dávid (domedav)', _t('Neptun 2 — eredeti projekt', 'Neptun 2 — original project')),
+          const SizedBox(height: 12),
+          _sectionTitle(theme, _t('Közreműködők', 'Contributors'), Icons.volunteer_activism_rounded),
+          _credit(theme, 'lurkenygr', _t('Tárgygráf, oktatói névjegyzék és beépített témák (#19)', 'Subject graph, teachers directory and built-in themes (#19)')),
           const SizedBox(height: 24),
           _sectionTitle(theme, _t('Licenc', 'Licence'), Icons.gavel_rounded),
           _body(

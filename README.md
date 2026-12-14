@@ -168,6 +168,7 @@ Az intézménylistát a `universityNameUrlPairs.json` tartalmazza, és mind az A
 - **Turi Balázs (`Bali0531`)** — NHNK vezető fejlesztő, Android & Web kliens, Google Play & GitHub kiadó
 - **Béres Marcell (`mp_bmx`)** — NHNK natív iOS kliens (`ios-app/`) fejlesztő és Apple App Store kiadó
 - A projekt a [Neptun 2](https://github.com/domedav/Neptun-2) (**Dömötör Dávid – `domedav`**) forkja, a [Neptun Mobile](https://github.com/zoligamer/Neptun-Mobile-fork) (**Kurucz Zoltán – `zoligamer`**) forkon keresztül.
+- Közreműködők: **`lurkenygr`** (Tárgygráf, oktatói névjegyzék, beépített témák — #19). A teljes lista és a közreműködés szabályai: [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - **MIT licenc** — lásd a [LICENSE](LICENSE) fájlt.
 
 </details>
@@ -300,6 +301,7 @@ npx expo start --ios
 - **Balázs Turi (`Bali0531`)** — Lead developer, Android & Web client, Google Play & GitHub publisher
 - **Marcell Béres (`mp_bmx`)** — Native iOS client (`ios-app/`) developer & Apple App Store publisher
 - Forked from [Neptun 2](https://github.com/domedav/Neptun-2) by **Dávid Dömötör (`domedav`)**, via [Neptun Mobile](https://github.com/zoligamer/Neptun-Mobile-fork) by **Zoltán Kurucz (`zoligamer`)**.
+- Contributors: **`lurkenygr`** (Subject Graph, Teachers directory, built-in themes — #19). Full list and contribution policy: [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - Released under the **MIT License** — see [LICENSE](LICENSE).
 
 </details>
