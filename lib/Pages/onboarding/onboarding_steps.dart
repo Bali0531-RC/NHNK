@@ -469,18 +469,19 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
           behavior: HitTestBehavior.opaque,
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
               color: chosen
-                  ? theme.secondary.withValues(alpha: 0.12)
-                  : theme.textColor.withValues(alpha: 0.04),
-              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.medium)),
+                  ? theme.onPrimaryContainer.withValues(alpha: 0.08)
+                  : theme.textColor.withValues(alpha: 0.03),
+              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 2)),
               border: Border.all(
                 color: chosen
-                    ? theme.secondary.withValues(alpha: 0.6)
-                    : theme.textColor.withValues(alpha: 0.10),
-                width: chosen ? 1.5 : 1,
+                    ? theme.onPrimaryContainer
+                    : theme.textColor.withValues(alpha: 0.16),
+                width: chosen ? 1.5 : 1.2,
               ),
             ),
             child: Row(
@@ -489,13 +490,13 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
                   child: Text(
                     institute.Name,
                     style: TextStyle(
-                      color: theme.textColor,
-                      fontSize: 14,
-                      fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+                      color: chosen ? theme.onPrimaryContainer : theme.textColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                if (chosen) Icon(Icons.check_circle_rounded, size: 20, color: theme.secondary),
+                if (chosen) Icon(Icons.check_circle_rounded, size: 20, color: theme.onPrimaryContainer),
               ],
             ),
           ),
@@ -508,15 +509,15 @@ class _OnboardingConnectPageState extends State<OnboardingConnectPage> {
     final theme = AppColors.getTheme();
     final pack = AppStrings.getLanguagePack();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
       decoration: BoxDecoration(
-        color: theme.textColor.withValues(alpha: 0.05),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.medium)),
-        border: Border.all(color: theme.textColor.withValues(alpha: 0.12)),
+        color: theme.textColor.withValues(alpha: 0.03),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+        border: Border.all(color: theme.textColor.withValues(alpha: 0.16), width: 1.2),
       ),
       child: Row(
         children: [
-          Icon(Icons.search_rounded, size: 20, color: AppColors.mutedText(0.6)),
+          Icon(Icons.search_rounded, size: 20, color: theme.onPrimaryContainer),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(

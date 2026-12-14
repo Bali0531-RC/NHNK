@@ -1,19 +1,15 @@
 import 'dart:async';
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
-import 'dart:math';
 import 'dart:ui';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:nhnk/API/diag_log.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
-import 'package:nhnk/API/ics_calendar.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/haptics.dart';
-import 'package:nhnk/local_file_actions.dart';
 import 'package:nhnk/language.dart';
 import '../API/api_coms.dart' as api;
 import '../Misc/custom_snackbar.dart';
@@ -23,536 +19,7 @@ import '../storage.dart';
 import 'main_page.dart' as main_page;
 import 'onboarding/onboarding_shell.dart';
 import 'onboarding/onboarding_steps.dart' as onboarding;
-import '../Misc/text_search.dart';
 import '../Misc/popup.dart';
-
-class SetupPageInstituteSelection extends StatefulWidget{
-  const SetupPageInstituteSelection({super.key, required this.fetchData, required this.callback});
-  final bool fetchData;
-  final Function(bool) callback;
-
-  @override
-  State<StatefulWidget> createState() => _SetupPageInstituteSelectionState();
-}
-class _SetupPageInstituteSelectionState extends State<SetupPageInstituteSelection>{
-
-  void proceedToLogin(){
-    if(!_canProceed){
-      return;
-    }
-
-    PageDTO.validatedURL = false;
-    PageDTO.selected = _selectedValue;
-
-    Navigator.push(context, MaterialPageRoute(builder: (context) => const SetupPageLogin()));
-  }
-
-  int _hasData = 0;
-  bool _drawNoInternet = false;
-
-  final List<String> _filteredValues = [];
-  late List<api.Institute> _institutes = [];
-  String _selectedValue = AppStrings.getLanguagePack().instituteSelection_setupPage_LoadingText;
-
-  @override
-  void initState() {
-    super.initState();
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarIconBrightness: AppColors.isDarktheme() ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: AppColors.getTheme().rootBackground, // navigation bar color
-      statusBarColor: AppColors.getTheme().rootBackground, // status bar color
-    ));
-
-    fetchDataFromStorage();
-
-    if(storage.DataCache.getHasNetwork()){
-      _hasData++;
-    }
-
-    AppColors.subThemeChangeCallback((){
-      if(!mounted){
-        return;
-      }
-      setState(() {
-
-      });
-    });
-
-    FlutterNativeSplash.remove();
-
-    Future.delayed(Duration.zero,()async{
-      final results = await Connectivity().checkConnectivity();
-      final hasNoNetwork = results.isEmpty || results.every((r) => r == ConnectivityResult.none);
-      if (!mounted) return;
-      setState(() {
-        _drawNoInternet = hasNoNetwork;
-      });
-    });
-
-    if(widget.fetchData) {
-      if(!storage.DataCache.getHasNetwork()){
-        return;
-      }
-      api.InstitutesRequest.fetchInstitutesJSON().then((value) {
-        if(value == null){
-          return;
-        }
-        setState(() {
-          final data = api.InstitutesRequest.getDataFromInstitutesJSON(value);
-          PageDTO.institutes = data;
-          _institutes = data;
-
-          for(var item in data){
-            _filteredValues.add(item.Name);
-          }
-
-          _selectedValue = _filteredValues[Random().nextInt(1000) % _filteredValues.length];
-          _hasData++;
-        });
-
-        widget.callback(false);
-      });
-    }
-    else{
-      setState(() {
-        _drawNoInternet = false;
-        _institutes = PageDTO.institutes!;
-
-        for(var item in _institutes){
-          _filteredValues.add(item.Name);
-        }
-
-        _selectedValue = _filteredValues[Random().nextInt(_filteredValues.length)];
-
-        _hasData++;
-      });
-    }
-  }
-  
-  Future<void> fetchDataFromStorage() async {
-    PageDTO.username = storage.DataCache.getUsername() ?? "";
-    PageDTO.password = await storage.DataCache.getPassword() ?? "";
-  }
-
-  String _snackbarMessage = "";
-  Duration _displayDuration = Duration.zero;
-  bool _shouldShowSnackbar = false;
-
-  void _showSnackbar(String text, int displayDurationSec){
-    if(!mounted){
-      return;
-    }
-    setState(() {
-      _shouldShowSnackbar = true;
-      _displayDuration = Duration(seconds: displayDurationSec);
-      _snackbarMessage = text;
-    });
-  }
-  
-  double _horizontalDrag = 0;
-  bool _dragDebounce = false;
-  bool _canProceed = true;
-
-  final GlobalKey _dropdownSelectionGK = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
-    return (_hasData < 2) ? Scaffold(
-      body: GestureDetector(
-        onHorizontalDragStart: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragEnd: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragUpdate: (e){
-          _horizontalDrag += e.delta.dx;
-          if(_horizontalDrag >= 25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
-
-            AppHaptics.lightImpact();
-            Navigator.pop(context);
-          }
-        },
-        child: Container(
-          margin: const EdgeInsets.all(20),
-          child: Center(
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: _drawNoInternet ?
-              Text(
-                AppStrings.getLanguagePack().instituteSelection_setupPage_NoNetwork,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.getTheme().textColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 38
-                ),
-              ) :
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.max,
-                children: [
-                  Text(
-                    AppStrings.getLanguagePack().instituteSelection_setupPage_LoadingText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: AppColors.getTheme().textColor,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 24
-                    ),
-                  ),
-                  const SizedBox(height: 50),
-                  CircularProgressIndicator(color: AppColors.getTheme().textColor),
-                  const SizedBox(height: 20),
-                  Text(
-                    api.Generic.randomLoadingComment(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                        fontWeight: FontWeight.w300,
-                        fontSize: 10
-                    ),
-                  )
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ) : Scaffold(
-        body: GestureDetector(
-          onHorizontalDragStart: (_){
-            _horizontalDrag = 0;
-            _dragDebounce = false;
-          },
-          onHorizontalDragEnd: (_){
-            _horizontalDrag = 0;
-            _dragDebounce = false;
-          },
-          onHorizontalDragUpdate: (e){
-            _horizontalDrag += e.delta.dx;
-            if(_horizontalDrag <= -25 && !_dragDebounce){
-              _horizontalDrag = 0;
-              _dragDebounce = true;
-
-              if(!_canProceed){
-                _showSnackbar(AppStrings.getLanguagePack().instituteSelection_setupPage_SelectValidInstitute, 5);
-                AppHaptics.attentionLightImpact();
-                return;
-              }
-
-              AppHaptics.lightImpact();
-              proceedToLogin();
-            }
-            else if(_horizontalDrag >= 25 && !_dragDebounce){
-              _horizontalDrag = 0;
-              _dragDebounce = true;
-
-              AppHaptics.lightImpact();
-              Navigator.pop(context);
-            }
-          },
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.max,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 40),
-                      Text(
-                        AppStrings.getLanguagePack().instituteSelection_setupPage_SelectInstitute,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.getTheme().textColor
-                        ),
-                      ),
-                      const SizedBox(height: 60),
-                      Column(
-                        mainAxisSize: MainAxisSize.max,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: TextField(
-                              keyboardType: TextInputType.name,
-                              decoration: InputDecoration(
-                                  contentPadding: const EdgeInsets.all(18),
-                                  suffixIcon: Icon(Icons.search_rounded),
-                                  labelText: AppStrings.getLanguagePack().instituteSelection_setupPage_Search,
-                                  labelStyle: TextStyle(
-                                      fontSize: 14,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                      fontWeight: FontWeight.w400
-                                  ),
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
-                                      borderSide: BorderSide.none
-                                  ),
-                                  filled: true,
-                                  fillColor: AppColors.getTheme().textColor.withValues(alpha: .05)
-                              ),
-                              style: TextStyle(
-                                  fontSize: 16,
-                                  color: AppColors.getTheme().textColor,
-                                  fontWeight: FontWeight.w600
-                              ),
-                              autofocus: true,
-                              enableSuggestions: false,
-                              autocorrect: false,
-                              onChanged: (value) {
-                                AppHaptics.textEditingImpact();
-                                setState(() {
-                                  _filteredValues.clear();
-                                  for(var item in _institutes){
-                                    if(TextSearch.matches(item.Name, value)){
-                                      _filteredValues.add(item.Name);
-                                    }
-                                  }
-                                  if(_filteredValues.isNotEmpty) {
-                                    _selectedValue = _filteredValues[0];
-                                    _canProceed = true;
-                                  } else{
-                                    AppHaptics.attentionLightImpact();
-                                    _filteredValues.add(AppStrings.getLanguagePack().instituteSelection_setupPage_SearchNotFound);
-                                    _selectedValue = _filteredValues[0];
-                                    _canProceed = false;
-                                  }
-                                });
-                              },
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            child: DropdownButtonFormField<String>(
-                              key: _dropdownSelectionGK,
-                              borderRadius: BorderRadius.circular(AppRadius.medium),
-                              initialValue: _selectedValue, // The currently selected value.
-                              icon: const SizedBox(),
-                              style: TextStyle(
-                                  color: AppColors.getTheme().textColor,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600
-                              ),
-                              enableFeedback: true,
-                              onTap: AppHaptics.lightImpact,
-                              focusColor: Colors.transparent,
-                              dropdownColor: AppColors.getTheme().rootBackground,
-                              decoration: InputDecoration(
-                                  contentPadding: const EdgeInsets.all(18),
-                                  suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
-                                  labelStyle: TextStyle(
-                                      fontSize: 14,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                      fontWeight: FontWeight.w400
-                                  ),
-                                  border: const OutlineInputBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
-                                      borderSide: BorderSide.none
-                                  ),
-                                  filled: true,
-                                  fillColor: AppColors.getTheme().textColor.withValues(alpha: .05)
-                              ),
-                              items: _filteredValues.map<DropdownMenuItem<String>>((String value) {
-                                return DropdownMenuItem<String>(
-                                    value: value,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-                                      child: Text(
-                                        value,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.start,
-                                        style: TextStyle(
-                                          color: AppColors.getTheme().textColor,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w400
-                                        ),
-                                      ),
-                                    )
-                                );
-                              }).toList(),
-                              selectedItemBuilder: (context){
-                                return _filteredValues.map<Widget>((String value){
-                                  return Container(
-                                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width - 105),
-                                    child: Text(
-                                      value,
-                                      textAlign: TextAlign.start,
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        color: AppColors.getTheme().textColor,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w400
-                                      ),
-                                    ),
-                                  );
-                                }).toList();
-                              },
-                              onChanged: (String? value) {
-                                AppHaptics.lightImpact();
-                                setState(() {
-                                  _selectedValue = value!;
-                                });
-                              }
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 35),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Container(
-                              margin: const EdgeInsets.all(15),
-                              child: Text(
-                                AppStrings.getLanguagePack().instituteSelection_setupPage_InstituteCantFindHelpText,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.getTheme().textColor.withValues(alpha: .6)
-                                ),
-                              ),
-                            ),
-                          ),
-                          Container(
-                            margin: const EdgeInsets.all(15),
-                            decoration: BoxDecoration(
-                                borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-                                color: AppColors.getTheme().textColor.withValues(alpha: .06)
-                            ),
-                            child: IconButton(
-                              onPressed: (){
-                                _showSnackbar(AppStrings.getLanguagePack().instituteSelection_setupPage_InstituteCantFindHelpTextDescription, 12);
-                                AppHaptics.attentionLightImpact();
-                              },
-                              icon: Icon(
-                                Icons.question_mark_rounded,
-                                color: AppColors.getTheme().textColor.withValues(alpha: .4),
-                              ),
-                              enableFeedback: true,
-                              iconSize: 24,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 50),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.max,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            ElevatedButton(
-                                onPressed: (){
-                                  AppHaptics.lightImpact();
-                                  Navigator.pop(context);
-                                },
-                                style: ButtonStyle(
-                                    backgroundColor: WidgetStateProperty.all(AppColors.getTheme().buttonEnabled),
-                                    padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.arrow_back_ios_rounded,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    ),
-                                    Text(
-                                      AppStrings.getLanguagePack().any_setupPage_GoBack,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 12,
-                                        color: AppColors.getTheme().textColor
-                                      ),
-                                    )
-                                  ],
-                                )
-                            ),
-                            SizedBox(width: MediaQuery.of(context).size.width / 10),
-                            ElevatedButton(
-                                onPressed: _canProceed ? (){
-                                  AppHaptics.lightImpact();
-                                  proceedToLogin();
-                                } : (){
-                                  _showSnackbar(AppStrings.getLanguagePack().instituteSelection_setupPage_SelectValidInstitute, 5);
-                                  AppHaptics.attentionLightImpact();
-                                },
-                                style: ButtonStyle(
-                                    backgroundColor: _canProceed ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
-                                    padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      AppStrings.getLanguagePack().any_setupPage_ProceedLogin,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 12,
-                                          color: AppColors.getTheme().textColor
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.arrow_forward_ios_rounded,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    ),
-                                  ],
-                                )
-                            )
-                          ],
-                        ),
-                      )
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Visibility(
-              visible: _shouldShowSnackbar,
-              child: AppSnackbar(text: _snackbarMessage, displayDuration: _displayDuration, /*dragAmmount: _snackbarDelta,*/ changer: (){
-                if(!mounted){
-                  return;
-                }
-                AppSnackbar.cancelTimer();
-                setState(() {
-                  _shouldShowSnackbar = false;
-                });
-              }, state: _shouldShowSnackbar,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class SetupPageURLInput extends StatefulWidget{
   const SetupPageURLInput({super.key});
@@ -620,253 +87,83 @@ class _SetupPageURLInputState extends State<SetupPageURLInput>{
     super.dispose();
   }
 
+  void _onUrlChanged(String value){
+    AppHaptics.textEditingImpact();
+    setState(() {
+      _canProceed = false;
+      PageDTO.validatedURL = false;
+    });
+    _rawNeptunURL = value.trim();
+    _warnTimer?.cancel();
+    final isValid = PageDTO.isValidCustomNeptunUrl(_rawNeptunURL);
+    PageDTO.validatedURL = isValid;
+    if(_rawNeptunURL.isEmpty){
+      return;
+    }
+    if(isValid){
+      setState(() {
+        _canProceed = true;
+      });
+      return;
+    }
+    _warnTimer = Timer(const Duration(seconds: 2),(){
+      _showSnackbar(AppStrings.getLanguagePack().urlLogin_setupPage_InstituteNeptunUrlInvalid, 18);
+      AppHaptics.attentionLightImpact();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: GestureDetector(
-        onHorizontalDragStart: (_){
+    final theme = AppColors.getTheme();
+    final pack = AppStrings.getLanguagePack();
+    return GestureDetector(
+      onHorizontalDragStart: (_){
+        _horizontalDrag = 0;
+        _dragDebounce = false;
+      },
+      onHorizontalDragEnd: (_){
+        _horizontalDrag = 0;
+        _dragDebounce = false;
+      },
+      onHorizontalDragUpdate: (e){
+        _horizontalDrag += e.delta.dx;
+        if(_horizontalDrag <= -25 && !_dragDebounce){
           _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragEnd: (_){
+          _dragDebounce = true;
+
+          if(!_canProceed){
+            _showSnackbar(pack.urlLogin_setupPage_InvalidUrl, 5);
+            AppHaptics.attentionLightImpact();
+            return;
+          }
+
+          AppHaptics.lightImpact();
+          proceedToLogin();
+        }
+        else if(_horizontalDrag >= 25 && !_dragDebounce){
           _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragUpdate: (e){
-          _horizontalDrag += e.delta.dx;
-          if(_horizontalDrag <= -25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
+          _dragDebounce = true;
 
-            if(!_canProceed){
-              _showSnackbar(AppStrings.getLanguagePack().urlLogin_setupPage_InvalidUrl, 5);
-              AppHaptics.attentionLightImpact();
-              return;
-            }
-
-            AppHaptics.lightImpact();
-            proceedToLogin();
-          }
-          else if(_horizontalDrag >= 25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
-
-            AppHaptics.lightImpact();
-            Navigator.pop(context);
-          }
-        },
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Center(
-                child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.max,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 20),
-                      // Alternative to step 3, so it shows the same position in the flow.
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(10, 0, 10, 24),
-                        child: OnboardingStepBar(step: 3, total: 4),
-                      ),
-                      Text(
-                        AppStrings.getLanguagePack().urlLogin_setupPage_LoginViaURlHeader,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.getTheme().textColor
-                        ),
-                      ),
-                      const SizedBox(height: 60),
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        child: TextField(
-                          keyboardType: TextInputType.url,
-                          decoration: InputDecoration(
-                            contentPadding: const EdgeInsets.all(18),
-                            suffixIcon: Icon(Icons.link_rounded),
-                            labelText: AppStrings.getLanguagePack().urlLogin_setupPage_InstituteNeptunUrl,
-                            labelStyle: TextStyle(
-                              fontSize: 14,
-                              color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                              fontWeight: FontWeight.w400
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
-                              borderSide: BorderSide.none
-                            ),
-                            filled: true,
-                            fillColor: AppColors.getTheme().textColor.withValues(alpha: .05)
-                          ),
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: AppColors.getTheme().textColor,
-                            fontWeight: FontWeight.w600
-                          ),
-                          autofocus: true,
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          onChanged: (value) {
-                            AppHaptics.textEditingImpact();
-                            setState(() {
-                              _canProceed = false;
-                              PageDTO.validatedURL = false;
-                            });
-                            _rawNeptunURL = value.trim();
-                            if(_warnTimer != null){
-                              _warnTimer!.cancel();
-                            }
-                            final isValid = PageDTO.isValidCustomNeptunUrl(_rawNeptunURL);
-
-                            PageDTO.validatedURL = isValid;
-
-                            if(_rawNeptunURL.isEmpty){
-                              return;
-                            }
-
-                            if(isValid){
-                              setState(() {
-                                _canProceed = true;
-                              });
-                              return;
-                            }
-                            // --- ÚJ LOGIKA VÉGE ---
-
-                            _warnTimer = Timer(const Duration(seconds: 2),(){
-                              _showSnackbar(AppStrings.getLanguagePack().urlLogin_setupPage_InstituteNeptunUrlInvalid, 18);
-                              AppHaptics.attentionLightImpact();
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 50),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.max,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            ElevatedButton(
-                                onPressed: (){
-                                  AppHaptics.lightImpact();
-                                  Navigator.pop(context);
-                                },
-                                style: ButtonStyle(
-                                    backgroundColor: WidgetStateProperty.all(AppColors.getTheme().buttonEnabled),
-                                    padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.arrow_back_ios_rounded,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    ),
-                                    Text(
-                                      AppStrings.getLanguagePack().any_setupPage_GoBack,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 12,
-                                          color: AppColors.getTheme().textColor
-                                      ),
-                                    )
-                                  ],
-                                )
-                            ),
-                            SizedBox(width: MediaQuery.of(context).size.width / 10),
-                            ElevatedButton(
-                                onPressed: _canProceed ? (){
-                                  AppHaptics.lightImpact();
-                                  proceedToLogin();
-                                } : (){
-                                  _showSnackbar(AppStrings.getLanguagePack().urlLogin_setupPage_InvalidUrl, 5);
-                                  AppHaptics.attentionLightImpact();
-                                },
-                                style: ButtonStyle(
-                                    backgroundColor: _canProceed ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
-                                    padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      AppStrings.getLanguagePack().any_setupPage_ProceedLogin,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 12,
-                                          color: AppColors.getTheme().textColor
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.arrow_forward_ios_rounded,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    ),
-                                  ],
-                                )
-                            )
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 60),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Container(
-                              margin: const EdgeInsets.all(15),
-                              child: Text(
-                                AppStrings.getLanguagePack().urlLogin_setupPage_WhereIsURLHelper,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.getTheme().textColor.withValues(alpha: .6)
-                                ),
-                              ),
-                            ),
-                          ),
-                          Container(
-                            margin: const EdgeInsets.all(15),
-                            decoration: BoxDecoration(
-                                borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-                                color: AppColors.getTheme().textColor.withValues(alpha: .06)
-                            ),
-                            child: IconButton(
-                              onPressed: (){
-                                _showSnackbar(AppStrings.getLanguagePack().urlLogin_setupPage_WhereIsURLHelperDescription, 18);
-                                AppHaptics.attentionLightImpact();
-                              },
-                              icon: Icon(
-                                Icons.question_mark_rounded,
-                                color: AppColors.getTheme().textColor.withValues(alpha: .4),
-                              ),
-                              enableFeedback: true,
-                              iconSize: 24,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                )
-              ),
-            ),
+          AppHaptics.lightImpact();
+          Navigator.pop(context);
+        }
+      },
+      child: OnboardingShell(
+        // Alternative to step 3, so it shows the same position in the flow.
+        step: 3,
+        totalSteps: 4,
+        title: pack.urlLogin_setupPage_LoginViaURlHeader,
+        primaryLabel: pack.any_setupPage_ProceedLogin,
+        onPrimary: _canProceed ? proceedToLogin : null,
+        secondary: OnboardingQuietButton(
+          icon: Icons.help_outline_rounded,
+          label: pack.urlLogin_setupPage_WhereIsURLHelper,
+          onTap: (){
+            _showSnackbar(pack.urlLogin_setupPage_WhereIsURLHelperDescription, 18);
+            AppHaptics.attentionLightImpact();
+          },
+        ),
+        overlays: [
             Visibility(
               visible: _shouldShowSnackbar,
               child: AppSnackbar(text: _snackbarMessage, displayDuration: _displayDuration, changer: (){
@@ -880,7 +177,18 @@ class _SetupPageURLInputState extends State<SetupPageURLInput>{
               }, state: _shouldShowSnackbar,
               ),
             ),
-          ],
+        ],
+        child: TextField(
+          keyboardType: TextInputType.url,
+          decoration: onboardingFieldDecoration(
+            label: pack.urlLogin_setupPage_InstituteNeptunUrl,
+            suffix: Icon(Icons.link_rounded, color: theme.textColor.withValues(alpha: .7)),
+          ),
+          style: TextStyle(fontSize: 16, color: theme.textColor, fontWeight: FontWeight.w600),
+          autofocus: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          onChanged: _onUrlChanged,
         ),
       ),
     );
@@ -1344,321 +652,140 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
   double _horizontalDrag = 0;
   bool _dragDebounce = false;
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: GestureDetector(
-        onHorizontalDragStart: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragEnd: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragUpdate: (e){
-          _horizontalDrag += e.delta.dx;
-          if(_horizontalDrag <= -25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
+  String get _instituteLabel => PageDTO.validatedURL
+      ? PageDTO.customURL!.replaceAll(RegExp(r'/hallgato/login\.aspx'), '').replaceAll(RegExp(r'/hallgato/MobileService\.svc'), "").replaceAll("https://", '')
+      : (PageDTO.selected ?? AppStrings.getLanguagePack().loginPage_setupPage_ActivityCacheInvalidHelper);
 
-            if(!_canProceed){
-              _showSnackbar(AppStrings.getLanguagePack().loginPage_setupPage_InvalidCredentials, 5);
-              AppHaptics.attentionLightImpact();
-              return;
-            }
+  void _onCredentialChanged(){
+    AppHaptics.textEditingImpact();
+    setState(() {
+      _canProceed = _password.isNotEmpty && _username.isNotEmpty;
+      _paintRed = false;
+    });
+  }
 
-            AppHaptics.lightImpact();
-            finishLogin();
-          }
-          else if(_horizontalDrag >= 25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
-
+  Widget _instituteCard(){
+    final theme = AppColors.getTheme();
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    return Semantics(
+      button: true,
+      label: '$_instituteLabel, ${hu ? 'módosítás' : 'change'}',
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: (){
             AppHaptics.lightImpact();
             Navigator.pop(context);
-          }
-        },
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Center(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.max,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 20),
-                      // Last step of the onboarding flow, so it carries the same bar.
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(10, 0, 10, 24),
-                        child: OnboardingStepBar(step: 4, total: 4),
-                      ),
-                      Text(
-                        AppStrings.getLanguagePack().loginPage_setupPage_LoginHeaderText,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.getTheme().textColor
-                        ),
-                      ),
-                      const SizedBox(height: 60),
-                      Row(
-                        mainAxisSize: MainAxisSize.max,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.house_rounded,
-                            color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                            size: 22,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              PageDTO.validatedURL ? PageDTO.customURL!.replaceAll(RegExp(r'/hallgato/login\.aspx'), '').replaceAll(RegExp(r'/hallgato/MobileService\.svc'), "").replaceAll("https://", '') : (PageDTO.selected ?? AppStrings.getLanguagePack().loginPage_setupPage_ActivityCacheInvalidHelper),
-                              textAlign: TextAlign.start,
-                              style: TextStyle(
-                                  color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600
-                              ),
-                            ),
-                          )
-                        ],
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.max,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: TextField(
-                              decoration: InputDecoration(
-                                contentPadding: const EdgeInsets.all(18),
-                                suffixIcon: Icon(
-                                    Icons.person_2_rounded,
-                                    color: _paintRed ?AppColors.getTheme().errorRed : AppColors.getTheme().textColor),
-                                labelText: AppStrings.getLanguagePack().loginPage_setupPage_NeptunCode,
-                                labelStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    fontWeight: FontWeight.w400
-                                ),
-                                border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
-                                    borderSide: BorderSide.none
-                                ),
-                                filled: true,
-                                fillColor: AppColors.getTheme().textColor.withValues(alpha: .05)
-                            ),
-                              autofocus: true,
-                              enableSuggestions: false,
-                              autocorrect: false,
-                              controller: _usernameController,
-                              textInputAction: TextInputAction.next,
-                              style: TextStyle(
-                                color: _paintRed ? AppColors.getTheme().errorRed : AppColors.getTheme().textColor,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                              ),
-                              onChanged: (value) {
-                                AppHaptics.textEditingImpact();
-                                _username = value;
-                                setState(() {
-                                  _canProceed = _password.isNotEmpty && _username.isNotEmpty;
-                                  _paintRed = false;
-                                });
-                              },
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: TextField(
-                              decoration: InputDecoration(
-                                contentPadding: const EdgeInsets.all(18),
-                                suffixIcon: IconButton(
-                                    icon: Icon(
-                                        _obscureText ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                                        color: _paintRed ? AppColors.getTheme().errorRed : AppColors.getTheme().textColor),
-                                    onPressed: () {
-                                      AppHaptics.lightImpact();
-                                      setState(() {
-                                        _obscureText = !_obscureText; // Toggle the password visibility
-                                      });
-                                    }),
-                                labelText: AppStrings.getLanguagePack().loginPage_setupPage_Password,
-                                labelStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    fontWeight: FontWeight.w400
-                                ),
-                                border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
-                                    borderSide: BorderSide.none
-                                ),
-                                filled: true,
-                                fillColor: AppColors.getTheme().textColor.withValues(alpha: .05)
-                              ),
-                              controller: _passwordController,
-                              obscureText: _obscureText,
-                              enableSuggestions: false,
-                              autocorrect: false,
-                              style: TextStyle(
-                                color: _paintRed ? AppColors.getTheme().errorRed : AppColors.getTheme().textColor,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                              ),
-                              onChanged: (value) {
-                                AppHaptics.textEditingImpact();
-                                _password = value;
-                                setState(() {
-                                  _canProceed = _password.isNotEmpty && _username.isNotEmpty;
-                                  _paintRed = false;
-                                });
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _paintRed ? AppStrings.getLanguagePack().loginPage_setupPage_InvalidCredentialsEntered : "",
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                color: _paintRed ? AppColors.getTheme().errorRed : AppColors.getTheme().textColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12
-                            ),
-                          ),
-                          const SizedBox(height: 50),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.max,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                ElevatedButton(
-                                    onPressed: (){
-                                      AppHaptics.lightImpact();
-                                      Navigator.pop(context);
-                                    },
-                                    style: ButtonStyle(
-                                        backgroundColor: WidgetStateProperty.all(AppColors.getTheme().buttonEnabled),
-                                        padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.arrow_back_ios_rounded,
-                                          color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                        ),
-                                        Text(
-                                          AppStrings.getLanguagePack().any_setupPage_GoBack,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 12,
-                                              color: AppColors.getTheme().textColor
-                                          ),
-                                        )
-                                      ],
-                                    )
-                                ),
-                                SizedBox(width: MediaQuery.of(context).size.width / 11),
-                                ElevatedButton(
-                                    onPressed: (_canProceed && _cooldownRemaining == 0) ? (){
-                                      AppHaptics.lightImpact();
-                                      finishLogin();
-                                    } : (){
-                                      if (_cooldownRemaining > 0) {
-                                        _showSnackbar(
-                                          AppStrings.getCurrentLangCode() == 'hu'
-                                              ? 'Várj $_cooldownRemaining mp-et a következő próbálkozás előtt.'
-                                              : 'Wait ${_cooldownRemaining}s before trying again.',
-                                          4,
-                                        );
-                                      } else {
-                                        _showSnackbar(AppStrings.getLanguagePack().loginPage_setupPage_InvalidCredentials, 5);
-                                      }
-                                      AppHaptics.attentionLightImpact();
-                                    },
-                                    style: ButtonStyle(
-                                        backgroundColor: (_canProceed && _cooldownRemaining == 0) ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
-                                        padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          _cooldownRemaining > 0
-                                              ? '${_cooldownRemaining}s'
-                                              : AppStrings.getLanguagePack().loginPage_setupPage_LogInButton,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 12,
-                                              color: AppColors.getTheme().textColor
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.arrow_forward_ios_rounded,
-                                          color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                        ),
-                                      ],
-                                      )
-                                  )
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            TextButton.icon(
-                              onPressed: () => _offerCleanResetDialog(),
-                              icon: Icon(
-                                Icons.restart_alt_rounded,
-                                size: 18,
-                                color: _paintRed
-                                    ? AppColors.getTheme().errorRed
-                                    : AppColors.getTheme().textColor.withValues(alpha: 0.55),
-                              ),
-                              label: Text(
-                                AppStrings.getCurrentLangCode() == 'hu'
-                                    ? 'Belépési hiba? Összes adat törlése és tiszta újrakezdés'
-                                    : 'Trouble signing in? Wipe all data & start fresh',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: _paintRed ? FontWeight.w700 : FontWeight.w500,
-                                  color: _paintRed
-                                      ? AppColors.getTheme().errorRed
-                                      : AppColors.getTheme().textColor.withValues(alpha: 0.55),
-                                ),
-                              ),
-                            ),
-                            // Pre-release test builds only (NHNK_DEBUG_LOG); compile-time
-                            // false everywhere else, so this never shows in a store build.
-                            if (DiagLog.enabled) ...[
-                              const SizedBox(height: 12),
-                              _buildTestLogButtons(),
-                            ],
-                          ],
-                        )
-                    ],
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: theme.onPrimaryContainer.withValues(alpha: 0.08),
+              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 2)),
+              border: Border.all(color: theme.onPrimaryContainer, width: 1.5),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.account_balance_rounded, size: 20, color: theme.onPrimaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _instituteLabel,
+                    style: TextStyle(color: theme.onPrimaryContainer, fontSize: 15, fontWeight: FontWeight.w600),
                   ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  hu ? 'módosítás' : 'change',
+                  style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppColors.getTheme();
+    final pack = AppStrings.getLanguagePack();
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final fieldText = TextStyle(
+      color: _paintRed ? theme.errorRed : theme.textColor,
+      fontWeight: FontWeight.w600,
+      fontSize: 16,
+    );
+    return GestureDetector(
+      onHorizontalDragStart: (_){
+        _horizontalDrag = 0;
+        _dragDebounce = false;
+      },
+      onHorizontalDragEnd: (_){
+        _horizontalDrag = 0;
+        _dragDebounce = false;
+      },
+      onHorizontalDragUpdate: (e){
+        _horizontalDrag += e.delta.dx;
+        if(_horizontalDrag <= -25 && !_dragDebounce){
+          _horizontalDrag = 0;
+          _dragDebounce = true;
+
+          if(!_canProceed){
+            _showSnackbar(pack.loginPage_setupPage_InvalidCredentials, 5);
+            AppHaptics.attentionLightImpact();
+            return;
+          }
+
+          AppHaptics.lightImpact();
+          finishLogin();
+        }
+        else if(_horizontalDrag >= 25 && !_dragDebounce){
+          _horizontalDrag = 0;
+          _dragDebounce = true;
+
+          AppHaptics.lightImpact();
+          Navigator.pop(context);
+        }
+      },
+      child: OnboardingShell(
+        // Last step of the onboarding flow.
+        step: 4,
+        totalSteps: 4,
+        title: pack.loginPage_setupPage_LoginHeaderText,
+        primaryLabel: _cooldownRemaining > 0 ? '${_cooldownRemaining}s' : pack.loginPage_setupPage_LogInButton,
+        onPrimary: (_canProceed && _cooldownRemaining == 0) ? finishLogin : null,
+        secondary: Column(
+          children: [
+            TextButton.icon(
+              onPressed: () => _offerCleanResetDialog(),
+              icon: Icon(
+                Icons.restart_alt_rounded,
+                size: 18,
+                color: _paintRed ? theme.errorRed : theme.textColor.withValues(alpha: 0.55),
+              ),
+              label: Text(
+                hu
+                    ? 'Belépési hiba? Összes adat törlése és tiszta újrakezdés'
+                    : 'Trouble signing in? Wipe all data & start fresh',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: _paintRed ? FontWeight.w700 : FontWeight.w500,
+                  color: _paintRed ? theme.errorRed : theme.textColor.withValues(alpha: 0.55),
                 ),
               ),
             ),
+            // Pre-release test builds only (NHNK_DEBUG_LOG); compile-time
+            // false everywhere else, so this never shows in a store build.
+            if (DiagLog.enabled) ...[
+              const SizedBox(height: 8),
+              _buildTestLogButtons(),
+            ],
+          ],
+        ),
+        overlays: [
             Visibility(
               visible: _shouldShowSnackbar,
               child: AppSnackbar(text: _snackbarMessage, displayDuration: _displayDuration, /*dragAmmount: _snackbarDelta,*/ changer: (){
@@ -1736,347 +863,73 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SetupPageCalendarLogin extends StatefulWidget{
-  const SetupPageCalendarLogin({super.key});
-  @override
-  State<StatefulWidget> createState() => _SetupPageURLCalendarState();
-}
-class _SetupPageURLCalendarState extends State<SetupPageCalendarLogin>{
-
-  bool _canProceed = false;
-
-  void proceedToLogin(){
-    if(!_canProceed){
-      return;
-    }
-
-    ICSCalendar.getFirstEventStartMs().whenComplete(() async {
-      await storage.DataCache.setUsername('');
-      await storage.DataCache.setPassword('');
-      await storage.DataCache.setInstituteUrl('');
-      await storage.DataCache.setHasLogin(1);
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const main_page.HomePage()),
-        (route) => false,
-      );
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarIconBrightness: AppColors.isDarktheme() ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: AppColors.getTheme().rootBackground, // navigation bar color
-      statusBarColor: AppColors.getTheme().rootBackground, // status bar color
-    ));
-
-    AppColors.subThemeChangeCallback((){
-      if(!mounted){
-        return;
-      }
-      setState(() {
-
-      });
-    });
-
-    FlutterNativeSplash.remove();
-
-    setState(() {
-      _canProceed = storage.DataCache.getHasICSFile() ?? false;
-    });
-  }
-
-  String _snackbarMessage = "";
-  Duration _displayDuration = Duration.zero;
-  bool _shouldShowSnackbar = false;
-
-  void _showSnackbar(String text, int displayDurationSec){
-    if(!mounted){
-      return;
-    }
-    setState(() {
-      _shouldShowSnackbar = true;
-      _displayDuration = Duration(seconds: displayDurationSec);
-      _snackbarMessage = text;
-    });
-  }
-
-  void _onICSImported(bool status){
-    if(!status){
-      _showSnackbar(AppStrings.getLanguagePack().calendarLogin_setupPage_InvalidFile, 5);
-      return;
-    }
-    setState(() {
-      _canProceed = true;
-    });
-  }
-
-  double _horizontalDrag = 0;
-  bool _dragDebounce = false;
-  //Timer?_warnTimer;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: GestureDetector(
-        onHorizontalDragStart: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragEnd: (_){
-          _horizontalDrag = 0;
-          _dragDebounce = false;
-        },
-        onHorizontalDragUpdate: (e){
-          _horizontalDrag += e.delta.dx;
-          if(_horizontalDrag <= -25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
-
-            if(!_canProceed){
-              _showSnackbar(AppStrings.getLanguagePack().calendarLogin_setupPage_InvalidFile, 5);
-              AppHaptics.attentionLightImpact();
-              return;
-            }
-
-            AppHaptics.lightImpact();
-            proceedToLogin();
-          }
-          else if(_horizontalDrag >= 25 && !_dragDebounce){
-            _horizontalDrag = 0;
-            _dragDebounce = true;
-
-            AppHaptics.lightImpact();
-            Navigator.pop(context);
-          }
-        },
-        child: Stack(
-          alignment: Alignment.bottomCenter,
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.max,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 40),
-                        Text(
-                          AppStrings.getLanguagePack().calendarLogin_setupPage_LoginViaICSHeader,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.getTheme().textColor
-                          ),
-                        ),
-                        const SizedBox(height: 60),
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                AppStrings.getLanguagePack().calendarLogin_setupPage_ImportICSFileHelpText,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                    fontWeight: FontWeight.w600
-                                ),
-                              ),
-                              SizedBox(height: 12),
-                              FilledButton(
-                                onPressed: () {
-                                  AppHaptics.lightImpact();
-                                  IcsImportHelper.onCalendarUploadAction(_onICSImported); //toast ha szar ics
-                                },
-                                child: Container(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.max,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.upload_file_rounded,
-                                        color: AppColors.getTheme().textColor,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        AppStrings.getLanguagePack().calendarLogin_setupPage_ImportICSFileButton
-                                      )
-                                    ]
-                                  ),
-                                ),
-                                style: ButtonStyle(
-                                  foregroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor),
-                                  backgroundColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
-                                  surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-                                  shadowColor: WidgetStateProperty.all(Colors.transparent),
-                                  overlayColor: WidgetStateProperty.all(AppColors.getTheme().textColor.withValues(alpha: .05)),
-                                  padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20)),
-                                  side: WidgetStateProperty.all(BorderSide(
-                                    color: AppColors.getTheme().primary,
-                                    width: 1
-                                  ))
-                                ),
-                              )
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 50),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.max,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              ElevatedButton(
-                                  onPressed: (){
-                                    AppHaptics.lightImpact();
-                                    Navigator.pop(context);
-                                  },
-                                  style: ButtonStyle(
-                                      backgroundColor: WidgetStateProperty.all(AppColors.getTheme().buttonEnabled),
-                                      padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.arrow_back_ios_rounded,
-                                        color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                      ),
-                                      Text(
-                                        AppStrings.getLanguagePack().any_setupPage_GoBack,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w400,
-                                            fontSize: 12,
-                                            color: AppColors.getTheme().textColor
-                                        ),
-                                      )
-                                    ],
-                                  )
-                              ),
-                              SizedBox(width: MediaQuery.of(context).size.width / 10),
-                              ElevatedButton(
-                                  onPressed: _canProceed ? (){
-                                    AppHaptics.lightImpact();
-                                    proceedToLogin();
-                                  } : (){
-                                    _showSnackbar(AppStrings.getLanguagePack().calendarLogin_setupPage_InvalidFile, 5);
-                                    AppHaptics.attentionLightImpact();
-                                  },
-                                  style: ButtonStyle(
-                                      backgroundColor: _canProceed ? WidgetStateProperty.all(AppColors.getTheme().buttonEnabled) : WidgetStateProperty.all(AppColors.getTheme().buttonDisabled),
-                                      padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 35, vertical: 20))
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        AppStrings.getLanguagePack().any_setupPage_ProceedLogin,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w400,
-                                            fontSize: 12,
-                                            color: AppColors.getTheme().textColor
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_ios_rounded,
-                                        color: AppColors.getTheme().textColor.withValues(alpha: .6),
-                                      ),
-                                    ],
-                                  )
-                              )
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 60),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Container(
-                                margin: const EdgeInsets.all(15),
-                                child: Text(
-                                  AppStrings.getLanguagePack().calendarLogin_setupPage_WhereIsICSHelper,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .6)
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              margin: const EdgeInsets.all(15),
-                              decoration: BoxDecoration(
-                                  borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-                                  color: AppColors.getTheme().textColor.withValues(alpha: .06)
-                              ),
-                              child: IconButton(
-                                onPressed: (){
-                                  _showSnackbar(AppStrings.getLanguagePack().calendarLogin_setupPage_WhereIsICSHelperDescription, 18);
-                                  AppHaptics.attentionLightImpact();
-                                },
-                                icon: Icon(
-                                  Icons.question_mark_rounded,
-                                  color: AppColors.getTheme().textColor.withValues(alpha: .4),
-                                ),
-                                enableFeedback: true,
-                                iconSize: 24,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  )
+            _instituteCard(),
+            const SizedBox(height: 12),
+            TextField(
+              decoration: onboardingFieldDecoration(
+                label: pack.loginPage_setupPage_NeptunCode,
+                error: _paintRed,
+                suffix: Icon(Icons.person_2_rounded, color: _paintRed ? theme.errorRed : theme.textColor.withValues(alpha: .7)),
               ),
+              autofocus: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              controller: _usernameController,
+              textInputAction: TextInputAction.next,
+              style: fieldText,
+              onChanged: (value) {
+                _username = value;
+                _onCredentialChanged();
+              },
             ),
-            Visibility(
-              visible: _shouldShowSnackbar,
-              child: AppSnackbar(text: _snackbarMessage, displayDuration: _displayDuration, /*dragAmmount: _snackbarDelta,*/ changer: (){
-                if(!mounted){
-                  return;
-                }
-                AppSnackbar.cancelTimer();
-                setState(() {
-                  _shouldShowSnackbar = false;
-                });
-              }, state: _shouldShowSnackbar,
+            const SizedBox(height: 12),
+            TextField(
+              decoration: onboardingFieldDecoration(
+                label: pack.loginPage_setupPage_Password,
+                error: _paintRed,
+                suffix: IconButton(
+                  tooltip: hu ? 'Jelszó megjelenítése' : 'Show password',
+                  icon: Icon(
+                    _obscureText ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                    color: _paintRed ? theme.errorRed : theme.textColor.withValues(alpha: .7),
+                  ),
+                  onPressed: () {
+                    AppHaptics.lightImpact();
+                    setState(() {
+                      _obscureText = !_obscureText;
+                    });
+                  },
+                ),
               ),
+              controller: _passwordController,
+              obscureText: _obscureText,
+              enableSuggestions: false,
+              autocorrect: false,
+              style: fieldText,
+              onChanged: (value) {
+                _password = value;
+                _onCredentialChanged();
+              },
             ),
+            if (_paintRed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 12, 6, 0),
+                child: Text(
+                  pack.loginPage_setupPage_InvalidCredentialsEntered,
+                  style: TextStyle(color: theme.errorRed, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 }
+
 class PageDTO{
   static List<api.Institute>? institutes;
   static String? selected;

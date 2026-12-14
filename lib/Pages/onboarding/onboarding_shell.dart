@@ -17,9 +17,12 @@ class OnboardingShell extends StatelessWidget {
   final Widget? secondary;
   final bool showBack;
 
-  /// Search style steps set this false, otherwise the heading slides up and down
-  /// as results appear and disappear under it.
+  /// Search style steps set this false, otherwise the content slides up and down
+  /// as results appear and disappear.
   final bool centerContent;
+
+  /// Drawn over the whole step, bottom-centred: snackbars, a loading veil.
+  final List<Widget> overlays;
 
   const OnboardingShell({
     super.key,
@@ -33,6 +36,7 @@ class OnboardingShell extends StatelessWidget {
     this.secondary,
     this.showBack = true,
     this.centerContent = true,
+    this.overlays = const [],
   });
 
   @override
@@ -40,28 +44,71 @@ class OnboardingShell extends StatelessWidget {
     final theme = AppColors.getTheme();
     final canGoBack = showBack && Navigator.of(context).canPop();
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: theme.rootBackground,
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Row(
+            // The same rounded header box the home screen uses, so first run already
+            // looks like the app it leads into.
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 20, 18),
+              decoration: BoxDecoration(
+                color: theme.textColor.withValues(alpha: 0.03),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppRadius.large + 6)),
+                border: Border(
+                  left: BorderSide(color: theme.textColor.withValues(alpha: 0.12)),
+                  right: BorderSide(color: theme.textColor.withValues(alpha: 0.12)),
+                  bottom: BorderSide(color: theme.textColor.withValues(alpha: 0.12)),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (canGoBack)
-                    _CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      onTap: () {
-                        AppHaptics.lightImpact();
-                        Navigator.of(context).pop();
-                      },
-                    )
-                  else
-                    const SizedBox(width: 40, height: 40),
-                  const SizedBox(width: 14),
-                  Expanded(child: OnboardingStepBar(step: step, total: totalSteps)),
+                  Row(
+                    children: [
+                      if (canGoBack)
+                        _CircleIconButton(
+                          icon: Icons.arrow_back_rounded,
+                          onTap: () {
+                            AppHaptics.lightImpact();
+                            Navigator.of(context).pop();
+                          },
+                        )
+                      else
+                        const SizedBox(width: 44, height: 44),
+                      const SizedBox(width: 12),
+                      Expanded(child: OnboardingStepBar(step: step, total: totalSteps)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: theme.onPrimaryContainer,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Text(
+                        subtitle!,
+                        style: TextStyle(
+                          color: theme.textColor.withValues(alpha: 0.85),
+                          fontSize: 14,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -69,41 +116,18 @@ class OnboardingShell extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                     child: ConstrainedBox(
-                      // Steps carry very different amounts of text. Short ones centre
+                      // Steps carry very different amounts of content. Short ones centre
                       // instead of leaving the screen empty below them; long ones
                       // outgrow this and scroll from the top as usual.
                       constraints: BoxConstraints(
-                          minHeight: centerContent ? constraints.maxHeight - 44 : 0),
+                          minHeight: centerContent ? constraints.maxHeight - 30 : 0),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              color: theme.textColor,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              height: 1.15,
-                            ),
-                          ),
-                          if (subtitle != null) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              subtitle!,
-                              style: TextStyle(
-                                color: AppColors.mutedText(0.7),
-                                fontSize: 14.5,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 26),
-                          child,
-                        ],
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [child],
                       ),
                     ),
                   );
@@ -111,12 +135,12 @@ class OnboardingShell extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               child: Column(
                 children: [
                   if (secondary != null) ...[
                     secondary!,
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ],
                   OnboardingPrimaryButton(label: primaryLabel, onTap: onPrimary),
                 ],
@@ -126,7 +150,30 @@ class OnboardingShell extends StatelessWidget {
         ),
       ),
     );
+    if (overlays.isEmpty) return page;
+    return Stack(alignment: Alignment.bottomCenter, children: [page, ...overlays]);
   }
+}
+
+/// The outlined field every first-run step uses.
+InputDecoration onboardingFieldDecoration({required String label, Widget? suffix, bool error = false}) {
+  final theme = AppColors.getTheme();
+  OutlineInputBorder outline(Color color, double width) => OutlineInputBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+    labelText: label,
+    labelStyle: TextStyle(fontSize: 14, color: theme.textColor.withValues(alpha: .6), fontWeight: FontWeight.w400),
+    floatingLabelStyle: TextStyle(color: error ? theme.errorRed : theme.onPrimaryContainer),
+    suffixIcon: suffix,
+    filled: true,
+    fillColor: theme.textColor.withValues(alpha: .03),
+    enabledBorder: outline(error ? theme.errorRed : theme.textColor.withValues(alpha: .16), 1.2),
+    focusedBorder: outline(error ? theme.errorRed : theme.onPrimaryContainer, 1.5),
+    border: outline(theme.textColor.withValues(alpha: .16), 1.2),
+  );
 }
 
 class OnboardingPrimaryButton extends StatelessWidget {
@@ -152,17 +199,23 @@ class OnboardingPrimaryButton extends StatelessWidget {
               : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            height: 54,
+            height: 56,
             width: double.infinity,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: enabled ? theme.buttonEnabled : theme.buttonDisabled,
-              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.medium)),
+              color: enabled
+                  ? theme.onPrimaryContainer.withValues(alpha: 0.12)
+                  : theme.textColor.withValues(alpha: 0.03),
+              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+              border: Border.all(
+                color: enabled ? theme.onPrimaryContainer : theme.textColor.withValues(alpha: 0.12),
+                width: 1.5,
+              ),
             ),
             child: Text(
               label,
               style: TextStyle(
-                color: enabled ? theme.onPrimary : AppColors.mutedText(0.6),
+                color: enabled ? theme.onPrimaryContainer : AppColors.mutedText(0.5),
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               ),
@@ -258,14 +311,14 @@ class OnboardingCard extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
               color: highlighted
-                  ? theme.secondary.withValues(alpha: 0.10)
-                  : theme.textColor.withValues(alpha: 0.04),
-              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large)),
+                  ? theme.onPrimaryContainer.withValues(alpha: 0.08)
+                  : theme.textColor.withValues(alpha: 0.03),
+              borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large + 4)),
               border: Border.all(
                 color: highlighted
-                    ? theme.secondary.withValues(alpha: 0.55)
-                    : theme.textColor.withValues(alpha: 0.14),
-                width: highlighted ? 1.5 : 1,
+                    ? theme.onPrimaryContainer
+                    : theme.textColor.withValues(alpha: 0.16),
+                width: highlighted ? 1.5 : 1.2,
               ),
             ),
             child: Row(
@@ -362,8 +415,8 @@ class _CircleIconButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 40,
-        height: 40,
+        width: 44,
+        height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: theme.textColor.withValues(alpha: 0.06),
