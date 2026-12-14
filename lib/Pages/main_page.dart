@@ -1,7 +1,6 @@
 import 'package:fluttertoast/fluttertoast.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -24,8 +23,6 @@ import '../API/neptun_extras_api.dart';
 import '../Misc/auto_updater.dart';
 import '../Misc/whats_new_service.dart';
 import '../class_end_overrides.dart';
-import 'timetable_share_page.dart';
-import 'top_up_page.dart';
 import '../background_worker.dart';
 import '../grade_alerts.dart';
 import '../haptics.dart';
@@ -41,8 +38,6 @@ import '../timetable_sync.dart';
 import '../TimetableElements/timetable_element_widget.dart' as t_table;
 import '../MarkbookElements/markbook_element_widget.dart' as mbook;
 import '../PeriodsElements/periods_element_widget.dart' as priods;
-import '../Navigator/bottomnavigator.dart' as bottomnav;
-import '../Navigator/topnavigator.dart' as topnav;
 import '../Widgets/glass_surface.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -52,6 +47,11 @@ import '../Misc/app_drawer.dart';
 import '../Misc/average_calculator.dart';
 import '../Misc/offline_notice.dart';
 import '../Popups/app_popup.dart';
+import 'home/calendar_tab.dart';
+import 'home/markbook_tab.dart';
+import 'home/payments_tab.dart';
+import 'home/periods_tab.dart';
+import 'home/mails_tab.dart';
 import '../Popups/popups.dart';
 import 'package:nhnk/platform_support.dart';
 import '../Misc/text_search.dart';
@@ -66,20 +66,17 @@ class HomePage extends StatefulWidget{
 
 class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
-  final List<Widget> _confettiList = [];
-  final List<ConfettiHelper> _confettiHelperList = [];
 
-  late AnimationController _confettiController;
-  late Animation<double> _confettiAnimation;
 
-  bool _confettiCanGetFreshAnim = true;
-  bool _confettiCanBePlayed = false;
-  bool _confettiRefreshRetrigger = true;
+  /// Every subject is finished: the grades tab celebrates once.
+  bool confettiCanBePlayed = false;
 
-  static HomePageState? _instance;
-  HomePageState(){
-    _instance = this;
-  }
+  /// The home page on screen, for the settings page and drawer, which change
+  /// things it shows. Registered when it mounts and cleared when it is disposed:
+  /// it used to be set in the constructor and never cleared, so after a logout
+  /// it pointed at a dead page that popups and settings then reached into.
+  static HomePageState? _registered;
+  static HomePageState? get _live => (_registered?.mounted ?? false) ? _registered : null;
 
   late List<api.CalendarEntry> calendarEntries = <api.CalendarEntry>[].toList();
   late List<api.Subject> markbookEntries = <api.Subject>[].toList();
@@ -108,7 +105,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   late int settingsUserWeekOffsetPrev;
   String prevSettingsUserWeekOffset = '';
   static TextEditingController getUserWeekOffsetTextController(){
-    return _instance!.settingsUserWeekOffset;
+    return _live?.settingsUserWeekOffset ?? TextEditingController();
   }
   static Timer? settingsUserWeekOffsetPeriodicLooper = null;
 
@@ -172,6 +169,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   @override
   void initState() {
     super.initState();
+    _registered = this;
 
     StartupTrace.mark('HomePage initState');
     HiddenClasses.onChanged = _reapplyHiddenClasses;
@@ -284,18 +282,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     settingsUserWeekOffsetPrev = storage.DataCache.getUserWeekOffset()!;
     settingsUserWeekOffset.addListener(() {
       if(settingsUserWeekOffset.text != prevSettingsUserWeekOffset){
-        _instance!.changedSettingsUserWeekOffset = true;
-        _instance!.settingsUserWeekOffsetSetup();
+        changedSettingsUserWeekOffset = true;
+        settingsUserWeekOffsetSetup();
       }
     });
-
-    _confettiController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 7),
-    );
-    _confettiAnimation = Tween<double>(begin: -0.2, end: 1.0).animate(
-      CurvedAnimation(parent: _confettiController, curve: Curves.linear)
-    );
 
     currentMailPageController = ScrollController();
     currentMailPageController.addListener(() {
@@ -607,19 +597,21 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   static void settingsUserWeekOffsetAdd(int val){
-    _instance!.changedSettingsUserWeekOffset = true;
+    final page = _live;
+    if(page == null) return;
+    page.changedSettingsUserWeekOffset = true;
     final oldVal = storage.DataCache.getUserWeekOffset()!;
     var correctedVal = oldVal + val;
     correctedVal = clampDouble(correctedVal.toDouble(), -51, 51).toInt();
-    _instance!.settingsUserWeekOffset.text = correctedVal.toString();
-    _instance!.prevSettingsUserWeekOffset = _instance!.settingsUserWeekOffset.text;
+    page.settingsUserWeekOffset.text = correctedVal.toString();
+    page.prevSettingsUserWeekOffset = page.settingsUserWeekOffset.text;
     Future.delayed(Duration.zero, ()async{
       await storage.DataCache.setUserWeekOffset(correctedVal);
     });
   }
 
   static void settingsUserWeekOffsetChangeDetect(){
-    _instance?._settingsUserWeekOffsetChangeDetect();
+    _live?._settingsUserWeekOffsetChangeDetect();
   }
   void _settingsUserWeekOffsetChangeDetect(){
     final currentOffset = storage.DataCache.getUserWeekOffset()!;
@@ -758,13 +750,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   static void setupExamNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._setupExamNotifications(_instance!._examNotificationList);
+      final page = _live;
+      if (page != null) await page._setupExamNotifications(page._examNotificationList);
     });
   }
 
   static void cancelExamNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._cancelExamNotifications();
+      await _live?._cancelExamNotifications();
     });
   }
 
@@ -821,13 +814,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   static void setupClassesNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._setupClassesNotifications(_instance!._classesNotificationList);
+      final page = _live;
+      if (page != null) await page._setupClassesNotifications(page._classesNotificationList);
     });
   }
 
   static void cancelClassesNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._cancelClassesNotifications();
+      await _live?._cancelClassesNotifications();
     });
   }
 
@@ -843,13 +837,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   static void setupPaymentsNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._setupPaymentsNotification(_instance!._paymentsNotificationList);
+      final page = _live;
+      if (page != null) await page._setupPaymentsNotification(page._paymentsNotificationList);
     });
   }
 
   static void cancelPaymentsNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._cancelPaymentsNotifications();
+      await _live?._cancelPaymentsNotifications();
     });
   }
 
@@ -921,13 +916,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   
   static void setupPeriodsNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._setupPeriodsNotification(_instance!._periodsNotificationList);
+      final page = _live;
+      if (page != null) await page._setupPeriodsNotification(page._periodsNotificationList);
     });
   }
 
   static void cancelPeriodsNotifications(){
     Future.delayed(Duration.zero, ()async{
-      await _instance!._cancelPeriodsNotifications();
+      await _live?._cancelPeriodsNotifications();
     });
   }
 
@@ -1377,7 +1373,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         idx++;
       }
     }
-    _confettiCanBePlayed = !hasIncomplete && hasCompleted; // all finished
+    confettiCanBePlayed = !hasIncomplete && hasCompleted; // all finished
     _markbookCalcAvg();
   }
 
@@ -2276,6 +2272,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   @override
   void dispose() {
+    if (identical(_registered, this)) _registered = null;
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
     api.InstitutesRequest.onCorruptedSessionDetected = null;
@@ -2302,7 +2299,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     _connectivitySub?.cancel();
     settingsUserWeekOffset.dispose();
     currentMailPageController.dispose();
-    _confettiController.dispose();
   }
 
   static Container getSeparatorLine(BuildContext context){
@@ -2345,8 +2341,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   /// For the settings page, which changes what the tab bar should show.
   static void refreshTabs(){
-    final page = _instance;
-    if(page == null || !page.mounted) return;
+    final page = _live;
+    if(page == null) return;
     page.setState(() {});
     page._ensureValidView();
   }
@@ -2423,757 +2419,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         ],
       ),
       )
-    );
-  }
-}
-
-class CalendarPageWidget extends StatelessWidget{
-  final HomePageState homePage;
-  final String greetText;
-  final List<Widget> calendarTabs;
-  final List<Widget> calendarTabViews;
-  const CalendarPageWidget({super.key, required this.homePage, required this.greetText, required this.calendarTabs, required this.calendarTabViews});
-
-  @override
-  Widget build(BuildContext context){
-    return Scaffold(
-      drawer: AppDrawer(
-          loggedInUsername: storage.DataCache.getUsername()!,
-          loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')
-      ),
-      body: SafeArea(
-        child: Stack(
-        children: [
-          GlassPageLayout(
-            header: <Widget>[
-              topnav.TopNavigatorWidget(
-                homePage: homePage,
-                displayString: AppStrings.getLanguagePack().view_header_Calendar,
-                smallHintText: greetText,
-                loggedInUsername: storage.DataCache.getUsername()!,
-                loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", ''),
-                trailingAction: storage.DataCache.getShowTimetableShareButton()
-                    ? IconButton(
-                        tooltip: AppStrings.getCurrentLangCode() == 'hu'
-                            ? 'Órarend megosztása'
-                            : 'Share timetable',
-                        icon: Icon(
-                          Icons.share_rounded,
-                          color: AppColors.getTheme().onPrimaryContainer,
-                          size: 22,
-                        ),
-                        onPressed: () {
-                          AppHaptics.lightImpact();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TimetableSharePage(
-                                entries: homePage.calendarEntries,
-                                weekStart: api.CalendarRequest.weekStartFor(homePage.currentWeekOffset),
-                              ),
-                            ),
-                          );
-                        },
-                      )
-                    : null,
-              ),
-              Container(
-                color: LiquidGlass.of(context) ? Colors.transparent : AppColors.getTheme().rootBackground,
-                width: MediaQuery.of(context).size.width,
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-                child: TabBar(
-                  tabs: calendarTabs,
-                  // Seven short tabs fit side by side, so no day hides off screen.
-                  isScrollable: false,
-                  labelPadding: EdgeInsets.zero,
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  dividerColor: Colors.transparent,
-                  automaticIndicatorColorAdjustment: true,
-                  controller: homePage.calendarTabController,
-                  enableFeedback: true,
-                  physics: const BouncingScrollPhysics(
-                    decelerationRate: ScrollDecelerationRate.fast,
-                  ),
-                  indicator: BoxDecoration(
-                    color: AppColors.getTheme().textColor.withValues(alpha: .1),
-                    borderRadius: const BorderRadius.all(Radius.circular(AppRadius.large))
-                  ),
-                  onTap: (index){
-                    return;
-                  },
-                ),
-              ),
-              HomePageState.getSeparatorLine(context),
-              Container(
-                width: MediaQuery.of(context).size.width,
-                child: t_table.WeekoffseterElementWidget(
-                  week: homePage.weeksSinceStart,
-                  from: homePage.calendarEntries.isEmpty ? null : DateTime.fromMillisecondsSinceEpoch(homePage.calendarEntries[0].startEpoch),
-                  to: homePage.calendarEntries.isEmpty ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(homePage.calendarEntries[homePage.calendarEntries.length - 1].endEpoch),
-                  onBackPressed: homePage.stepCalendarBack,
-                  onForwardPressed: homePage.stepCalendarForward,
-                  onHomePressed: homePage.jumpToCurrentWeek,
-                  canDoPaging: homePage.canDoCalendarPaging,
-                  homePage: homePage,
-                  isLoading: homePage.isLoadingCalendar,
-                  weekStart: api.CalendarRequest.weekStartFor(homePage.currentWeekOffset),
-                  weekEnd: api.CalendarRequest.weekEndFor(homePage.currentWeekOffset),
-                ),
-              ),
-            ],
-            // The day views read the glass insets themselves (see _fillOneCalendarElement).
-            body: (context, insets) => TabBarView(
-              controller: homePage.calendarTabController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: calendarTabViews,
-            ),
-            footerDivider: HomePageState.getSeparatorLine(context),
-            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
-          ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class MarkbookPageWidget extends StatelessWidget{
-  final HomePageState homePage;
-  final int totalCredits;
-  final double totalAvg;
-  final double totalAvg30;
-  const MarkbookPageWidget({super.key, required this.homePage, required this.totalCredits, required this.totalAvg, required this.totalAvg30});
-
-  Future<void> onRefresh() async{
-    AppHaptics.lightImpact();
-    homePage._confettiRefreshRetrigger = true;
-    homePage.onMarkbookRefresh();
-  }
-
-  List<Widget> _getConfetti(BuildContext context){
-    if(homePage._confettiList.isNotEmpty){
-      return homePage._confettiList;
-    }
-    final confettiAmount = 55 + Random().nextInt(234243) % 30;
-    for(int i = 0; i < confettiAmount; i++){
-      final randomRed = 0xCC000000 + Random().nextInt(0x33000000);
-      final randomGreen = 0x00CC0000 + Random().nextInt(0x0033000);
-      final randomBlue = 0x0000CC00 + Random().nextInt(0x00003300);
-      final alpha = 0x000000FF;
-      final added = randomRed + randomBlue + randomGreen + alpha;
-      final confetti = ConfettiHelper(
-        confettiColor: Color(added),
-        startOffset: Offset(lerpDouble(0, MediaQuery.of(context).size.width, Random().nextDouble() % 0.9999)!, lerpDouble(-MediaQuery.of(context).size.height, -50, Random().nextDouble() % 0.9999)!),
-        startRotation: Random().nextDouble() % 360.0,
-        rotationMultiplier: -60 + Random().nextInt(60*2),
-        startSize: Size((8 + Random().nextInt(12)).toDouble(), (8 + Random().nextInt(12)).toDouble()),
-        offsetMultiplier: -200 + Random().nextInt(200*2),
-        startRadius: BorderRadius.only(topLeft: Radius.circular(4 + 12 * Random().nextDouble() % 0.999), topRight: Radius.circular(4 + 12 * Random().nextDouble() % 0.999), bottomRight: Radius.circular(4 + 12 * Random().nextDouble() % 0.999), bottomLeft: Radius.circular(4 + 12 * Random().nextDouble() % 0.999))
-      );
-      homePage._confettiHelperList.add(confetti);
-      homePage._confettiList.add(
-        IgnorePointer(
-          child: AnimatedBuilder(
-            animation: homePage._confettiController,
-            builder: (context, _) {
-              return Transform.translate(
-                offset: Offset(
-                    confetti.startOffset.dx + confetti.offsetMultiplier * homePage._confettiAnimation.value,
-                    lerpDouble(confetti.startOffset.dy, confetti.startOffset.dy + MediaQuery.of(context).size.height * 2 + (confetti.offsetMultiplier < 0 ? -confetti.offsetMultiplier : confetti.offsetMultiplier) * 6 * homePage._confettiAnimation.value, homePage._confettiAnimation.value)!
-                ),
-                child: Transform.rotate(
-                  angle: confetti.startRotation + confetti.rotationMultiplier * homePage._confettiAnimation.value,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: confetti.confettiColor,
-                      borderRadius: confetti.startRadius
-                    ),
-                    width: confetti.startSize.width,
-                    height: confetti.startSize.height,
-                  ),
-                ),
-              );
-            }
-          ),
-        )
-      );
-    }
-    return homePage._confettiList;
-  }
-
-  @override
-  Widget build(BuildContext context){
-    if(homePage._confettiCanBePlayed && homePage._confettiCanGetFreshAnim && homePage._confettiRefreshRetrigger){
-      homePage._confettiCanGetFreshAnim = false;
-      homePage._confettiRefreshRetrigger = false;
-      homePage._confettiController.forward().whenComplete((){
-        homePage._confettiCanGetFreshAnim = true;
-        homePage._confettiList.clear();
-        homePage._confettiHelperList.clear();
-        homePage._confettiController.reset();
-      });
-    }
-    return Scaffold(
-      drawer: AppDrawer(
-          loggedInUsername: storage.DataCache.getUsername()!,
-          loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')
-      ),
-      body: SafeArea(
-        child: Stack(
-        children: [
-          GlassPageLayout(
-            header: <Widget>[
-              topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Subjects, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_subjects_CreditsInSemester, [totalCredits]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
-              HomePageState.getSeparatorLine(context),
-            ],
-            body: (context, insets) => RefreshIndicator(
-                    onRefresh: onRefresh,
-                    edgeOffset: insets.top,
-                    child: SingleChildScrollView(
-                      padding: insets,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        scrollDirection: Axis.vertical,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.max,
-                          children: [
-                            Visibility(
-                              visible: homePage.markbookList.isNotEmpty,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(15, 12, 15, 10),
-                                child: _AverageTiles(
-                                  arithmetic: homePage.arithmeticAvg,
-                                  weighted: totalAvg,
-                                  scholarship: totalAvg30,
-                                ),
-                              ),
-                            ),
-                            Visibility(
-                              visible: homePage.markbookList.isNotEmpty,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 15),
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    onPressed: (){
-                                      AppHaptics.lightImpact();
-                                      showAverageCalculator(context, totalAvg, homePage.gradedCredits);
-                                    },
-                                    icon: Icon(Icons.calculate_outlined, size: 18, color: AppColors.getTheme().secondary),
-                                    label: Text(
-                                      AppStrings.getCurrentLangCode() == 'hu' ? 'Átlagszámító' : 'Average calculator',
-                                      style: TextStyle(color: AppColors.getTheme().secondary, fontWeight: FontWeight.w700, fontSize: 13),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: AppColors.getTheme().secondary.withValues(alpha: 0.4)),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.medium)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              // The subject cards carry their own outline and side margin.
-                              margin: const EdgeInsets.symmetric(vertical: 8),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                mainAxisSize: MainAxisSize.max,
-                                children: homePage.markbookList.isNotEmpty ? homePage.markbookList : <Widget>[
-                                  Center(
-                                    child: SizedBox(
-                                      height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      width: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      child: CircularProgressIndicator(
-                                      color: AppColors.getTheme().textColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 20),
-                                  Text(
-                                    api.Generic.randomLoadingComment(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                                        fontWeight: FontWeight.w300,
-                                        fontSize: 10
-                                    ),
-                                  )
-                                ]
-                              ),
-                            ),
-                          ],
-                        ),
-                    )
-                  ),
-            footerDivider: HomePageState.getSeparatorLine(context),
-            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
-          ),
-          Stack(
-            children: _getConfetti(context),
-          )
-        ],
-      ),
-      ),
-    );
-  }
-}
-
-/// The three averages as side-by-side tiles; a missing one shows a dash.
-class _AverageTiles extends StatelessWidget {
-  final double arithmetic;
-  final double weighted;
-  final double scholarship;
-  const _AverageTiles({required this.arithmetic, required this.weighted, required this.scholarship});
-
-  @override
-  Widget build(BuildContext context) {
-    final hu = AppStrings.getCurrentLangCode() == 'hu';
-    return Row(
-      children: [
-        Expanded(child: _tile(hu ? 'Számtani' : 'Arithmetic', arithmetic, withReaction: false)),
-        const SizedBox(width: 8),
-        Expanded(child: _tile(hu ? 'Súlyozott' : 'Weighted', weighted)),
-        const SizedBox(width: 8),
-        Expanded(child: _tile(hu ? 'Ösztöndíj' : 'Scholarship', scholarship)),
-      ],
-    );
-  }
-
-  Widget _tile(String label, double value, {bool withReaction = true}) {
-    final theme = AppColors.getTheme();
-    final has = !value.isNaN && value > 0;
-    final reaction = has && withReaction ? ' ${api.Generic.reactionForAvg(value)}' : '';
-    return Semantics(
-      label: '$label: ${has ? value.toStringAsFixed(2) : '-'}',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        decoration: BoxDecoration(
-          color: theme.textColor.withValues(alpha: 0.03),
-          borderRadius: BorderRadius.circular(AppRadius.large),
-          border: Border.all(color: theme.textColor.withValues(alpha: 0.16), width: 1.2),
-        ),
-        child: Column(
-          children: [
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: EmojiRichText(
-                text: '${has ? value.toStringAsFixed(2) : '–'}$reaction',
-                defaultStyle: TextStyle(color: theme.onPrimaryContainer, fontWeight: FontWeight.w800, fontSize: 22),
-                emojiStyle: TextStyle(color: theme.onPrimaryContainer, fontSize: 16, fontFamily: "Noto Color Emoji"),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ConfettiHelper{
-  final Color confettiColor;
-  final Offset startOffset;
-  final double startRotation;
-  final int rotationMultiplier;
-  final Size startSize;
-  final int offsetMultiplier;
-  final BorderRadius startRadius;
-
-  const ConfettiHelper({required this.startRadius, required this.confettiColor, required this.startOffset, required this.startRotation, required this.rotationMultiplier, required this.startSize, required this.offsetMultiplier});
-}
-
-class PaymentsPageWidget extends StatelessWidget{
-  final HomePageState homePage;
-  final int totalMoney;
-  const PaymentsPageWidget({super.key, required this.homePage, required this.totalMoney});
-
-  Future<void> onRefresh() async{
-    AppHaptics.lightImpact();
-    homePage.onPaymentsRefresh();
-  }
-
-  @override
-  Widget build(BuildContext context){
-    return Scaffold(
-        drawer: AppDrawer(
-            loggedInUsername: storage.DataCache.getUsername()!,
-            loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')
-        ),
-      body: SafeArea(
-        child: Stack(
-        children: [
-          GlassPageLayout(
-            header: <Widget>[
-              topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Payments, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_payments_TotalMoneySpent, [totalMoney]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
-              HomePageState.getSeparatorLine(context),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.medium),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const TopUpPage()),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    decoration: BoxDecoration(
-                      color: AppColors.getTheme().secondary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppRadius.medium),
-                      border: Border.all(
-                        color: AppColors.getTheme().secondary.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.account_balance_wallet_rounded,
-                          color: AppColors.getTheme().secondary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            AppStrings.getCurrentLangCode() == 'hu'
-                                ? 'Utalási adatok és gyűjtőszámla'
-                                : 'Top up & bank transfer details',
-                            style: TextStyle(
-                              color: AppColors.getTheme().textColor,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: AppColors.getTheme().secondary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    // The default selected fill comes from the Material scheme and
-                    // matched the theme's text colour, hiding the selected label.
-                    style: ButtonStyle(
-                      backgroundColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.selected) ? AppColors.getTheme().secondary : Colors.transparent),
-                      foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.selected) ? AppColors.getTheme().rootBackground : AppColors.getTheme().textColor),
-                      side: WidgetStatePropertyAll(BorderSide(color: AppColors.getTheme().textColor.withValues(alpha: 0.25))),
-                    ),
-                    segments: [
-                      ButtonSegment(value: false, label: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Lista' : 'List')),
-                      ButtonSegment(value: true, label: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Idővonal' : 'Timeline')),
-                    ],
-                    selected: {homePage.paymentsTimelineView},
-                    onSelectionChanged: (v) {
-                      AppHaptics.lightImpact();
-                      homePage.setPaymentsTimelineView(v.first);
-                    },
-                  ),
-                ),
-              ),
-            ],
-            body: (context, insets) => RefreshIndicator(
-                      onRefresh: onRefresh,
-                      edgeOffset: insets.top,
-                      child: SingleChildScrollView(
-                        padding: insets,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        scrollDirection: Axis.vertical,
-                        child: Container(
-                          margin: const EdgeInsets.all(15),
-                          width: MediaQuery.of(context).size.width,
-                          decoration: BoxDecoration(
-                            color: homePage.paymentsList.isNotEmpty ? AppColors.getTheme().textColor.withValues(alpha: 0.03) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(AppRadius.medium),
-                          ),
-                          child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              mainAxisSize: MainAxisSize.max,
-                              children: homePage.paymentsList.isNotEmpty ? (homePage.paymentsTimelineView ? <Widget>[homePage.buildPaymentsTimeline()] : homePage.paymentsList) : <Widget>[
-                                Center(
-                                  child: SizedBox(
-                                    height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                    width: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                    child: CircularProgressIndicator(
-                                      color: AppColors.getTheme().textColor,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                Text(
-                                  api.Generic.randomLoadingComment(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                                      fontWeight: FontWeight.w300,
-                                      fontSize: 10
-                                  ),
-                                )
-                              ]
-                          ),
-                        ),
-                      )
-                  ),
-            footerDivider: HomePageState.getSeparatorLine(context),
-            footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
-          ),
-        ],
-      ),
-    )
-    );
-  }
-}
-
-class PeriodsPageWidget extends StatelessWidget{
-  final HomePageState homePage;
-  final int currentSemester;
-  const PeriodsPageWidget({super.key, required this.homePage, required this.currentSemester});
-
-  Future<void> onRefresh() async{
-    AppHaptics.lightImpact();
-    homePage.onPeriodsRefresh();
-  }
-
-  @override
-  Widget build(BuildContext context){
-    return Scaffold(
-        drawer: AppDrawer(
-            loggedInUsername: storage.DataCache.getUsername()!,
-            loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')
-        ),
-        body: SafeArea(
-          child: Stack(
-          children: [
-            GlassPageLayout(
-              header: <Widget>[
-                topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Periods, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_periods_MainHeader, [homePage.countActivePeriods, AppStrings.getLanguagePack().topheader_periods_ActiveText, homePage.countFuturePeriods, AppStrings.getLanguagePack().topheader_periods_FutureText, homePage.countExpiredPeriods, AppStrings.getLanguagePack().topheader_periods_ExpiredText]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
-                HomePageState.getSeparatorLine(context),
-              ],
-              body: (context, insets) => RefreshIndicator(
-                        onRefresh: onRefresh,
-                        edgeOffset: insets.top,
-                        child: SingleChildScrollView(
-                          padding: insets,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          scrollDirection: Axis.vertical,
-                          child: Container(
-                            margin: const EdgeInsets.all(15),
-                            decoration: BoxDecoration(
-                              color: homePage.periodList.isNotEmpty ? AppColors.getTheme().textColor.withValues(alpha: .03) : Colors.transparent,
-                              borderRadius: BorderRadius.circular(AppRadius.medium),
-                            ),
-                            child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                mainAxisSize: MainAxisSize.max,
-                                children: homePage.periodList.isNotEmpty ? homePage.periodList : <Widget>[
-                                  Center(
-                                    child: SizedBox(
-                                      height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      width: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      child: CircularProgressIndicator(
-                                        color: AppColors.getTheme().textColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 20),
-                                  Text(
-                                    api.Generic.randomLoadingComment(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                                        fontWeight: FontWeight.w300,
-                                        fontSize: 10
-                                    ),
-                                  )
-                                ]
-                            ),
-                          ),
-                        )
-                    ),
-              footerDivider: HomePageState.getSeparatorLine(context),
-              footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
-            ),
-          ],
-        ),
-        ),
-        floatingActionButton: null
-    );
-  }
-}
-
-class MailsPageWidget extends StatelessWidget{
-  final HomePageState homePage;
-  const MailsPageWidget({super.key, required this.homePage});
-
-  Future<void> onRefresh() async{
-    AppHaptics.lightImpact();
-    homePage.onMailRefresh();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-        drawer: AppDrawer(
-            loggedInUsername: storage.DataCache.getUsername()!,
-            loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')
-        ),
-        body: SafeArea(
-          child: Stack(
-          children: [
-            GlassPageLayout(
-              header: <Widget>[
-                topnav.TopNavigatorWidget(homePage: homePage, displayString: AppStrings.getLanguagePack().view_header_Messages, smallHintText: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topheader_messages_UnreadMessages, [homePage.unreadMailCount]), loggedInUsername: storage.DataCache.getUsername()!, loggedInURL: storage.DataCache.getInstituteUrl()!.replaceAll(RegExp(r'/hallgato/MobileService\.svc'), '').replaceAll("https://", '')),
-                HomePageState.getSeparatorLine(context),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                  child: TextField(
-                    style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 14),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: AppStrings.getCurrentLangCode() == 'hu' ? 'Keresés tárgyra vagy feladóra' : 'Search subject or sender',
-                      hintStyle: TextStyle(color: AppColors.mutedText(0.35), fontSize: 13),
-                      prefixIcon: Icon(Icons.search_rounded, size: 18, color: AppColors.getTheme().textColor.withValues(alpha: 0.5)),
-                      filled: true,
-                      fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.medium), borderSide: BorderSide.none),
-                    ),
-                    onChanged: (v){
-                      homePage.mailSearchQuery = v;
-                      homePage.setupMails(clear: true);
-                    },
-                  ),
-                ),
-                SizedBox(
-                  height: 38,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    children: [
-                      for (final (val, labelHu, labelEn) in const [
-                        (0, 'Mind', 'All'),
-                        (1, 'Olvasatlan', 'Unread'),
-                        (2, 'Olvasott', 'Read'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
-                                style: const TextStyle(fontSize: 12)),
-                            selected: homePage.mailReadFilter == val,
-                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) {
-                              AppHaptics.lightImpact();
-                              homePage.mailReadFilter = val;
-                              homePage.setupMails();
-                            },
-                          ),
-                        ),
-                      for (final (days, labelHu, labelEn) in const [
-                        (0, 'Bármikor', 'Any date'),
-                        (7, '7 nap', '7d'),
-                        (30, '30 nap', '30d'),
-                        (90, '90 nap', '90d'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
-                                style: const TextStyle(fontSize: 12)),
-                            selected: homePage.mailDateDays == days,
-                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) {
-                              AppHaptics.lightImpact();
-                              homePage.mailDateDays = days;
-                              homePage.setupMails();
-                            },
-                          ),
-                        ),
-                      ChoiceChip(
-                        label: Text(
-                          homePage.mailSortOldest
-                              ? (AppStrings.getCurrentLangCode() == 'hu' ? 'Legrégebbi elöl' : 'Oldest first')
-                              : (AppStrings.getCurrentLangCode() == 'hu' ? 'Legújabb elöl' : 'Newest first'),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        selected: homePage.mailSortOldest,
-                        selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (on) {
-                          AppHaptics.lightImpact();
-                          homePage.mailSortOldest = on;
-                          homePage.setupMails();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-              ],
-              body: (context, insets) => RefreshIndicator(
-                        onRefresh: onRefresh,
-                        edgeOffset: insets.top,
-                        child: SingleChildScrollView(
-                          padding: insets,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          scrollDirection: Axis.vertical,
-                          controller: homePage.currentMailPageController,
-                          child: Container(
-                            margin: const EdgeInsets.all(15),
-                            decoration: BoxDecoration(
-                              color: homePage.mailList.isNotEmpty ? AppColors.getTheme().textColor.withValues(alpha: 0.03) : Colors.transparent,
-                              borderRadius: BorderRadius.circular(AppRadius.medium),
-                            ),
-                            child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                mainAxisSize: MainAxisSize.max,
-                                children: homePage.mailList.isNotEmpty ? homePage.mailList : <Widget>[
-                                  Center(
-                                    child: SizedBox(
-                                      height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      width: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
-                                      child: CircularProgressIndicator(
-                                        color: AppColors.getTheme().textColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 20),
-                                  Text(
-                                    api.Generic.randomLoadingComment(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        color: AppColors.getTheme().textColor.withValues(alpha: .2),
-                                        fontWeight: FontWeight.w300,
-                                        fontSize: 10
-                                    ),
-                                  )
-                                ]
-                            ),
-                          ),
-                        )
-                    ),
-              footerDivider: HomePageState.getSeparatorLine(context),
-              footer: bottomnav.BottomNavigatorWidget(homePage: homePage),
-            ),
-          ],
-        ),
-        )
     );
   }
 }
