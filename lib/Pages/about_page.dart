@@ -227,7 +227,7 @@ class _AboutPageState extends State<AboutPage> {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const DeveloperPage())),
               icon: Icon(Icons.terminal_rounded, size: 16, color: theme.secondary),
-              label: Text('Developer', style: TextStyle(color: theme.secondary, fontSize: 12)),
+              label: Text(AppStrings.getCurrentLangCode() == 'hu' ? 'Fejlesztői oldal' : 'Developer', style: TextStyle(color: theme.secondary, fontSize: 12)),
             ),
           ],
         ],

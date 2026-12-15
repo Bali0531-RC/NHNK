@@ -488,7 +488,15 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                             Icon(Icons.circle, color: AppColors.getThemePopupAccentByName(value), size: 16),
                             const SizedBox(width: 10),
                             Expanded(child: Text(
-                              value == MaterialYou.paletteName ? _t('Dinamikus (Material You)', 'Material You') : value,
+                              value == MaterialYou.paletteName
+                                  ? _t('Dinamikus (Material You)', 'Material You')
+                                  // Palette names are storage keys; only the label is translated.
+                                  : switch (value) {
+                                      'Dark' => _t('Sötét', 'Dark'),
+                                      'Light' => _t('Világos', 'Light'),
+                                      'OLED' => _t('OLED (fekete)', 'OLED (black)'),
+                                      _ => value,
+                                    },
                               overflow: TextOverflow.ellipsis,
                             )),
                           ],
@@ -904,7 +912,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     onPressed: () { AppHaptics.lightImpact(); HomePageState.settingsUserWeekOffsetAdd(-1); setState((){}); },
                   ),
                   Expanded(
-                    child: Text(HomePageState.getUserWeekOffsetTextController().text.isEmpty ? "Auto" : HomePageState.getUserWeekOffsetTextController().text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold)),
+                    child: Text(HomePageState.getUserWeekOffsetTextController().text.isEmpty ? _t("Autom.", "Auto") : HomePageState.getUserWeekOffsetTextController().text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold)),
                   ),
                   IconButton(
                     icon: Icon(Icons.add, color: AppColors.getTheme().textColor, size: 18),

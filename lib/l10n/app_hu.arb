@@ -138,7 +138,7 @@
   "popup_case1_settingOption3_ClassNotifications": "Órák előtti értesítések",
   "popup_case1_settingOption4_PaymentNotifications": "Befizetési határidő emlékeztető",
   "popup_case1_settingOption5_PeriodsNotifications": "Időszak értesítők",
-  "popup_case1_settingOption6_AppHaptics": "App haptika",
+  "popup_case1_settingOption6_AppHaptics": "Rezgés",
   "popup_case1_settingOption7_WeekOffset": "Tanulmányi hét eltolás",
   "popup_case2_RateAppPopup": "Értékeld Az Appot!",
   "popup_case2_RateAppPopupDescription": "Tetszik az app? Esetleg nem? Értékeld a Play Áruházban!\n10 másodpercet vesz igénybe, és ezzel információt nyújthatsz nekem, és másoknak.",
@@ -147,11 +147,11 @@
   "clickableText_OnCopy": "Másolva!",
   "popup_case4_SubjectInfo": "Óra Infó",
   "popup_case5_ExamInfo": "Vizsga Infó",
-  "popup_case1_settingOption8_LangaugeSelection": "App nyelv",
+  "popup_case1_settingOption8_LangaugeSelection": "Nyelv",
   "popup_case8_AcceptLanguageSuggestion": "App Nyelvezet",
   "popup_case8_AcceptLanguageSuggestionDescription": "Az app támogatja az általad beszélt nyelvet.\nHa gondolod állítsd be.",
   "popup_case8_ButtonAcceptLang": "Beállít",
   "popup_case1_langSwap_DownloadingLang": "Nyelv letöltése",
   "popup_case1_langSwap_DownloadingLangFail": "Nem lehet letölteni, nincs internet",
-  "popup_case1_settingOption9_ThemeSwap": "App téma"
+  "popup_case1_settingOption9_ThemeSwap": "Téma"
 }
