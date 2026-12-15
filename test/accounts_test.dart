@@ -45,6 +45,14 @@ void main() {
       expect(ws01.sameAs(otherSchool), isFalse);
     });
 
+    test('hosted institutes on one host are different schools', () {
+      const a = SavedAccount(username: 'ABC123', password: 'p', instituteUrl: 'https://host.sdakft.hu/bhfhw');
+      const b = SavedAccount(username: 'ABC123', password: 'p', instituteUrl: 'https://host.sdakft.hu/gfehw');
+      const legacy = SavedAccount(username: 'abc123', password: 'p', instituteUrl: 'https://host.sdakft.hu/BHFHW/login.aspx');
+      expect(a.sameAs(b), isFalse);
+      expect(a.sameAs(legacy), isTrue);
+    });
+
     test('one id per Neptun code and server, whatever the letter case', () {
       const a = SavedAccount(username: 'abc123', password: 'p', instituteUrl: 'https://Neptun.Example.hu/hallgato');
       const b = SavedAccount(username: 'ABC123', password: 'q', instituteUrl: 'https://neptun.example.hu/other');

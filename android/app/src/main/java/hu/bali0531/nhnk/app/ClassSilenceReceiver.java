@@ -53,13 +53,19 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             // Alarms do not survive a reboot. Without this, a reboot during a class
             // lost the END alarm and left the phone on vibrate or DND indefinitely.
-            rearmFromSaved(context);
+            rearmFromSaved(context, Intent.ACTION_BOOT_COMPLETED.equals(action));
         }
     }
 
-    static void rearmFromSaved(Context context) {
+    static void rearmFromSaved(Context context, boolean afterBoot) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String json = prefs.getString(KEY_WINDOWS, null);
+        if (json == null && !afterBoot) {
+            // Scheduled by a version that did not save its windows: those alarms are
+            // still pending, and re-arming from nothing would cancel them (and turn
+            // the ringer back on mid-class) right after the update.
+            return;
+        }
         String mode = prefs.getString(KEY_WINDOWS_MODE, "vibrate");
         List<Map<String, Object>> windows = new ArrayList<>();
         if (json != null) {
@@ -76,7 +82,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             }
         }
         // With nothing saved this still restores a ringer left silenced.
-        scheduleWindows(context, windows, mode);
+        scheduleWindows(context, windows, mode, false);
     }
 
     public static boolean hasNotificationPolicyAccess(Context context) {
@@ -173,6 +179,15 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
     }
 
     public static void scheduleWindows(Context context, List<Map<String, Object>> windows, String mode) {
+        scheduleWindows(context, windows, mode, true);
+    }
+
+    /**
+     * @param applyIfActive false when re-arming on our own (reboot, clock change):
+     *     a class that is already silenced is left as the user has it now, so a time
+     *     correction does not re-silence a phone they turned back on.
+     */
+    static void scheduleWindows(Context context, List<Map<String, Object>> windows, String mode, boolean applyIfActive) {
         cancelAll(context, false);
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null || windows == null) return;
@@ -212,7 +227,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 .apply();
 
         if (activeNow) {
-            applySilence(context, mode);
+            if (applyIfActive || !isCurrentlySilenced(context)) applySilence(context, mode);
         } else {
             restorePrevious(context);
         }

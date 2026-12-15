@@ -5,14 +5,10 @@ import '../API/training_switcher.dart';
 import '../Pages/main_page.dart';
 import '../colors.dart';
 import '../haptics.dart';
-import '../storage.dart' as storage;
 import '../Pages/startup_page.dart' as root_page;
 import '../Misc/emojirich_text.dart';
 import '../Widgets/glass_surface.dart';
 import '../language.dart';
-import '../notifications.dart';
-import '../background_worker.dart';
-import '../startup_trace.dart';
 import '../Pages/settings_page.dart';
 import '../Pages/about_page.dart';
 import '../Pages/authenticator_page.dart';
@@ -26,9 +22,6 @@ import '../Pages/subject_graph_page.dart';
 import '../Pages/teachers_page.dart';
 import '../Pages/upcoming_page.dart';
 import '../biometric_lock.dart';
-import '../class_silence.dart';
-import '../native_calendar_sync.dart';
-import '../neptun_outage_watch.dart';
 import '../accounts.dart';
 import 'account_switcher.dart';
 import 'package:nhnk/platform_support.dart';
@@ -352,15 +345,7 @@ class AppDrawer extends StatelessWidget {
                   return;
                 }
                 BiometricLock.resetSession();
-                await AccountStore.deleteAllData();
-                await storage.DataCache.fullCleanReset();
-                await AppNotifications.cancelScheduledNotifs();
-                await BackgroundWorker.cancel();
-                await ClassSilence.cancelAll(restoreIfActive: true);
-                await NativeCalendarSync.clear();
-                await NeptunOutageWatch.stopWatch();
-                TrainingSwitcher.invalidateCache();
-                NetTrace.clear();
+                await AccountStore.logoutEverything();
                 nav.pushAndRemoveUntil(
                   MaterialPageRoute(builder: (context) => const root_page.Splitter()),
                   (route) => false,

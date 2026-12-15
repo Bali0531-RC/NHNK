@@ -439,41 +439,101 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   bool _showingCorruptedDialog = false;
   bool _showingRejectedDialog = false;
+  /// "Later" holds until the next start, instead of reopening on every request.
+  bool _rejectedDialogSnoozed = false;
 
   /// Neptun refused the saved password. Cached data stays readable; nothing logs
   /// in again by itself, because repeated refused logins suspend the account.
+  /// Signing in here only replaces the password: no data is deleted.
   void _showCredentialsRejectedDialog() {
-    if (_showingRejectedDialog || !mounted) return;
+    if (_showingRejectedDialog || _rejectedDialogSnoozed || !mounted) return;
     _showingRejectedDialog = true;
     final hu = AppStrings.getCurrentLangCode() == 'hu';
     final theme = AppColors.getTheme();
+    final controller = TextEditingController();
+    String? error;
+    bool busy = false;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: theme.rootBackground,
-        title: Text(hu ? 'Jelentkezz be újra' : 'Sign in again',
-            style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 18)),
-        content: Text(
-          hu
-              ? 'A Neptun nem fogadta el a mentett jelszavadat (talán megváltoztattad). Az app nem próbálkozik tovább magától, nehogy a Neptun zárolja a fiókodat. A már letöltött adataidat addig is látod.'
-              : 'Neptun refused your saved password (maybe you changed it). The app stops trying on its own so Neptun does not lock your account. You can still see the data already downloaded.',
-          style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 14, height: 1.45),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(hu ? 'Később' : 'Later', style: TextStyle(color: theme.textColor)),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              userUnavailableAccountLogout();
-            },
-            child: Text(hu ? 'Bejelentkezés' : 'Sign in'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          Future<void> submit() async {
+            final password = controller.text;
+            if (password.isEmpty || busy) return;
+            setDialog(() { busy = true; error = null; });
+            final result = await api.InstitutesRequest.retryWithNewPassword(password);
+            if (!ctx.mounted) return;
+            if (result == 0) {
+              setDialog(() {
+                busy = false;
+                error = api.InstitutesRequest.lastLoginWasNetworkFailure
+                    ? (hu ? 'Nem érhető el a Neptun. Próbáld újra később.' : 'Neptun is unreachable. Try again later.')
+                    : (api.InstitutesRequest.lastLoginMessage ??
+                        (hu ? 'A Neptun ezt a jelszót sem fogadta el.' : 'Neptun refused this password too.'));
+              });
+              return;
+            }
+            Navigator.of(ctx).pop();
+            if (result == 2 && mounted && api.InstitutesRequest.renewalPromptGate.tryOpen()) {
+              _promptRenewalTwoFactor();
+            } else if (result == 1) {
+              onCalendarRefresh(false);
+              onMarkbookRefresh();
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: theme.rootBackground,
+            title: Text(hu ? 'Jelentkezz be újra' : 'Sign in again',
+                style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 18)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hu
+                      ? 'A Neptun nem fogadta el a mentett jelszavadat (talán megváltoztattad). Az app nem próbálkozik tovább magától, nehogy a Neptun zárolja a fiókodat. Add meg az új jelszót; az adataid megmaradnak.'
+                      : 'Neptun refused your saved password (maybe you changed it). The app stops trying on its own so Neptun does not lock your account. Enter the new password; your data is kept.',
+                  style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 14, height: 1.45),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: controller,
+                  obscureText: true,
+                  autofocus: true,
+                  enabled: !busy,
+                  style: TextStyle(color: theme.textColor),
+                  onSubmitted: (_) => submit(),
+                  decoration: InputDecoration(
+                    labelText: hu ? 'Új jelszó' : 'New password',
+                    errorText: error,
+                    errorMaxLines: 3,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () {
+                  _rejectedDialogSnoozed = true;
+                  Navigator.of(ctx).pop();
+                },
+                child: Text(hu ? 'Később' : 'Later', style: TextStyle(color: theme.textColor)),
+              ),
+              FilledButton(
+                onPressed: busy ? null : submit,
+                child: busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(hu ? 'Bejelentkezés' : 'Sign in'),
+              ),
+            ],
+          );
+        },
       ),
-    ).whenComplete(() => _showingRejectedDialog = false);
+    ).whenComplete(() {
+      _showingRejectedDialog = false;
+      controller.dispose();
+    });
   }
 
   /// Prompts a Play Store user to rate the app at most ONCE ever, only after 14 days
@@ -601,9 +661,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         await AccountStore.logoutActiveKeepOthers();
         return;
       }
-      await AccountStore.deleteAllData();
-      await storage.DataCache.fullCleanReset();
-      await AppNotifications.cancelScheduledNotifs();
+      await AccountStore.logoutEverything();
     }).whenComplete((){
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
@@ -1297,24 +1355,34 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     //final isWeekend = DateTime.now().weekday == DateTime.saturday || DateTime.now().weekday == DateTime.sunday ? 1 : 0;
     //final userOffset = storage.DataCache.getUserWeekOffset()!;
     final calendarPassword = (await storage.DataCache.getPassword())!;
+    // The user can page while this loads: everything below is for the week asked
+    // for, not whatever week is on screen when the reply lands. (Checking the live
+    // offset filed another week into the widget, reminders and class silence as
+    // this week.)
+    final week = currentWeekOffset;
     String request;
     try{
       request = await api.CalendarRequest.makeCalendarRequest(
-        api.CalendarRequest.getCalendarOneWeekJSON(storage.DataCache.getUsername()!, calendarPassword, currentWeekOffset),
+        api.CalendarRequest.getCalendarOneWeekJSON(storage.DataCache.getUsername()!, calendarPassword, week),
         requireSuccess: true,
       );
     }
     catch(_){
-      if(currentWeekOffset == 1){
+      if(week == 1 && currentWeekOffset == 1){
         calendarEntries = await TimetableSync.readCurrentWeek();
         await _setupClassesNotifications(calendarEntries);
       }
       return;
     }
     if(_accountChanged) return;
-    calendarEntries.clear();
     final list = api.CalendarRequest.getCalendarEntriesFromJSON(request);
-    //calendarEntries = list2;
+    if(week == 1){
+      await TimetableSync.writeCurrentWeek(list);
+      await _setupClassesNotifications(list);
+    }
+    storage.DataCache.setHasCachedCalendar(1);
+    // Paged away meanwhile: onCalendarRefresh loads the week now on screen.
+    if(currentWeekOffset != week) return;
     calendarEntries = list;
 
     //automatic room finder lol
@@ -1325,12 +1393,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     //autofinder end
 
     await TeachersDirectory.syncFromEntries(calendarEntries);
-
-    if(currentWeekOffset == 1) {
-      await TimetableSync.writeCurrentWeek(calendarEntries);
-      await _setupClassesNotifications(calendarEntries);
-    }
-    storage.DataCache.setHasCachedCalendar(1);
   }
 
   /// Replaces the entries with the cached ones (appending doubled them when a
@@ -1631,6 +1693,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // Paging quickly through weeks only loads the week the user stops on.
     _calendarTimer = Timer(Duration(milliseconds: isPaging ? 500 : 0), () => _refreshTab(0, requireNetwork: false, () async{
       if(mounted) setState(() { canDoCalendarPaging = false; isLoadingCalendar = true; });
+      final requested = currentWeekOffset;
       try{
         // Cached rows stay valid; a failed refresh should not discard readable data.
         await fetchCalendar(force: true);
@@ -1638,6 +1701,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         if(mounted){
           setupCalendar(false);
           setState(() => isLoadingCalendar = false);
+          // The user paged during the load, which this refresh's guard turned away.
+          if(currentWeekOffset != requested){
+            Future.delayed(const Duration(milliseconds: 50), () { if(mounted) onCalendarRefresh(false); });
+          }
         }
       }
     }));

@@ -23,10 +23,15 @@ import '../startup_trace.dart';
 import 'dart:developer' as debug;
 import '../storage.dart';
 
-/// The longest a Neptun request may take, connect to last byte. A node that
-/// accepts the connection and then stalls never failed before, so failover to
-/// the institute's other nodes never started.
-const Duration neptunRequestTimeout = Duration(seconds: 30);
+/// The longest a Neptun node may take to start answering. A node that accepts
+/// the connection and then stalls never failed before, so failover to the
+/// institute's other nodes never started. Generous, so a slow but working node
+/// (registration week) is not abandoned for another.
+const Duration neptunRequestTimeout = Duration(seconds: 45);
+
+/// Once headers arrived, the body may take this long (large replies on a slow
+/// mobile connection).
+const Duration neptunBodyTimeout = Duration(minutes: 3);
 
 /// The demo account's fixtures are the only thing most visitors ever see, so they
 /// follow the app language instead of staying Hungarian.
@@ -49,6 +54,18 @@ Future<http.Response?> _tryGet(Uri url) async {
   }
 }
   
+
+  /// Waits (up to a minute) for a session renewal or node switch in flight. Both
+  /// write the token, URL and cookies when they finish; an account switch or
+  /// logout must not start under them, or the next account inherits the
+  /// previous one's session.
+  Future<void> waitForSessionIdle() async {
+    var waited = 0;
+    while ((_APIRequest._isRefreshingToken || InstituteFailover._switching) && waited < 60000) {
+      await Future.delayed(const Duration(milliseconds: 100));
+      waited += 100;
+    }
+  }
 
   /// Some institutes run several interchangeable Neptun nodes -- Pannon answers on
   /// neptun-ws01 and neptun-ws03, and a dead node tends to hang rather than refuse,
@@ -134,6 +151,9 @@ Future<http.Response?> _tryGet(Uri url) async {
       if(current == null || current.isEmpty) return false;
       if(username == null || username.isEmpty || password == null || password.isEmpty) return false;
       if(storage.DataCache.getIsDemoAccount() ?? false) return false;
+      // Logging in on every fallback node with a password Neptun already refused
+      // is the very thing CredentialsRejected exists to stop.
+      if(storage.DataCache.getCredentialsRejected()) return false;
 
       final currentOrigin = originOf(current);
       var pool = storage.DataCache.getInstituteFallbackUrls();
@@ -175,6 +195,11 @@ Future<http.Response?> _tryGet(Uri url) async {
           await storage.DataCache.setAccessToken(saved.access);
           await storage.DataCache.setRefreshToken(saved.refresh);
           await storage.DataCache.setSessionCookie(saved.cookie);
+          // The nodes share one account database: a refusal here is a refusal everywhere.
+          if(result == 0 && InstitutesRequest.lastLoginRejected){
+            await storage.DataCache.setCredentialsRejected(true);
+            break;
+          }
         }
       }
       catch(e){
@@ -204,10 +229,10 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       var response;
       try{
-        response = await client.send(request).then((response) {
+        response = await client.send(request).timeout(neptunRequestTimeout).then((response) {
           // Read and return the response
-          return response.stream.bytesToString();
-        }).timeout(neptunRequestTimeout);
+          return response.stream.bytesToString().timeout(neptunBodyTimeout);
+        });
 
         if (response != null) {
           String responseString = response.toString().trim();
@@ -258,8 +283,9 @@ Future<http.Response?> _tryGet(Uri url) async {
       final sw = Stopwatch()..start();
       try {
         final response = await client.send(request)
+            .timeout(neptunRequestTimeout)
             .then(http.Response.fromStream)
-            .timeout(neptunRequestTimeout);
+            .timeout(neptunBodyTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'POST', status: response.statusCode,
@@ -461,8 +487,9 @@ Future<http.Response?> _tryGet(Uri url) async {
       final sw = Stopwatch()..start();
       try {
         final response = await client.send(request)
+            .timeout(neptunRequestTimeout)
             .then(http.Response.fromStream)
-            .timeout(neptunRequestTimeout);
+            .timeout(neptunBodyTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'GET', status: response.statusCode, bytes: response.bodyBytes.length);
@@ -491,8 +518,9 @@ Future<http.Response?> _tryGet(Uri url) async {
       final sw = Stopwatch()..start();
       try {
         final response = await client.send(request)
+            .timeout(neptunRequestTimeout)
             .then(http.Response.fromStream)
-            .timeout(neptunRequestTimeout);
+            .timeout(neptunBodyTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'GET', status: response.statusCode, bytes: response.bodyBytes.length);
@@ -638,6 +666,17 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// network failing or the server erroring).
     static bool lastLoginRejected = false;
 
+    /// Only an answer that explains itself and is not about rate limits, captchas
+    /// or maintenance counts as "the password is wrong". Anything else stays a plain
+    /// failure, which retries later instead of stopping automatic logins.
+    static bool looksLikeRefusal(int status, String? message) {
+      if (!(status == 200 || status == 400 || status == 401 || status == 403)) return false;
+      if (message == null || message.trim().isEmpty) return false;
+      final m = message.toLowerCase();
+      const notAboutPassword = ['captcha', 'karbantart', 'maintenance', 'túl sok', 'too many', 'később', 'later'];
+      return !notAboutPassword.any(m.contains);
+    }
+
     /// Set by the home screen. Called when a background session renewal fell back to a
     /// full login and got as far as the 2FA prompt, which nobody could answer before.
     static void Function()? onTwoFactorNeededForRenewal;
@@ -719,6 +758,20 @@ Future<http.Response?> _tryGet(Uri url) async {
     }
     //
 // --- 2FA
+    /// The user typed a new password after Neptun refused the saved one. The
+    /// password is stored only once Neptun accepts it (1) or asks for a code (2).
+    static Future<int> retryWithNewPassword(String password) async {
+      final username = storage.DataCache.getUsername();
+      final baseUrl = storage.DataCache.getInstituteUrl();
+      if (username == null || username.isEmpty || baseUrl == null || baseUrl.isEmpty) return 0;
+      final result = await validateLoginCredentialsUrl(baseUrl, username, password);
+      if (result != 0) {
+        await storage.DataCache.setPassword(password);
+        await storage.DataCache.setCredentialsRejected(false);
+      }
+      return result;
+    }
+
     static Future<int> validateLoginCredentialsUrl(String rawUrl, String username, String password) async {
       lastLoginRejected = false;
       if(username == 'DEMO' && password == 'DEMO'){
@@ -866,10 +919,9 @@ Future<http.Response?> _tryGet(Uri url) async {
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return 1;
         }
-        // Neptun answered, in JSON, without a token or a code challenge: a refusal.
-        // Server errors (5xx) are not the password's fault.
-        lastLoginRejected = responseRaw.statusCode < 500 && !is2fa;
+        lastLoginRejected = !is2fa && looksLikeRefusal(responseRaw.statusCode, lastLoginMessage);
       } catch (e) {
+        lastLoginRejected = false;
         // Never reached the server, or it answered with something unparseable. That is
         // not the same as the credentials being wrong and must not be shown as such.
         lastLoginWasNetworkFailure = true;

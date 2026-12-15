@@ -281,8 +281,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
 
   Future<void> _performFullCleanReset() async {
     AppHaptics.lightImpact();
-    await AccountStore.deleteAllData();
-    await storage.DataCache.fullCleanReset();
+    await AccountStore.logoutEverything();
     PageDTO.institutes = null;
     PageDTO.selected = null;
     PageDTO.username = null;

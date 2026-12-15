@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'mail_alert_ledger.dart';
@@ -56,6 +57,11 @@ class DataCache{
   /// Device preferences (theme, language, notification choices) are kept.
   static Future<void> fullCleanReset() async {
     _accountGeneration++;
+    // The imported timetable lives in app storage now, which nothing else clears.
+    final ics = getICSFileLocation();
+    if (ics != null && ics.isNotEmpty && !AppPlatform.isWeb) {
+      try { await File(ics).delete(); } catch (_) {}
+    }
     if (AppPlatform.isAndroid) {
       try {
         await _legacySecureChannel.invokeMethod<bool>('hardResetSecureStorage');

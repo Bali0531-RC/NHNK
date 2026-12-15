@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'API/api_coms.dart' as api;
 import 'API/training_switcher.dart';
 import 'background_worker.dart';
 import 'biometric_lock.dart';
@@ -63,11 +64,22 @@ class SavedAccount {
   /// listed the account twice and logout left the old copy, password included.
   bool sameAs(SavedAccount other) {
     if (username.toUpperCase() != other.username.toUpperCase()) return false;
-    final mine = {_hostOf(instituteUrl), for (final f in fallbackUrls) _hostOf(f)};
-    final theirs = {_hostOf(other.instituteUrl), for (final f in other.fallbackUrls) _hostOf(f)};
+    // Host plus the institute's path: hosted institutes share one host and differ
+    // only there (host.sdakft.hu/bhfhw, host.sdakft.hu/gfehw, ...).
+    final mine = {_siteOf(instituteUrl), for (final f in fallbackUrls) _siteOf(f)};
+    final theirs = {_siteOf(other.instituteUrl), for (final f in other.fallbackUrls) _siteOf(f)};
     if (mine.intersection(theirs).isNotEmpty) return true;
-    return _domainOf(_hostOf(instituteUrl)) == _domainOf(_hostOf(other.instituteUrl));
+    // Failover nodes not recorded yet: same domain and same institute path.
+    return _domainOf(_hostOf(instituteUrl)) == _domainOf(_hostOf(other.instituteUrl)) &&
+        _pathOf(instituteUrl) == _pathOf(other.instituteUrl);
   }
+
+  static String _pathOf(String url) {
+    final segments = Uri.tryParse(url.trim())?.pathSegments ?? const <String>[];
+    return segments.isEmpty ? '' : segments.first.toLowerCase();
+  }
+
+  static String _siteOf(String url) => '${_hostOf(url)}/${_pathOf(url)}';
 
   Map<String, dynamic> toJson() => {
         'username': username,
@@ -250,6 +262,7 @@ class AccountStore {
   /// Parks the active account and leaves the app logged out, ready for another login.
   /// The parked account can be switched back to from the first-run screens.
   static Future<void> prepareForNewAccount() async {
+    await api.waitForSessionIdle();
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final kept = await _parkCurrent();
     await _clearActive(kept, settings);
@@ -257,6 +270,7 @@ class AccountStore {
 
   /// Makes [target] the active account. The caller restarts the app's UI afterwards.
   static Future<void> switchTo(SavedAccount target) async {
+    await api.waitForSessionIdle();
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final kept = await _parkCurrent();
 
@@ -308,6 +322,7 @@ class AccountStore {
 
   /// Logs out of the active account only, keeping the other saved ones. Settings stay.
   static Future<void> logoutActiveKeepOthers() async {
+    await api.waitForSessionIdle();
     final active = await current();
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final all = await load();
@@ -330,6 +345,18 @@ class AccountStore {
     await _write([for (final a in all) if (a.id != account.id) a]);
     final file = await _dataFile(account.id);
     if (file != null && await file.exists()) await file.delete();
+  }
+
+  /// The one full logout: stops everything scheduled for the account (class
+  /// silence and its saved windows, calendar events, reminders, background
+  /// work), deletes the saved accounts' files and wipes the store. The logout
+  /// paths used to do this by hand and had drifted: one left class silence
+  /// armed, and it re-armed after every reboot.
+  static Future<void> logoutEverything() async {
+    await api.waitForSessionIdle();
+    await _stopAccountServices();
+    await deleteAllData();
+    await storage.DataCache.fullCleanReset();
   }
 
   /// Logout and full resets wipe the encrypted store; this removes the data files
