@@ -72,7 +72,7 @@ void main() {
     ];
     sortSubjects(subjects);
     expect(subjects.map((s) => s.name), ['Algebra', 'Analízis', 'Testnevelés']);
-    final picked = <List<int>>[];
+    final picked = <List<Object>>[];
     final built = buildMarkbookList(subjects, {subjects[1]: 5}, (r, i) => picked.add([r, i]));
     expect(built.totalCredits, 12);
     expect(built.allDone, isFalse);
@@ -82,7 +82,7 @@ void main() {
     expect(tiles[1].ghostGrade, 5);
     expect(tiles[0].ghostGrade, -1);
     tiles[2].onPopupResult(3, tiles[2].listIndex);
-    expect(picked.single, [3, 2]);
+    expect(picked.single, [3, subjects[2]]);
   });
 
   test('markbook: all completed celebrates, empty shows the message', () {

@@ -72,6 +72,13 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   /// things it shows. Registered when it mounts and cleared when it is disposed:
   /// it used to be set in the constructor and never cleared, so after a logout
   /// it pointed at a dead page that popups and settings then reached into.
+  /// The account this page was opened for; see DataCache.accountGeneration.
+  final int _generation = storage.DataCache.accountGeneration;
+
+  /// The app was logged out or switched account since this page opened: replies
+  /// to its requests belong to the previous account and are dropped.
+  bool get _accountChanged => _generation != storage.DataCache.accountGeneration;
+
   static HomePageState? _registered;
   static HomePageState? get _live => (_registered?.mounted ?? false) ? _registered : null;
 
@@ -693,12 +700,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void setupPeriods(){
+    if (!mounted) return;
     setState(() {
       _setupPeriods();
     });
   }
 
   void setupMails({bool clear = false}){
+    if (!mounted) return;
     setState(() {
       _setupMails(clearLoader: clear);
     });
@@ -1060,9 +1069,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   /// Grades the student is trying out, per subject. Gone when the markbook reloads.
   final Map<api.Subject, int> _ghostGrades = Map.identity();
 
-  void _mbookPopupResult(int result, int idx){
-    if(idx < 0 || idx >= markbookEntries.length) return;
-    final subject = markbookEntries[idx];
+  void _mbookPopupResult(int result, api.Subject subject){
+    // A reload while the popup was open replaced the subjects; the pick is moot.
+    if(!mounted || !markbookEntries.any((s) => identical(s, subject))) return;
     setState(() {
       if(result == -1){
         _ghostGrades.remove(subject);
@@ -1105,7 +1114,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   void _setupPayments(){
     final built = buildPaymentsList(paymentsEntries, DateTime.now());
-    paymentsList.addAll(built.widgets);
+    paymentsList
+      ..clear()
+      ..addAll(built.widgets);
     totalMoney = built.spent;
     _paymentsNotificationList
       ..clear()
@@ -1115,7 +1126,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   void _setupPeriods(){
     final built = buildPeriodsList(periodEntries, DateTime.now());
-    periodList.addAll(built.widgets);
+    periodList
+      ..clear()
+      ..addAll(built.widgets);
     currentSemester = built.currentSemester;
     countActivePeriods = built.activeCount;
     countFuturePeriods = built.upcomingCount;
@@ -1249,6 +1262,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }
       return;
     }
+    if(_accountChanged) return;
     calendarEntries.clear();
     final list = api.CalendarRequest.getCalendarEntriesFromJSON(request);
     //calendarEntries = list2;
@@ -1299,6 +1313,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
     //otherwise, just fetch again
     final request = await api.MarkbookRequest.getMarkbookSubjects();
+    if(_accountChanged) return;
     if(request == null || request.isEmpty){
       // Stale beats empty: a failed request should not wipe what the user could still read.
       markbookEntries = [];
@@ -1314,13 +1329,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     await GradeAlerts.notify(GradeAlerts.findNewGrades(previousGrades, markbookEntries));
   }
 
+  /// Replaces (not appends to) the entries, so overlapping loads cannot double them.
   Future<void> _loadPaymentsFromCache() async{
     final len = await storage.getInt('CachedPaymentsLength') ?? 0;
+    final cached = <api.CashinEntry>[];
     for(int i = 0; i < len; i++){
       final entry = await storage.getString('CachedPayments_$i');
       if(entry == null) continue;
-      paymentsEntries.add(api.CashinEntry(0, 0, 'NULL', "", 'NULL').fillWithExisting(entry));
+      cached.add(api.CashinEntry(0, 0, 'NULL', "", 'NULL').fillWithExisting(entry));
     }
+    paymentsEntries = cached;
   }
 
   Future<void> fetchPayments({bool force = false}) async{
@@ -1348,6 +1366,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
     final scholarships = await api.NeptunModernClient.getData('Scholarship/GetScholarshipPayments?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
     final toPay = await api.NeptunModernClient.getData('FinancialItem/GetItemsToBePayed?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
+    if(_accountChanged) return;
     if(scholarships != null){
       await storage.saveString('CachedScholarshipsJson', jsonEncode(scholarships));
     }
@@ -1377,6 +1396,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
     //otherwise, just fetch again
     final request = await api.CashinRequest.getAllCashins();
+    if(_accountChanged) return;
     if(request == null || request.isEmpty){
       await _loadPaymentsFromCache();
       return;
@@ -1395,11 +1415,13 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   Future<void> _loadPeriodsFromCache() async{
     final len = await storage.getInt('CachedPeriodsLength') ?? 0;
+    final cached = <api.PeriodEntry>[];
     for(int i = 0; i < len; i++){
       final entry = await storage.getString('CachedPeriods_$i');
       if(entry == null) continue;
-      periodEntries.add(api.PeriodEntry("ERROR", 0, 0, 0).fillWithExisting(entry));
+      cached.add(api.PeriodEntry("ERROR", 0, 0, 0).fillWithExisting(entry));
     }
+    periodEntries = cached;
   }
 
   Future<void> fetchPeriods({bool force = false}) async{
@@ -1419,6 +1441,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
     //otherwise, just fetch again
     final request = await api.PeriodsRequest.getPeriods();
+    if(_accountChanged) return;
     if(request == null || request.isEmpty){
       await _loadPeriodsFromCache();
       return;
@@ -1480,6 +1503,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
 
     final request = await api.MailRequest.getMails(currentMailPage);
+    if(_accountChanged) return;
     if(request == null || request.isEmpty){
       if(currentMailPage == 1){
         await _loadMailsFromCache();
@@ -1512,6 +1536,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // The total only exists to bound the infinite scroll, and nothing reports it but
     // the list itself, so it is fetched the expensive way only until we have one.
     final fastUnread = await api.MailRequest.getUnreadCountFast();
+    if(_accountChanged) return;
     if(fastUnread != null && totalMailCount > 0){
       unreadMailCount = fastUnread;
     }
@@ -1537,8 +1562,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   /// Runs one tab's refresh at a time. The guard is released even when the
   /// request throws, which used to leave that tab unable to refresh until restart.
-  Future<void> _refreshTab(int tab, Future<void> Function() body) async{
-    if(!storage.DataCache.getHasNetwork() || !_refreshing.add(tab)) return;
+  Future<void> _refreshTab(int tab, Future<void> Function() body, {bool requireNetwork = true}) async{
+    if((requireNetwork && !storage.DataCache.getHasNetwork()) || !_refreshing.add(tab)) return;
     try{
       await body();
     } catch(e){
@@ -1555,7 +1580,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     clearCalendar();
     setupCalendarController(false, true);
     // Paging quickly through weeks only loads the week the user stops on.
-    _calendarTimer = Timer(Duration(milliseconds: isPaging ? 500 : 0), () => _refreshTab(0, () async{
+    _calendarTimer = Timer(Duration(milliseconds: isPaging ? 500 : 0), () => _refreshTab(0, requireNetwork: false, () async{
       if(mounted) setState(() { canDoCalendarPaging = false; isLoadingCalendar = true; });
       try{
         // Cached rows stay valid; a failed refresh should not discard readable data.
@@ -1727,7 +1752,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final fresh = DateTime.now().millisecondsSinceEpoch - last < const Duration(hours: 12).inMilliseconds;
     if(fresh && storage.DataCache.getFinancialStatus().isNotEmpty) return;
     final status = await api.FinancingRequest.fetchFinancialStatus();
-    if(status == null) return;
+    if(status == null || _accountChanged) return;
     await storage.DataCache.setFinancialStatus(status);
     if(!mounted) return;
     setState(() {});

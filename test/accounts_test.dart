@@ -32,6 +32,19 @@ void main() {
       expect(SavedAccount.fromJson('not a map'), isNull);
     });
 
+    test('the same student survives failover to another node of the institute', () {
+      const ws01 = SavedAccount(username: 'abc123', password: 'p', instituteUrl: 'https://neptun-ws01.uni-pannon.hu/hallgato',
+          fallbackUrls: ['https://neptun-ws03.uni-pannon.hu/hallgato']);
+      const ws03 = SavedAccount(username: 'ABC123', password: 'p', instituteUrl: 'https://neptun-ws03.uni-pannon.hu/hallgato');
+      const otherStudent = SavedAccount(username: 'XYZ999', password: 'p', instituteUrl: 'https://neptun-ws03.uni-pannon.hu/hallgato');
+      const otherSchool = SavedAccount(username: 'ABC123', password: 'p', instituteUrl: 'https://neptun.elte.hu/hallgato');
+      expect(ws01.id, isNot(ws03.id));
+      expect(ws01.sameAs(ws03), isTrue);
+      expect(ws03.sameAs(ws01), isTrue);
+      expect(ws01.sameAs(otherStudent), isFalse);
+      expect(ws01.sameAs(otherSchool), isFalse);
+    });
+
     test('one id per Neptun code and server, whatever the letter case', () {
       const a = SavedAccount(username: 'abc123', password: 'p', instituteUrl: 'https://Neptun.Example.hu/hallgato');
       const b = SavedAccount(username: 'ABC123', password: 'q', instituteUrl: 'https://neptun.example.hu/other');

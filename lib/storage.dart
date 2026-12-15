@@ -55,6 +55,7 @@ class DataCache{
   /// KeyStore aliases, returning the app to a fresh first-launch OOBE state.
   /// Device preferences (theme, language, notification choices) are kept.
   static Future<void> fullCleanReset() async {
+    _accountGeneration++;
     if (AppPlatform.isAndroid) {
       try {
         await _legacySecureChannel.invokeMethod<bool>('hardResetSecureStorage');
@@ -127,6 +128,12 @@ class DataCache{
   }
 
   static final DataCache _instance = DataCache();
+
+  static int _accountGeneration = 0;
+
+  /// Goes up with every wipe (logout, account switch). Work started for one
+  /// account checks it before writing, so a late reply cannot land in the next one.
+  static int get accountGeneration => _accountGeneration;
   static final _Prefs _p = _Prefs();
 
   late String? _username = '';
@@ -163,9 +170,6 @@ class DataCache{
     });
 
     final prefs = await SharedPreferences.getInstance();
-    // _prefs was declared but never assigned, so getFontScale() always answered 1.0
-    // and setFontScale() wrote into a null. The font size slider did nothing at all.
-    _prefs = prefs;
     for (final pref in _p.all) {
       pref.load(prefs);
     }
@@ -179,6 +183,7 @@ class DataCache{
     _p.theme.load(prefs);
     _p.themes.load(prefs);
     _p.liquidGlass.load(prefs);
+    _p.fontScale.load(prefs);
   }
 
   static Future<Map<String, String>>? _secureRead;
@@ -354,8 +359,6 @@ class DataCache{
     await saveString('Username', value.toString());
   }
 
-  // A sima dolgoknak (pl. beállítások, isModernApi, stb.) marad a SharedPreferences
-  static SharedPreferences? _prefs;
 
   // A kritikus dolgoknak (jelszó, token) létrehozzuk a Secure Storage-ot
   static const _secureStorage = FlutterSecureStorage(
@@ -601,32 +604,17 @@ class DataCache{
   static bool? getNeedsHaptics() => _p.haptics.value;
   static Future<void> setNeedsHaptics(int? value) => _p.haptics.setInt(value);
 
-  static double getFontScale() {
-    return _prefs?.getDouble('FontScale') ?? 1.0;
-  }
-
-  static Future<void> setFontScale(double scale) async {
-    await _prefs?.setDouble('FontScale', scale);
-  }
+  static double getFontScale() => _p.fontScale.value;
+  static Future<void> setFontScale(double scale) => _p.fontScale.set(scale);
 
   /// 0 means the student has not told us how long their programme is.
-  static int getDegreeCreditTarget() {
-    return _prefs?.getInt('DegreeCreditTarget') ?? 0;
-  }
-
-  static Future<void> setDegreeCreditTarget(int credits) async {
-    await _prefs?.setInt('DegreeCreditTarget', credits);
-  }
+  static int getDegreeCreditTarget() => _p.degreeCreditTarget.value;
+  static Future<void> setDegreeCreditTarget(int credits) => _p.degreeCreditTarget.set(credits);
 
   /// The requirement as Neptun reports it, kept so the ring still draws offline.
   /// 0 means we have never had an answer from the server.
-  static int getServerDegreeCreditTarget() {
-    return _prefs?.getInt('DegreeCreditTargetServer') ?? 0;
-  }
-
-  static Future<void> setServerDegreeCreditTarget(int credits) async {
-    await _prefs?.setInt('DegreeCreditTargetServer', credits);
-  }
+  static int getServerDegreeCreditTarget() => _p.serverDegreeCreditTarget.value;
+  static Future<void> setServerDegreeCreditTarget(int credits) => _p.serverDegreeCreditTarget.set(credits);
 
   // Install facts.
   static int? getIsInstalledFromGPlay({bool excludeDefaultState = true}) =>
@@ -670,6 +658,8 @@ class _Prefs {
   final icsPath = StringPref('ICS_FileLocation', '');
   final icsUploaded = FlagPref('ICS_HasIcsUpload', false);
   final nativeCalendarLastSync = IntPref('NativeCalendarLastSyncAt', 0);
+  final degreeCreditTarget = IntPref('DegreeCreditTarget', 0);
+  final serverDegreeCreditTarget = IntPref('DegreeCreditTargetServer', 0);
 
   // Device preferences: kept.
   final familyFriendly = FlagPref('SETTING_IsFamilyFriendlyLoading', false, keepOnLogout: true);
@@ -706,17 +696,18 @@ class _Prefs {
   final theme = StringPref('THEME_AppTheme', 'Dark', keepOnLogout: true);
   final themes = StringListPref('THEME_ThemesJsonBatch', keepOnLogout: true);
   final liquidGlass = BoolPref('THEME_LiquidGlass', false, keepOnLogout: true);
+  final fontScale = DoublePref('FontScale', 1.0, keepOnLogout: true);
 
   late final List<Pref<Object>> all = [
     modernApi, acceptedTerms, hasLogin, demo, cachedCalendar, cachedMarkbook, cachedPayments,
     cachedPeriods, cachedMail, cachedFirstWeek, firstWeekEpoch, financialStatus, icsPath,
-    icsUploaded, nativeCalendarLastSync,
+    icsUploaded, nativeCalendarLastSync, degreeCreditTarget, serverDegreeCreditTarget,
     familyFriendly, examNotifications, classNotifications, gradeNotifications,
     offeredGradeNotifications, mailNotifications, paymentNotifications, periodNotifications,
     examSeatWatch, backgroundCheckMinutes, classReminders, alwaysShowPayments, biometricLock,
     shareButton, semesterPlanner, classSilence, classSilenceMode, nativeCalendarSync, liveClass,
     nextClassTile, displayClasses, displayExams, displayPeriods, weekOffset, language, haptics,
     installedFromGPlay, firstUsedEpoch, ratePromptShown, languages, languageData, theme, themes,
-    liquidGlass,
+    liquidGlass, fontScale,
   ];
 }

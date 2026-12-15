@@ -50,6 +50,25 @@ class SavedAccount {
 
   String get host => Uri.tryParse(instituteUrl)?.host ?? instituteUrl;
 
+  static String _hostOf(String url) => (Uri.tryParse(url)?.host ?? url).toLowerCase();
+
+  /// "neptun-ws01.uni-pannon.hu" -> "uni-pannon.hu".
+  static String _domainOf(String host) {
+    final parts = host.split('.');
+    return parts.length <= 2 ? host : parts.sublist(parts.length - 2).join('.');
+  }
+
+  /// The same student at the same institute. Failover moves the stored URL to
+  /// another node (ws01 -> ws03), which changes [id]; matching on the id alone
+  /// listed the account twice and logout left the old copy, password included.
+  bool sameAs(SavedAccount other) {
+    if (username.toUpperCase() != other.username.toUpperCase()) return false;
+    final mine = {_hostOf(instituteUrl), for (final f in fallbackUrls) _hostOf(f)};
+    final theirs = {_hostOf(other.instituteUrl), for (final f in other.fallbackUrls) _hostOf(f)};
+    if (mine.intersection(theirs).isNotEmpty) return true;
+    return _domainOf(_hostOf(instituteUrl)) == _domainOf(_hostOf(other.instituteUrl));
+  }
+
   Map<String, dynamic> toJson() => {
         'username': username,
         'password': password,
@@ -145,7 +164,7 @@ class AccountStore {
   static Future<List<SavedAccount>> others() async {
     final active = await current();
     final all = await load();
-    return [for (final a in all) if (a.id != active?.id) a];
+    return [for (final a in all) if (active == null || !a.sameAs(active)) a];
   }
 
   static Future<File?> _dataFile(String id) async {
@@ -160,8 +179,15 @@ class AccountStore {
     final all = await load();
     final active = await current();
     if (active == null) return all;
-    final updated = [for (final a in all) if (a.id != active.id) a, active];
+    final updated = [for (final a in all) if (!a.sameAs(active)) a, active];
     await _write(updated);
+    // An older copy saved under another node's address goes, with its data file.
+    for (final old in all) {
+      if (old.sameAs(active) && old.id != active.id) {
+        final stale = await _dataFile(old.id);
+        if (stale != null && await stale.exists()) await stale.delete();
+      }
+    }
     final payload = await LocalBackupService.collectCurrentData();
     final file = await _dataFile(active.id);
     if (file != null) {
@@ -184,8 +210,15 @@ class AccountStore {
         hiddenTitles: const [],
         hiddenShowInWidget: from.hiddenShowInWidget,
         downloadedThemes: from.downloadedThemes,
-        preferences: from.preferences,
+        preferences: {
+          for (final e in from.preferences.entries)
+            if (!_accountPreferences.contains(e.key)) e.key: e.value,
+        },
       );
+
+  /// Preferences in the backup that describe the student, not the phone: they
+  /// follow the account instead of being shared by all of them.
+  static const Set<String> _accountPreferences = {'DegreeCreditTarget'};
 
   /// What logout stops, so nothing of the old account keeps running or showing.
   static Future<void> _stopAccountServices() async {
@@ -200,10 +233,16 @@ class AccountStore {
 
   /// Wipes the active account the way logout does, then puts back the saved list and
   /// [restore] (settings, and the next account's own data when it has any).
-  static Future<void> _clearActive(List<SavedAccount> keep, LocalBackupPayload restore) async {
+  ///
+  /// [identity] runs before the restore: per-account data such as hidden classes
+  /// is stored under the username, so restoring it with no one signed in filed it
+  /// under an empty name and the account lost it.
+  static Future<void> _clearActive(List<SavedAccount> keep, LocalBackupPayload restore,
+      {Future<void> Function()? identity}) async {
     await _stopAccountServices();
     await storage.DataCache.fullCleanReset();
     await storage.DataCache.setHasAcceptedTerms(1);
+    if (identity != null) await identity();
     await _write(keep);
     await LocalBackupService.applyBackup(restore, reschedule: false);
   }
@@ -238,18 +277,23 @@ class AccountStore {
             hiddenTitles: parsed.hiddenTitles,
             hiddenShowInWidget: parsed.hiddenShowInWidget,
             downloadedThemes: settings.downloadedThemes,
-            preferences: settings.preferences,
+            preferences: {
+              ...settings.preferences,
+              for (final key in _accountPreferences)
+                if (parsed.preferences.containsKey(key)) key: parsed.preferences[key],
+            },
           );
         }
       } catch (_) {}
     }
 
-    await _clearActive(kept, restore);
-    await storage.DataCache.setUsername(target.username);
-    await storage.DataCache.setPassword(target.password);
-    await storage.DataCache.setInstituteUrl(target.instituteUrl);
-    await storage.DataCache.setInstituteFallbackUrls(target.fallbackUrls);
-    await storage.DataCache.setIsModernApi(target.isModernApi);
+    await _clearActive(kept, restore, identity: () async {
+      await storage.DataCache.setUsername(target.username);
+      await storage.DataCache.setPassword(target.password);
+      await storage.DataCache.setInstituteUrl(target.instituteUrl);
+      await storage.DataCache.setInstituteFallbackUrls(target.fallbackUrls);
+      await storage.DataCache.setIsModernApi(target.isModernApi);
+    });
     if (target.totpSecret != null) await storage.DataCache.setTotpSecret(target.totpSecret);
     if (target.accessToken != null) await storage.DataCache.setAccessToken(target.accessToken);
     if (target.refreshToken != null) await storage.DataCache.setRefreshToken(target.refreshToken);
@@ -267,7 +311,11 @@ class AccountStore {
     final active = await current();
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final all = await load();
-    final kept = [for (final a in all) if (a.id != active?.id) a];
+    final kept = [for (final a in all) if (active == null || !a.sameAs(active)) a];
+    for (final gone in all.where((a) => active != null && a.sameAs(active))) {
+      final file = await _dataFile(gone.id);
+      if (file != null && await file.exists()) await file.delete();
+    }
     if (active != null) {
       final file = await _dataFile(active.id);
       if (file != null && await file.exists()) await file.delete();

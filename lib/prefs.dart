@@ -81,6 +81,19 @@ class IntPref extends Pref<int> {
   Future<void> write(SharedPreferences prefs, int value) => prefs.setInt(key, value);
 }
 
+class DoublePref extends Pref<double> {
+  DoublePref(super.key, super.fallback, {super.keepOnLogout});
+
+  @override
+  double read(SharedPreferences prefs) {
+    final v = prefs.get(key);
+    return v is double ? v : (v is int ? v.toDouble() : fallback);
+  }
+
+  @override
+  Future<void> write(SharedPreferences prefs, double value) => prefs.setDouble(key, value);
+}
+
 class StringPref extends Pref<String> {
   StringPref(super.key, super.fallback, {super.keepOnLogout});
 

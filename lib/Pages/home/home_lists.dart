@@ -265,9 +265,10 @@ void sortSubjects(List<api.Subject> subjects) =>
     subjects.sort((a, b) => b.credit != a.credit ? b.credit.compareTo(a.credit) : a.name.compareTo(b.name));
 
 /// Open subjects, then the completed ones under a heading. [onGhost] gets the
-/// popup's result and the subject's index in [subjects].
+/// popup's result and the subject it was opened for (not an index: the list
+/// may have been reloaded while the popup was open).
 MarkbookList buildMarkbookList(List<api.Subject> subjects, Map<api.Subject, int> ghosts,
-    void Function(int result, int index) onGhost) {
+    void Function(int result, api.Subject subject) onGhost) {
   final pack = AppStrings.getLanguagePack();
   if (subjects.isEmpty) return MarkbookList([EmptyListMessage(pack.markbookPage_Empty)], 0, false);
   Widget tile(int i) {
@@ -278,7 +279,7 @@ MarkbookList buildMarkbookList(List<api.Subject> subjects, Map<api.Subject, int>
       completed: s.completed,
       grade: s.grade,
       isFailed: s.failState == 1,
-      onPopupResult: onGhost,
+      onPopupResult: (result, _) => onGhost(result, s),
       listIndex: i,
       ghostGrade: ghosts[s] ?? -1,
       subject: s,

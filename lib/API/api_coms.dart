@@ -2337,9 +2337,14 @@ class PeriodsRequest{
         final periodsToken = await storage.DataCache.getAccessToken() ?? token;
         final rows = <dynamic>[];
         for (final term in recent) {
-          final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
-          final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
-          if (decoded['data'] is List) rows.addAll(decoded['data'] as List);
+          // One term failing (not enrolled in it, say) must not cost the other's rows.
+          try {
+            final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
+            final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
+            if (decoded['data'] is List) rows.addAll(decoded['data'] as List);
+          } catch (e) {
+            debug.log('Periods of term ${term['value']} failed: $e');
+          }
         }
         final modernPeriods = periodsFromModernRows(rows);
         if (modernPeriods.isEmpty) {

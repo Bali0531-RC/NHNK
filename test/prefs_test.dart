@@ -107,8 +107,12 @@ void main() {
       await DataCache.setDisplayClasses(false);
       await DataCache.setBackgroundGradeCheckMinutes(30);
       await DataCache.setPreferredAppTheme('Light');
+      await DataCache.setFontScale(1.3);
+      await DataCache.setDegreeCreditTarget(210);
+      final generation = DataCache.accountGeneration;
 
       await DataCache.fullCleanReset();
+      expect(DataCache.accountGeneration, generation + 1);
       await DataCache.loadData(); // what the next launch sees
 
       expect(DataCache.getHasLogin(), isFalse);
@@ -120,6 +124,8 @@ void main() {
       expect(DataCache.getDisplayClasses(), isFalse);
       expect(DataCache.getBackgroundGradeCheckMinutes(), 30);
       expect(DataCache.getPreferredAppTheme(), 'Light');
+      expect(DataCache.getFontScale(), 1.3);
+      expect(DataCache.getDegreeCreditTarget(), 0); // the student's, not the phone's
     });
   });
 }

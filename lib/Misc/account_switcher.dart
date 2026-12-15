@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 
 import '../accounts.dart';
 import '../colors.dart';
@@ -99,6 +100,16 @@ Future<void> _runAndRestart(BuildContext context, Future<void> Function() work, 
   );
   try {
     await work();
+  } catch (e, stack) {
+    // The startup screen sorts out whatever state is left (it re-checks the
+    // login); the person at least learns the switch did not happen.
+    debugPrint('Account change failed: $e\n$stack');
+    Fluttertoast.showToast(
+      msg: AppStrings.getCurrentLangCode() == 'hu'
+          ? 'A fiókváltás nem sikerült. Jelentkezz be újra, ha kell.'
+          : 'Could not change account. Sign in again if needed.',
+      toastLength: Toast.LENGTH_LONG,
+    );
   } finally {
     nav.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => landOn ?? const root_page.Splitter()),
