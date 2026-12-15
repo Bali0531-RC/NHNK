@@ -10,6 +10,11 @@ import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.os.Build;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +32,9 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
     private static final String KEY_PREV_FILTER = "prev_interruption_filter";
     private static final String KEY_MODE = "mode";
     private static final String KEY_SCHEDULED_COUNT = "scheduled_count";
+    /** The windows last scheduled, so a reboot or clock change can re-arm them. */
+    private static final String KEY_WINDOWS = "windows_json";
+    private static final String KEY_WINDOWS_MODE = "windows_mode";
     private static final int REQUEST_CODE_BASE = 71000;
     private static final int MAX_WINDOWS = 40;
 
@@ -39,7 +47,36 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             applySilence(context, mode != null ? mode : "vibrate");
         } else if (ACTION_SILENCE_END.equals(action)) {
             restorePrevious(context);
+        } else if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || Intent.ACTION_TIME_CHANGED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            // Alarms do not survive a reboot. Without this, a reboot during a class
+            // lost the END alarm and left the phone on vibrate or DND indefinitely.
+            rearmFromSaved(context);
         }
+    }
+
+    static void rearmFromSaved(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String json = prefs.getString(KEY_WINDOWS, null);
+        String mode = prefs.getString(KEY_WINDOWS_MODE, "vibrate");
+        List<Map<String, Object>> windows = new ArrayList<>();
+        if (json != null) {
+            try {
+                JSONArray arr = new JSONArray(json);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    Map<String, Object> w = new HashMap<>();
+                    w.put("startEpoch", o.getLong("s"));
+                    w.put("endEpoch", o.getLong("e"));
+                    windows.add(w);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        // With nothing saved this still restores a ringer left silenced.
+        scheduleWindows(context, windows, mode);
     }
 
     public static boolean hasNotificationPolicyAccess(Context context) {
@@ -129,7 +166,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 cancelPending(context, am, ACTION_SILENCE_END, REQUEST_CODE_BASE + i * 2 + 1);
             }
         }
-        prefs.edit().putInt(KEY_SCHEDULED_COUNT, 0).apply();
+        prefs.edit().putInt(KEY_SCHEDULED_COUNT, 0).remove(KEY_WINDOWS).apply();
         if (restoreIfActive) {
             restorePrevious(context);
         }
@@ -143,6 +180,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         long now = System.currentTimeMillis();
         boolean activeNow = false;
         int scheduled = 0;
+        JSONArray saved = new JSONArray();
 
         for (int i = 0; i < windows.size() && scheduled < MAX_WINDOWS; i++) {
             Map<String, Object> w = windows.get(i);
@@ -159,12 +197,18 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 scheduleExactOrInexact(context, am, ACTION_SILENCE_START, mode, start, REQUEST_CODE_BASE + scheduled * 2);
             }
             scheduleExactOrInexact(context, am, ACTION_SILENCE_END, mode, end, REQUEST_CODE_BASE + scheduled * 2 + 1);
+            try {
+                saved.put(new JSONObject().put("s", start).put("e", end));
+            } catch (Exception ignored) {
+            }
             scheduled++;
         }
 
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putInt(KEY_SCHEDULED_COUNT, scheduled)
+                .putString(KEY_WINDOWS, saved.toString())
+                .putString(KEY_WINDOWS_MODE, mode)
                 .apply();
 
         if (activeNow) {

@@ -231,6 +231,20 @@ class NativeCalendarSync {
     }
   }
 
+  /// Monday 00:00 of the earliest entry's week to the end of the latest entry's Sunday.
+  static ({int start, int end}) syncWindowFor(List<api.CalendarEntry> entries) {
+    var first = entries.first.startEpoch, last = entries.first.endEpoch;
+    for (final e in entries) {
+      if (e.startEpoch < first) first = e.startEpoch;
+      if (e.endEpoch > last) last = e.endEpoch;
+    }
+    final a = DateTime.fromMillisecondsSinceEpoch(first);
+    final b = DateTime.fromMillisecondsSinceEpoch(last);
+    final monday = DateTime(a.year, a.month, a.day - (a.weekday - 1));
+    final nextMonday = DateTime(b.year, b.month, b.day + (8 - b.weekday));
+    return (start: monday.millisecondsSinceEpoch, end: nextMonday.millisecondsSinceEpoch);
+  }
+
   static Future<CalendarSyncStats?> sync(List<api.CalendarEntry> entries) async {
     if (!isSupported || !storage.DataCache.getNativeCalendarSyncEnabled()) {
       return null;
@@ -244,13 +258,13 @@ class NativeCalendarSync {
 
     int windowStartMs;
     int windowEndMs;
-    if (desired.isNotEmpty) {
-      windowStartMs = desired.first.startEpoch;
-      windowEndMs = desired.last.endEpoch;
-      for (final item in desired) {
-        if (item.startEpoch < windowStartMs) windowStartMs = item.startEpoch;
-        if (item.endEpoch > windowEndMs) windowEndMs = item.endEpoch;
-      }
+    if (entries.isNotEmpty) {
+      // Whole weeks around what was fetched, not just first-to-last event: a
+      // cancelled first or last class otherwise fell outside the window and its
+      // event stayed in the device calendar forever.
+      final window = syncWindowFor(entries);
+      windowStartMs = window.start;
+      windowEndMs = window.end;
     } else {
       windowStartMs = api.CalendarRequest.weekStartFor(0).millisecondsSinceEpoch;
       windowEndMs = api.CalendarRequest.weekEndFor(2).millisecondsSinceEpoch;

@@ -155,14 +155,26 @@ Future<http.Response?> _tryGet(Uri url) async {
           final target = swapOrigin(current, candidateOrigin);
           if(target == null) continue;
 
-          // Leaves the existing session untouched unless the new host accepts the
-          // credentials, so a failed attempt cannot log the user out.
+          // The login stores the URL and cookies as it goes (also when it stops at a
+          // 2FA challenge), so the session is put back unless the new host fully
+          // logged in. A failed attempt must not leave the URL on a node whose
+          // session we do not have.
+          final saved = (
+            url: current,
+            access: await storage.DataCache.getAccessToken(),
+            refresh: await storage.DataCache.getRefreshToken(),
+            cookie: await storage.DataCache.getSessionCookie(),
+          );
           final result = await InstitutesRequest.validateLoginCredentialsUrl(target, username, password);
           if(result == 1){
             debug.log('Institute endpoint switched to $candidateOrigin');
             CalendarRequest.invalidateTrainingId();
             return true;
           }
+          await storage.DataCache.setInstituteUrl(saved.url);
+          await storage.DataCache.setAccessToken(saved.access);
+          await storage.DataCache.setRefreshToken(saved.refresh);
+          await storage.DataCache.setSessionCookie(saved.cookie);
         }
       }
       catch(e){
@@ -392,6 +404,15 @@ Future<http.Response?> _tryGet(Uri url) async {
             // portal session that code is meant for.
             if (InstitutesRequest.renewalPromptGate.blocksRelogin) return;
 
+            // The background isolate cannot show a code prompt and does not share the
+            // prompt gate: a login there that stops at a 2FA challenge only starts a new
+            // portal session, invalidating a code the user may be typing right now.
+            if (InstitutesRequest.isBackgroundIsolate &&
+                ElteOuterLogin.isElteUrl(baseUrl) &&
+                ((await storage.DataCache.getTotpSecret()) ?? '').isEmpty) {
+              return;
+            }
+
             // The password was refused before: do not try it again on our own.
             if (storage.DataCache.getCredentialsRejected()) {
               InstitutesRequest.onCredentialsRejected?.call();
@@ -606,6 +627,9 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// credentials could not be decoded (e.g. after an unmigrated keystore or OEM
     /// cloud backup restore), so the UI can offer a one-tap clean OOBE reset.
     static void Function()? onCorruptedSessionDetected;
+
+    /// Set by the Workmanager and widget entry points, which have no UI to prompt from.
+    static bool isBackgroundIsolate = false;
 
     /// The home page's "sign in again" notice; null elsewhere (background isolate).
     static void Function()? onCredentialsRejected;

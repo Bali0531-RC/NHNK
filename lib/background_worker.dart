@@ -30,6 +30,7 @@ const String _outageWatchUniqueName = 'nhnk-outage-watch';
 Future<void> onWidgetRefresh(Uri? uri) async {
   if (uri?.host != 'refresh') return;
   WidgetsFlutterBinding.ensureInitialized();
+  api.InstitutesRequest.isBackgroundIsolate = true;
   await installBundledIntermediateCerts();
   await storage.DataCache.loadData();
   await BackgroundWorker.sync();
@@ -49,6 +50,7 @@ void backgroundCallbackDispatcher() {
     try {
       WidgetsFlutterBinding.ensureInitialized();
       MailAlertLedger.source = 'bg';
+      api.InstitutesRequest.isBackgroundIsolate = true;
       await installBundledIntermediateCerts();
       AppStrings.initialize();
       await (await SharedPreferences.getInstance()).reload();

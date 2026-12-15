@@ -131,7 +131,14 @@
         </receiver>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" />
-        <receiver android:exported="false" android:name=".ClassSilenceReceiver" />
+        <receiver android:exported="false" android:name=".ClassSilenceReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:exported="false" android:name=".LiveClassReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

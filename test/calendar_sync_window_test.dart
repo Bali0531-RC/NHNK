@@ -1,0 +1,18 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nhnk/API/api_coms.dart' as api;
+import 'package:nhnk/native_calendar_sync.dart';
+
+void main() {
+  test('the sync window covers whole weeks, so edge cancellations are inside it', () {
+    api.CalendarEntry at(DateTime s, DateTime e) => api.CalendarEntry.fromModern(
+        startEpoch: s.millisecondsSinceEpoch, endEpoch: e.millisecondsSinceEpoch,
+        location: '', title: 't', eventType: 0, subjectCode: '', teacher: '');
+    // Wednesday 10:00 to the next week's Tuesday 12:00.
+    final w = NativeCalendarSync.syncWindowFor([
+      at(DateTime(2026, 12, 16, 10), DateTime(2026, 12, 16, 12)),
+      at(DateTime(2026, 12, 22, 10), DateTime(2026, 12, 22, 12)),
+    ]);
+    expect(DateTime.fromMillisecondsSinceEpoch(w.start), DateTime(2026, 12, 14));
+    expect(DateTime.fromMillisecondsSinceEpoch(w.end), DateTime(2026, 12, 28));
+  });
+}
