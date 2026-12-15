@@ -285,6 +285,38 @@ class ThemeNotifier extends ChangeNotifier {
           side: BorderSide(color: palette.textColor.withValues(alpha: 0.16), width: 1.2),
         ),
       ),
+      // Material 3's defaults drew the selected chip and the ON switch in grey and
+      // the unselected/OFF ones with bright outlines, so the active choice looked
+      // disabled. The accent marks what is on; everything else stays muted.
+      chipTheme: ChipThemeData(
+        color: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+            ? palette.onPrimaryContainer.withValues(alpha: 0.2)
+            : Colors.transparent),
+        side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
+              color: states.contains(WidgetState.selected)
+                  ? palette.onPrimaryContainer.withValues(alpha: 0.85)
+                  : palette.textColor.withValues(alpha: 0.2),
+              width: states.contains(WidgetState.selected) ? 1.4 : 1,
+            )),
+        labelStyle: WidgetStateTextStyle.resolveWith((states) => TextStyle(
+              color: states.contains(WidgetState.selected)
+                  ? palette.onPrimaryContainer
+                  : palette.textColor.withValues(alpha: 0.75),
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+            )),
+        checkmarkColor: palette.onPrimaryContainer,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+            ? palette.onPrimaryContainer
+            : palette.textColor.withValues(alpha: 0.45)),
+        trackColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+            ? palette.onPrimaryContainer.withValues(alpha: 0.35)
+            : Colors.transparent),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : palette.textColor.withValues(alpha: 0.25)),
+      ),
       useMaterial3: true,
     );
   }

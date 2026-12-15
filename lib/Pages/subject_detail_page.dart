@@ -293,7 +293,6 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 ChoiceChip(
                   label: Text(label),
                   selected: _selectedCourseKind == kind,
-                  selectedColor: theme.secondary.withValues(alpha: 0.28),
                   onSelected: (_) {
                     AppHaptics.lightImpact();
                     setState(() {
@@ -312,7 +311,6 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               ChoiceChip(
                 label: Text(_t('Alap', 'Default')),
                 selected: currentMinute == null,
-                selectedColor: theme.secondary.withValues(alpha: 0.28),
                 onSelected: (_) async {
                   AppHaptics.lightImpact();
                   await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, null);
@@ -324,7 +322,6 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 ChoiceChip(
                   label: Text(':$min'),
                   selected: currentMinute == min,
-                  selectedColor: theme.secondary.withValues(alpha: 0.28),
                   onSelected: (_) async {
                     AppHaptics.lightImpact();
                     await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, min);

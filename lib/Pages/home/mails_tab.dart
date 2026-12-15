@@ -71,7 +71,6 @@ class MailsPageWidget extends StatelessWidget{
                             label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
                                 style: const TextStyle(fontSize: 12)),
                             selected: homePage.mailReadFilter == val,
-                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
                             visualDensity: VisualDensity.compact,
                             onSelected: (_) {
                               AppHaptics.lightImpact();
@@ -92,7 +91,6 @@ class MailsPageWidget extends StatelessWidget{
                             label: Text(AppStrings.getCurrentLangCode() == 'hu' ? labelHu : labelEn,
                                 style: const TextStyle(fontSize: 12)),
                             selected: homePage.mailDateDays == days,
-                            selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
                             visualDensity: VisualDensity.compact,
                             onSelected: (_) {
                               AppHaptics.lightImpact();
@@ -109,7 +107,6 @@ class MailsPageWidget extends StatelessWidget{
                           style: const TextStyle(fontSize: 12),
                         ),
                         selected: homePage.mailSortOldest,
-                        selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.28),
                         visualDensity: VisualDensity.compact,
                         onSelected: (on) {
                           AppHaptics.lightImpact();

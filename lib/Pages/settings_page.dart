@@ -688,7 +688,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                         FilterChip(
                           label: Text(minutes == 0 ? _t('Kezdéskor', 'At start') : _t('$minutes perc', '$minutes min')),
                           selected: DataCache.getClassReminderMinutes().contains(minutes),
-                          selectedColor: AppColors.getTheme().secondary.withValues(alpha: .35),
                           onSelected: (on) async {
                             final current = DataCache.getClassReminderMinutes();
                             on ? current.add(minutes) : current.remove(minutes);
@@ -1145,7 +1144,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     ChoiceChip(
                       label: Text(_t('Rezgés', 'Vibrate')),
                       selected: DataCache.getClassSilenceMode() == 'vibrate',
-                      selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.35),
                       onSelected: (_) async {
                         AppHaptics.lightImpact();
                         await DataCache.setClassSilenceMode('vibrate');
@@ -1156,7 +1154,6 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     ChoiceChip(
                       label: Text(_t('Ne zavarjanak (DND)', 'Do Not Disturb')),
                       selected: DataCache.getClassSilenceMode() == 'dnd',
-                      selectedColor: AppColors.getTheme().secondary.withValues(alpha: 0.35),
                       onSelected: (_) async {
                         AppHaptics.lightImpact();
                         await DataCache.setClassSilenceMode('dnd');
