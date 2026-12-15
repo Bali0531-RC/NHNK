@@ -1,3 +1,4 @@
+import 'TimetableElements/class_text.dart';
 import 'dart:convert';
 
 import 'package:home_widget/home_widget.dart';
@@ -184,12 +185,11 @@ class HomeWidgets {
       if (!await _placed(upcomingProvider)) return;
       final items = <WidgetUpcomingItem>[];
       for (final e in await api.CalendarRequest.readCachedUpcoming()) {
-        final room = e.location.trim();
-        final showRoom = room.isNotEmpty && room != 'NULL' && room != '-';
+        final room = displayRoom(e.location);
         items.add(WidgetUpcomingItem(
             e.startEpoch,
             e.title,
-            showRoom ? room : (e.teacher == '-' ? '' : e.teacher),
+            room.isNotEmpty ? room : displayTeachers(e.teacher),
             e.isExam ? 'exam' : 'task'));
       }
       for (final exam in await ManualExams.load()) {

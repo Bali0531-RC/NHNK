@@ -1680,7 +1680,9 @@ class CalendarRequest {
       final cachedRoom = await storage.getString('room_${entry.classInstanceId}');
       final cachedTeacher = await storage.getString('teacher_${entry.classInstanceId}');
 
-      if (cachedRoom != null && cachedRoom.isNotEmpty && cachedRoom != "Nincs terem") {
+      // "Nincs terem" is Neptun's final answer too; asking again on every load only
+      // cost a request per room-less class.
+      if (cachedRoom != null && cachedRoom.isNotEmpty) {
         if (entry.location != cachedRoom || entry.teacher != cachedTeacher) {
           entry.location = cachedRoom;
           entry.teacher = cachedTeacher ?? "Nincs tanár";
@@ -3171,6 +3173,18 @@ class MailRequest{
       else {
         return '🤗';
       }
+    }
+
+    /// "2026. december 14." in Hungarian, "December 14, 2026" in English; without
+    /// the year "december 14." / "December 14". One formatter, because the lists
+    /// had drifted into four shapes, some with a stray dot after the month.
+    static String formatDay(DateTime d, {bool withYear = false}) {
+      final month = monthToText(d.month);
+      if (AppStrings.getCurrentLangCode() == 'hu') {
+        return withYear ? '${d.year}. $month ${d.day}.' : '$month ${d.day}.';
+      }
+      final m = month.isEmpty ? month : month[0].toUpperCase() + month.substring(1);
+      return withYear ? '$m ${d.day}, ${d.year}' : '$m ${d.day}';
     }
 
     static String monthToText(int month) {

@@ -55,7 +55,7 @@ class PaymentElementWidget extends StatelessWidget{
     }
 
     if(!isNonTimed){
-      bits.add('${dueDate.year}. ${Generic.monthToText(dueDate.month)} ${dueDate.day}.');
+      bits.add(Generic.formatDay(dueDate, withYear: true));
       if(isMissed){
         bits.add(hu ? 'határidő lejárt' : 'overdue');
       }

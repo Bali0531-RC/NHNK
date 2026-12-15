@@ -24,10 +24,11 @@ class MarkbookElementWidget extends StatelessWidget{
   const MarkbookElementWidget({super.key, required this.name, required this.credit, required this.completed, required this.grade, required this.isFailed, required this.onPopupResult, required this.listIndex, required this.ghostGrade, this.subject});
 
   /// Only subjects without a real grade can be given one to try out.
-  bool get _canGhost => grade < 2;
+  /// A 0-credit subject (a signature-only PE class) cannot move any average.
+  bool get _canGhost => grade < 2 && credit > 0;
 
   Future<void> _openGhostPopup(BuildContext context) async {
-    final picked = await showGhostGradePopup(context);
+    final picked = await showGhostGradePopup(context, current: ghostGrade == -1 ? null : ghostGrade);
     if (picked != null) onPopupResult(picked, listIndex);
   }
 

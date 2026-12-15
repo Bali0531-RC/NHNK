@@ -47,6 +47,7 @@ class MailsPageWidget extends StatelessWidget{
                       fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.medium), borderSide: BorderSide.none),
                     ),
+                    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                     onChanged: (v){
                       homePage.mailSearchQuery = v;
                       homePage.setupMails(clear: true);

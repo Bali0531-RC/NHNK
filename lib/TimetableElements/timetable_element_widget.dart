@@ -1,3 +1,4 @@
+import 'class_text.dart';
 import 'dart:async';
 import '../storage.dart' as storage;
 import 'package:flutter/material.dart';
@@ -34,15 +35,7 @@ class TimetableElementWidget extends StatelessWidget {
 
   /// The teacher field carries a pile of placeholder values depending on which API
   /// and cache path filled it in, and none of them are worth a line on the card.
-  bool get _hasRealTeacher{
-    final t = entry.teacher.trim();
-    if(t.isEmpty) return false;
-    const placeholders = {
-      '-', 'nincs megadva', 'nincs tanár', 'offline mód', 'null',
-      'hiba a betöltésnél', 'nem támogatott',
-    };
-    return !placeholders.contains(t.toLowerCase());
-  }
+  bool get _hasRealTeacher => displayTeachers(entry.teacher).isNotEmpty;
 
   /// One spoken sentence per card. Without this a screen reader reads the time, the
   /// title, the room and the teacher as four unrelated fragments.
@@ -58,10 +51,8 @@ class TimetableElementWidget extends StatelessWidget {
       title,
       '$displayStartTime - $displayEndTime',
     ];
-    if(location.trim().isNotEmpty && location != 'NULL' && location != 'Nincs megadva'){
-      parts.add(location);
-    }
-    if(_hasRealTeacher) parts.add(entry.teacher);
+    if(displayRoom(location).isNotEmpty) parts.add(displayRoom(location));
+    if(_hasRealTeacher) parts.add(displayTeachers(entry.teacher));
     if(currentOverride) parts.add(hu ? 'most tart' : 'in progress');
     return parts.join(', ');
   }
@@ -306,12 +297,12 @@ class TimetableElementWidget extends StatelessWidget {
                     )
                   ),
                   const SizedBox(height: 2),
+                  // No room is shown as no line. It used to say "Loading room..."
+                  // forever for classes Neptun simply has no room for.
                   Visibility(
-                    visible: entry.location.trim().isNotEmpty,
+                    visible: displayRoom(entry.location).isNotEmpty,
                     child: Text(
-                      entry.location == "Nincs megadva" || entry.location.isEmpty || entry.location == "NULL"
-                          ? _tt("Terem betöltése...", "Loading room...")
-                          : entry.location,
+                      displayRoom(entry.location),
                       style: TextStyle(
                           color: isExam ? AppColors.getTheme().errorRed.withValues(alpha: .8) : AppColors.getTheme().textColor.withValues(alpha: 0.8),
                           fontSize: 13.0 * fontScale,
@@ -324,7 +315,7 @@ class TimetableElementWidget extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 1),
                       child: Text(
-                        entry.teacher,
+                        displayTeachers(entry.teacher),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

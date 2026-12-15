@@ -28,7 +28,7 @@ class MailElementWidget extends StatelessWidget{
     return [
       isRead ? (hu ? 'olvasott' : 'read') : (hu ? 'olvasatlan' : 'unread'),
       sender,
-      '${sent.year}. ${Generic.monthToText(sent.month)} ${sent.day}.',
+      Generic.formatDay(sent, withYear: true),
     ].where((part) => part.trim().isNotEmpty).join(', ');
   }
 

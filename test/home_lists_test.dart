@@ -104,7 +104,7 @@ void main() {
       ], filter(), now, (_, __) {});
       final headings = widgets.whereType<SectionDivider>().map((d) => d.text).toList();
       expect(headings, hasLength(2));
-      expect(headings.last, endsWith('10.'));
+      expect(headings.last, 'December 10, 2026'); // no stray dot after the month
     });
 
     test('filters by text, read state and age, and sorts', () {

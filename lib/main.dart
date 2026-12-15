@@ -148,6 +148,7 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
     return ValueListenableBuilder<Locale>(
       valueListenable: AppStrings.materialLocale,
       builder: (context, locale, _) => MaterialApp(
+        navigatorObservers: [_DropFocusOnPush()],
       navigatorKey: navigatorKey,
       title: 'NHNK',
       theme: themeNotifier._themeData,
@@ -286,5 +287,16 @@ class ThemeNotifier extends ChangeNotifier {
       ),
       useMaterial3: true,
     );
+  }
+}
+/// A page opening over a text field takes the field's focus with it. Flutter
+/// otherwise hands focus back when that page closes, which reopened the keyboard
+/// over the messages search after every trip through the drawer.
+class _DropFocusOnPush extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // Runs during the push, before the new page takes focus: what is focused now
+    // belongs to the page underneath.
+    if (previousRoute != null) FocusManager.instance.primaryFocus?.unfocus();
   }
 }

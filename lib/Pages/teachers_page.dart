@@ -67,7 +67,9 @@ class _TeachersPageState extends State<TeachersPage> {
         .toList();
     if (parts.isEmpty) return '?';
     if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+    // Family name first, then the first given name: Göllei Attila Róbert is GA,
+    // not GR (that took the last of two given names).
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
   Future<void> _copy(String value, String label) async {

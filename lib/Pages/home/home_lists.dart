@@ -145,7 +145,7 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
   final upcoming = sorted.where((p) => !p.isActive && p.endEpoch > nowMs).toList();
   final over = sorted.where((p) => !p.isActive && p.endEpoch <= nowMs).toList();
 
-  String day(DateTime d) => '${api.Generic.monthToText(d.month)}. ${d.day}.';
+  String day(DateTime d) => api.Generic.formatDay(d);
   Widget tile(api.PeriodEntry p, {required bool expired}) {
     final start = DateTime.fromMillisecondsSinceEpoch(p.startEpoch);
     final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch);
@@ -236,7 +236,7 @@ List<Widget> buildMailList(List<api.MailEntry> entries, MailFilter filter, DateT
     final day = DateTime(sent.year, sent.month, sent.day);
     if (day != lastDay) {
       lastDay = day;
-      widgets.add(SectionDivider('${day.year}. ${api.Generic.monthToText(day.month)}. ${day.day}.'));
+      widgets.add(SectionDivider(api.Generic.formatDay(day, withYear: true)));
     }
     widgets.add(MailElementWidget(
       subject: m.subject,

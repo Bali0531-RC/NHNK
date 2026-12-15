@@ -1,3 +1,4 @@
+import '../TimetableElements/class_text.dart';
 import 'package:flutter/material.dart';
 
 import '../API/api_coms.dart' as api;
@@ -14,17 +15,20 @@ String _t(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Picks a grade (1–5) to try out on a subject that has none. Null when dismissed.
-Future<int?> showGhostGradePopup(BuildContext context) =>
-    showAppPopup<int>(context, builder: (_) => const _GhostGradePopup());
+/// [current] is the ghost grade already set (1-5), shown selected, with a way to
+/// remove it.
+Future<int?> showGhostGradePopup(BuildContext context, {int? current}) =>
+    showAppPopup<int>(context, builder: (_) => _GhostGradePopup(current: current));
 
 class _GhostGradePopup extends StatefulWidget {
-  const _GhostGradePopup();
+  final int? current;
+  const _GhostGradePopup({this.current});
   @override
   State<_GhostGradePopup> createState() => _GhostGradePopupState();
 }
 
 class _GhostGradePopupState extends State<_GhostGradePopup> {
-  int? _grade;
+  late int? _grade = widget.current;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +89,13 @@ class _GhostGradePopupState extends State<_GhostGradePopup> {
           // The old popup sent -1 for "no grade picked", which clears a ghost grade.
           onPressed: () => Navigator.pop(context, _grade == null ? -1 : _grade! - 1),
         ),
+        // Removing used to mean "press Ok with nothing picked", which nobody finds.
+        if (widget.current != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, -1),
+            child: Text(_t('Szellemjegy törlése', 'Remove ghost grade'),
+                style: TextStyle(color: theme.errorRed)),
+          ),
       ],
     );
   }
@@ -178,23 +189,26 @@ Future<void> showSubjectInfoPopup(BuildContext context, api.CalendarEntry entry)
   return showAppPopup<void>(
     context,
     builder: (ctx) => _entryPopup(ctx, AppStrings.getLanguagePack().popup_case4_SubjectInfo, entry, [
-      if (entry.teacher.trim().isNotEmpty) _InfoRow(Icons.person_rounded, entry.teacher),
+      if (displayTeachers(entry.teacher).isNotEmpty) _InfoRow(Icons.person_rounded, displayTeachers(entry.teacher)),
       _InfoRow(Icons.tag_rounded, entry.subjectCode),
-      if (entry.location.trim().isNotEmpty) _InfoRow(Icons.location_on_rounded, entry.location),
+      if (displayRoom(entry.location).isNotEmpty) _InfoRow(Icons.location_on_rounded, displayRoom(entry.location)),
       _InfoRow(Icons.access_time_filled_rounded, '${_hm(start)} – ${_hm(end)}'),
     ]),
   );
 }
 
-/// Details of an exam: code, room and start time.
+/// Details of an exam: examiners, code, room and time (the end too, when Neptun gives one).
 Future<void> showExamInfoPopup(BuildContext context, api.CalendarEntry entry) {
   final start = DateTime.fromMillisecondsSinceEpoch(entry.startEpoch);
+  final end = DateTime.fromMillisecondsSinceEpoch(entry.endEpoch);
   return showAppPopup<void>(
     context,
     builder: (ctx) => _entryPopup(ctx, AppStrings.getLanguagePack().popup_case5_ExamInfo, entry, [
+      if (displayTeachers(entry.teacher).isNotEmpty) _InfoRow(Icons.person_rounded, displayTeachers(entry.teacher)),
       _InfoRow(Icons.tag_rounded, entry.subjectCode),
-      if (entry.location.trim().isNotEmpty) _InfoRow(Icons.location_on_rounded, entry.location),
-      _InfoRow(Icons.access_time_filled_rounded, _hm(start)),
+      if (displayRoom(entry.location).isNotEmpty) _InfoRow(Icons.location_on_rounded, displayRoom(entry.location)),
+      _InfoRow(Icons.access_time_filled_rounded,
+          entry.endEpoch > entry.startEpoch ? '${_hm(start)} – ${_hm(end)}' : _hm(start)),
     ]),
   );
 }
@@ -208,20 +222,29 @@ Future<void> showMessagePopup(
   required String preview,
   VoidCallback? onReadConfirmed,
 }) {
-  final content = api.MailRequest.openMail(mailId, preview).then((c) {
-    if (c.markedRead) onReadConfirmed?.call();
-    return c;
-  });
+  Future<api.MailContent> load() => api.MailRequest.openMail(mailId, preview).then((c) {
+        if (c.markedRead) onReadConfirmed?.call();
+        return c;
+      });
   return showAppPopup<void>(
     context,
-    builder: (ctx) => _MessagePopup(subject: subject, content: content),
+    builder: (ctx) => _MessagePopup(subject: subject, load: load),
   );
 }
 
-class _MessagePopup extends StatelessWidget {
+class _MessagePopup extends StatefulWidget {
   final String subject;
-  final Future<api.MailContent> content;
-  const _MessagePopup({required this.subject, required this.content});
+  final Future<api.MailContent> Function() load;
+  const _MessagePopup({required this.subject, required this.load});
+
+  @override
+  State<_MessagePopup> createState() => _MessagePopupState();
+}
+
+class _MessagePopupState extends State<_MessagePopup> {
+  late Future<api.MailContent> content = widget.load();
+
+  String get subject => widget.subject;
 
   @override
   Widget build(BuildContext context) {
@@ -242,8 +265,22 @@ class _MessagePopup extends StatelessWidget {
               return const SizedBox(height: 100, child: Center(child: CircularProgressIndicator()));
             }
             if (snapshot.hasError) {
-              return Text(_t('Nem sikerült betölteni az üzenetet.', 'Could not load the message.'),
-                  style: TextStyle(color: theme.errorRed));
+              // Usually Neptun hiccuping; a retry here beats closing and reopening.
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      _t('Nem sikerült betölteni az üzenetet. Lehet, hogy a Neptun épp nem válaszol.',
+                          'Could not load the message. Neptun may not be responding right now.'),
+                      style: TextStyle(color: theme.errorRed)),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => setState(() => content = widget.load()),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(_t('Újra', 'Retry')),
+                  ),
+                ],
+              );
             }
             final html = snapshot.data?.html;
             final hasHtml = html != null && RegExp(r'<[a-zA-Z][^>]*>').hasMatch(html);

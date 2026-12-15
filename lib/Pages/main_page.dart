@@ -1711,7 +1711,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   Future<void> onMarkbookRefresh() => _refreshTab(1, () async{
-    clearMarkbook();
+    // The rows stay up while the refresh runs: the pull spinner already says it
+    // is loading, and an emptied list read as "0 running, 0 upcoming".
     try{
       await fetchMarkbook(force: true);
     } finally{
@@ -1720,7 +1721,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   });
 
   Future<void> onPaymentsRefresh() => _refreshTab(2, () async{
-    clearPayments();
+    // The rows stay up while the refresh runs: the pull spinner already says it
+    // is loading, and an emptied list read as "0 running, 0 upcoming".
     try{
       await fetchPayments(force: true);
     } finally{
@@ -1729,7 +1731,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   });
 
   Future<void> onPeriodsRefresh() => _refreshTab(3, () async{
-    clearPeriods();
+    // The rows stay up while the refresh runs: the pull spinner already says it
+    // is loading, and an emptied list read as "0 running, 0 upcoming".
     try{
       await fetchPeriods(force: true);
     } finally{
