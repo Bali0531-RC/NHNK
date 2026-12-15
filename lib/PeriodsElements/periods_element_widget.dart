@@ -20,7 +20,9 @@ class PeriodsElementWidget extends StatelessWidget{
   const PeriodsElementWidget({super.key, required this.displayName, required this.formattedStartTime, required this.formattedEndTime, required this.formattedEndTimeYear, required this.formattedStartTimeYear, required this.isActive, required this.periodType, required this.startTime, required this.endTime, required this.expired});
 
   EmojiRichText? getIconFromType(PeriodType periodType, double fontScale){
-    String emoji = '❓';
+    // A period type the app has no icon for is still an ordinary period: a red
+    // question mark on every such card read as an error.
+    String emoji = '🗓️';
     switch (periodType) {
       case PeriodType.timetableRegistration: emoji = '📄'; break;
       case PeriodType.gradingTime: emoji = '⭐'; break;
@@ -31,7 +33,7 @@ class PeriodsElementWidget extends StatelessWidget{
       case PeriodType.nerdTime: emoji = '🤓'; break;
       case PeriodType.examTime: emoji = '🎓'; break;
       case PeriodType.signinTime: emoji = '🖋️'; break;
-      default: emoji = '❓'; break;
+      default: emoji = '🗓️'; break;
     }
     return EmojiRichText(
       text: emoji,
