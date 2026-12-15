@@ -1530,121 +1530,80 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   Timer? _calendarTimer;
 
-  bool _calendarDebounce = false;
   bool isLoadingCalendar = true;
 
-  bool _noRefreshCalendar = false;
+  /// Tabs with a pull-to-refresh in flight; a second pull on the same tab waits it out.
+  final Set<int> _refreshing = {};
+
+  /// Runs one tab's refresh at a time. The guard is released even when the
+  /// request throws, which used to leave that tab unable to refresh until restart.
+  Future<void> _refreshTab(int tab, Future<void> Function() body) async{
+    if(!storage.DataCache.getHasNetwork() || !_refreshing.add(tab)) return;
+    try{
+      await body();
+    } catch(e){
+      debugPrint('Refresh of tab $tab failed: $e');
+    } finally{
+      _refreshing.remove(tab);
+    }
+    if(mounted) refreshLastUpdated();
+  }
 
   Future<void> onCalendarRefresh(bool isPaging) async{
-    if(_noRefreshCalendar){
-      Future.delayed(Duration(seconds: 2), (){
-        _noRefreshCalendar = false;
-      });
-    }
-    if(!storage.DataCache.getHasNetwork() || _calendarDebounce || _noRefreshCalendar){
-      return;
-    }
-    if(_calendarTimer != null){
-      _calendarTimer!.cancel();
-    }
+    if(!storage.DataCache.getHasNetwork() || _refreshing.contains(0)) return;
+    _calendarTimer?.cancel();
     clearCalendar();
     setupCalendarController(false, true);
-    _calendarTimer = Timer(Duration(milliseconds: isPaging ? 500 : 0), () async {
-      _calendarDebounce = true;
-      setState(() {
-        canDoCalendarPaging = false;
-        isLoadingCalendar = true;
-      });
-      // Cached rows stay valid; a failed refresh should not discard readable data.
-      await fetchCalendar(force: true);
-      setupCalendar(false);
-      _calendarDebounce = false;
-      setState(() {
-        isLoadingCalendar = false;
-      });
-    });
+    // Paging quickly through weeks only loads the week the user stops on.
+    _calendarTimer = Timer(Duration(milliseconds: isPaging ? 500 : 0), () => _refreshTab(0, () async{
+      if(mounted) setState(() { canDoCalendarPaging = false; isLoadingCalendar = true; });
+      try{
+        // Cached rows stay valid; a failed refresh should not discard readable data.
+        await fetchCalendar(force: true);
+      } finally{
+        if(mounted){
+          setupCalendar(false);
+          setState(() => isLoadingCalendar = false);
+        }
+      }
+    }));
   }
 
-  bool _markbookDebounce = false;
-  bool _noRefreshMarkbook = false;
-  Future<void> onMarkbookRefresh() async{
-    if(_noRefreshMarkbook){
-      Future.delayed(Duration(seconds: 2), (){
-        _noRefreshMarkbook = false;
-      });
-    }
-    if(!storage.DataCache.getHasNetwork() || _markbookDebounce || _noRefreshMarkbook){
-      return;
-    }
-    _markbookDebounce = true;
+  Future<void> onMarkbookRefresh() => _refreshTab(1, () async{
     clearMarkbook();
-    // The cached rows stay valid: clearing the flag here meant a failed refresh
-    // permanently discarded readable data.
-    await fetchMarkbook(force: true);
-    setupMarkbook();
-    _markbookDebounce = false;
-    refreshLastUpdated();
-  }
-
-  bool _paymentsDebounce = false;
-  bool _noRefreshPayments = false;
-
-  Future<void> onPaymentsRefresh() async{
-    if(_noRefreshPayments){
-      Future.delayed(Duration(seconds: 2), (){
-        _noRefreshPayments = false;
-      });
+    try{
+      await fetchMarkbook(force: true);
+    } finally{
+      setupMarkbook();
     }
-    if(!storage.DataCache.getHasNetwork() || _paymentsDebounce || _noRefreshPayments){
-      return;
-    }
-    _paymentsDebounce = true;
+  });
+
+  Future<void> onPaymentsRefresh() => _refreshTab(2, () async{
     clearPayments();
-    await fetchPayments(force: true);
-    setupPayments();
-    _paymentsDebounce = false;
-    refreshLastUpdated();
-  }
-
-  bool _periodsDebounce = false;
-  bool _noRefreshPeriods = false;
-
-  Future<void> onPeriodsRefresh()async{
-    if(_noRefreshPeriods){
-      Future.delayed(Duration(seconds: 2), (){
-        _noRefreshPeriods = false;
-      });
+    try{
+      await fetchPayments(force: true);
+    } finally{
+      setupPayments();
     }
-    if(!storage.DataCache.getHasNetwork() || _periodsDebounce || _noRefreshPeriods){
-      return;
-    }
-    _periodsDebounce = true;
+  });
+
+  Future<void> onPeriodsRefresh() => _refreshTab(3, () async{
     clearPeriods();
-    await fetchPeriods(force: true);
-    setupPeriods();
-    _periodsDebounce = false;
-    refreshLastUpdated();
-  }
-
-  bool _mailsDebounce = false;
-  bool _noRefreshMail = false;
-
-  Future<void> onMailRefresh()async{
-    if(_noRefreshMail){
-      Future.delayed(Duration(seconds: 2), (){
-        _noRefreshMail = false;
-      });
+    try{
+      await fetchPeriods(force: true);
+    } finally{
+      if(mounted) setupPeriods();
     }
-    if(!storage.DataCache.getHasNetwork() || _mailsDebounce || _noRefreshMail){
-      return;
-    }
-    _mailsDebounce = true;
+  });
+
+  Future<void> onMailRefresh() => _refreshTab(4, () async{
     clearMails();
-    await fetchMails(ignoreCacheAge: true);
-    setupMails();
-    _mailsDebounce = false;
-    refreshLastUpdated();
-  }
+    try{
+      await fetchMails(ignoreCacheAge: true);
+    } finally{
+      if(mounted) setupMails();
+    }
+  });
 
   DateTime getClosestMondayTo(DateTime time){
     if(time.weekday == DateTime.monday){
