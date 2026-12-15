@@ -261,16 +261,20 @@ class AccountStore {
 
   /// Parks the active account and leaves the app logged out, ready for another login.
   /// The parked account can be switched back to from the first-run screens.
-  static Future<void> prepareForNewAccount() async {
-    await api.waitForSessionIdle();
+  static Future<void> prepareForNewAccount() =>
+      api.withSessionsPaused(() => _prepareForNewAccount());
+
+  static Future<void> _prepareForNewAccount() async {
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final kept = await _parkCurrent();
     await _clearActive(kept, settings);
   }
 
   /// Makes [target] the active account. The caller restarts the app's UI afterwards.
-  static Future<void> switchTo(SavedAccount target) async {
-    await api.waitForSessionIdle();
+  static Future<void> switchTo(SavedAccount target) =>
+      api.withSessionsPaused(() => _switchTo(target));
+
+  static Future<void> _switchTo(SavedAccount target) async {
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final kept = await _parkCurrent();
 
@@ -321,8 +325,10 @@ class AccountStore {
   }
 
   /// Logs out of the active account only, keeping the other saved ones. Settings stay.
-  static Future<void> logoutActiveKeepOthers() async {
-    await api.waitForSessionIdle();
+  static Future<void> logoutActiveKeepOthers() =>
+      api.withSessionsPaused(() => _logoutActiveKeepOthers());
+
+  static Future<void> _logoutActiveKeepOthers() async {
     final active = await current();
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final all = await load();
@@ -352,8 +358,10 @@ class AccountStore {
   /// work), deletes the saved accounts' files and wipes the store. The logout
   /// paths used to do this by hand and had drifted: one left class silence
   /// armed, and it re-armed after every reboot.
-  static Future<void> logoutEverything() async {
-    await api.waitForSessionIdle();
+  static Future<void> logoutEverything() =>
+      api.withSessionsPaused(() => _logoutEverything());
+
+  static Future<void> _logoutEverything() async {
     await _stopAccountServices();
     await deleteAllData();
     await storage.DataCache.fullCleanReset();

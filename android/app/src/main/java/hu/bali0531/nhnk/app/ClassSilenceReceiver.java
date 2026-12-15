@@ -35,6 +35,9 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
     /** The windows last scheduled, so a reboot or clock change can re-arm them. */
     private static final String KEY_WINDOWS = "windows_json";
     private static final String KEY_WINDOWS_MODE = "windows_mode";
+    /** Start of the class this receiver last silenced for. A re-sync during that
+     *  class leaves the phone as the user has it (they may have unmuted it). */
+    private static final String KEY_SILENCED_WINDOW = "silenced_window_start";
     private static final int REQUEST_CODE_BASE = 71000;
     private static final int MAX_WINDOWS = 40;
 
@@ -45,6 +48,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         if (ACTION_SILENCE_START.equals(action)) {
             String mode = intent.getStringExtra("mode");
             applySilence(context, mode != null ? mode : "vibrate");
+            markSilenced(context, intent.getLongExtra("windowStart", 0L));
         } else if (ACTION_SILENCE_END.equals(action)) {
             restorePrevious(context);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action)
@@ -55,6 +59,11 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             // lost the END alarm and left the phone on vibrate or DND indefinitely.
             rearmFromSaved(context, Intent.ACTION_BOOT_COMPLETED.equals(action));
         }
+    }
+
+    private static void markSilenced(Context context, long windowStart) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putLong(KEY_SILENCED_WINDOW, windowStart).apply();
     }
 
     static void rearmFromSaved(Context context, boolean afterBoot) {
@@ -174,6 +183,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         }
         prefs.edit().putInt(KEY_SCHEDULED_COUNT, 0).remove(KEY_WINDOWS).apply();
         if (restoreIfActive) {
+            // Turned off (or logged out): turning it back on mid-class silences again.
+            prefs.edit().remove(KEY_SILENCED_WINDOW).apply();
             restorePrevious(context);
         }
     }
@@ -194,6 +205,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
 
         long now = System.currentTimeMillis();
         boolean activeNow = false;
+        long activeStart = 0L;
         int scheduled = 0;
         JSONArray saved = new JSONArray();
 
@@ -208,10 +220,11 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
 
             if (start <= now) {
                 activeNow = true;
+                activeStart = start;
             } else {
-                scheduleExactOrInexact(context, am, ACTION_SILENCE_START, mode, start, REQUEST_CODE_BASE + scheduled * 2);
+                scheduleExactOrInexact(context, am, ACTION_SILENCE_START, mode, start, start, REQUEST_CODE_BASE + scheduled * 2);
             }
-            scheduleExactOrInexact(context, am, ACTION_SILENCE_END, mode, end, REQUEST_CODE_BASE + scheduled * 2 + 1);
+            scheduleExactOrInexact(context, am, ACTION_SILENCE_END, mode, end, start, REQUEST_CODE_BASE + scheduled * 2 + 1);
             try {
                 saved.put(new JSONObject().put("s", start).put("e", end));
             } catch (Exception ignored) {
@@ -227,17 +240,25 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 .apply();
 
         if (activeNow) {
-            if (applyIfActive || !isCurrentlySilenced(context)) applySilence(context, mode);
+            SharedPreferences p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            // Silence once per class. Every calendar refresh re-syncs, and it used
+            // to re-silence a phone the user had unmuted mid-class.
+            boolean alreadyHandled = p.getLong(KEY_SILENCED_WINDOW, -1L) == activeStart;
+            if (!alreadyHandled && (applyIfActive || !isCurrentlySilenced(context))) {
+                applySilence(context, mode);
+                markSilenced(context, activeStart);
+            }
         } else {
             restorePrevious(context);
         }
     }
 
     private static void scheduleExactOrInexact(
-            Context context, AlarmManager am, String action, String mode, long triggerAtMs, int requestCode) {
+            Context context, AlarmManager am, String action, String mode, long triggerAtMs, long windowStart, int requestCode) {
         Intent intent = new Intent(context, ClassSilenceReceiver.class);
         intent.setAction(action);
         intent.putExtra("mode", mode);
+        intent.putExtra("windowStart", windowStart);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi = PendingIntent.getBroadcast(context, requestCode, intent, flags);
 

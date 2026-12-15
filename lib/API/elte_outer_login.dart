@@ -51,7 +51,12 @@ class ElteAuthOutcome {
   /// types: safe to show to the user and to paste into a bug report.
   final String? diagnostics;
 
+  /// The portal showed the login form again after the credentials were posted:
+  /// it refused them. Automatic logins stop on this.
+  final bool credentialsRefused;
+
   const ElteAuthOutcome({
+    this.credentialsRefused = false,
     required this.status,
     this.accessToken,
     this.resolvedBaseUrl,
@@ -69,6 +74,7 @@ class ElteAuthOutcome {
         message: message,
         pendingSession: pendingSession,
         diagnostics: text,
+        credentialsRefused: credentialsRefused,
       );
 }
 
@@ -659,6 +665,7 @@ class ElteOuterLogin {
         _note('login form shown again');
         return ElteAuthOutcome(
           status: ElteAuthStatus.failed,
+          credentialsRefused: true,
           message: ElteHtmlParser.extractValidationError(afterHtml),
         );
       }

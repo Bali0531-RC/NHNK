@@ -1,3 +1,4 @@
+import '../Popups/password_retry_dialog.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -424,16 +425,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       if(!mounted){
         return;
       }
-      setState(() {
-
-      });
-      Future.delayed(Duration.zero, (){
-        onCalendarRefresh(false);
-        onMarkbookRefresh();
-        onPaymentsRefresh();
-        onPeriodsRefresh();
-        onMailRefresh();
-      });
+      // New colours only: the rows are rebuilt from what is loaded. This used to
+      // refetch all five tabs from Neptun (and blank them) on every theme pick,
+      // Liquid Glass toggle, system dark-mode flip and app-level rebuild.
+      setupCalendar(false);
+      setupMarkbook();
+      setupPayments();
+      setupPeriods();
+      setupMails();
     });
   }
 
@@ -445,95 +444,24 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   /// Neptun refused the saved password. Cached data stays readable; nothing logs
   /// in again by itself, because repeated refused logins suspend the account.
   /// Signing in here only replaces the password: no data is deleted.
-  void _showCredentialsRejectedDialog() {
+  Future<void> _showCredentialsRejectedDialog() async {
     if (_showingRejectedDialog || _rejectedDialogSnoozed || !mounted) return;
     _showingRejectedDialog = true;
-    final hu = AppStrings.getCurrentLangCode() == 'hu';
-    final theme = AppColors.getTheme();
-    final controller = TextEditingController();
-    String? error;
-    bool busy = false;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialog) {
-          Future<void> submit() async {
-            final password = controller.text;
-            if (password.isEmpty || busy) return;
-            setDialog(() { busy = true; error = null; });
-            final result = await api.InstitutesRequest.retryWithNewPassword(password);
-            if (!ctx.mounted) return;
-            if (result == 0) {
-              setDialog(() {
-                busy = false;
-                error = api.InstitutesRequest.lastLoginWasNetworkFailure
-                    ? (hu ? 'Nem érhető el a Neptun. Próbáld újra később.' : 'Neptun is unreachable. Try again later.')
-                    : (api.InstitutesRequest.lastLoginMessage ??
-                        (hu ? 'A Neptun ezt a jelszót sem fogadta el.' : 'Neptun refused this password too.'));
-              });
-              return;
-            }
-            Navigator.of(ctx).pop();
-            if (result == 2 && mounted && api.InstitutesRequest.renewalPromptGate.tryOpen()) {
-              _promptRenewalTwoFactor();
-            } else if (result == 1) {
-              onCalendarRefresh(false);
-              onMarkbookRefresh();
-            }
-          }
-
-          return AlertDialog(
-            backgroundColor: theme.rootBackground,
-            title: Text(hu ? 'Jelentkezz be újra' : 'Sign in again',
-                style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 18)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hu
-                      ? 'A Neptun nem fogadta el a mentett jelszavadat (talán megváltoztattad). Az app nem próbálkozik tovább magától, nehogy a Neptun zárolja a fiókodat. Add meg az új jelszót; az adataid megmaradnak.'
-                      : 'Neptun refused your saved password (maybe you changed it). The app stops trying on its own so Neptun does not lock your account. Enter the new password; your data is kept.',
-                  style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 14, height: 1.45),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: controller,
-                  obscureText: true,
-                  autofocus: true,
-                  enabled: !busy,
-                  style: TextStyle(color: theme.textColor),
-                  onSubmitted: (_) => submit(),
-                  decoration: InputDecoration(
-                    labelText: hu ? 'Új jelszó' : 'New password',
-                    errorText: error,
-                    errorMaxLines: 3,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: busy ? null : () {
-                  _rejectedDialogSnoozed = true;
-                  Navigator.of(ctx).pop();
-                },
-                child: Text(hu ? 'Később' : 'Later', style: TextStyle(color: theme.textColor)),
-              ),
-              FilledButton(
-                onPressed: busy ? null : submit,
-                child: busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(hu ? 'Bejelentkezés' : 'Sign in'),
-              ),
-            ],
-          );
-        },
-      ),
-    ).whenComplete(() {
-      _showingRejectedDialog = false;
-      controller.dispose();
-    });
+    final result = await showDialog<int>(context: context, builder: (_) => const PasswordRetryDialog());
+    _showingRejectedDialog = false;
+    if (!mounted) return;
+    // "Later", BACK or a tap outside all hold until the next start; otherwise
+    // the dialog reopened on every request burst.
+    if (result == null) {
+      _rejectedDialogSnoozed = true;
+      return;
+    }
+    if (result == 2 && api.InstitutesRequest.renewalPromptGate.tryOpen()) {
+      _promptRenewalTwoFactor();
+    } else if (result == 1) {
+      onCalendarRefresh(false);
+      onMarkbookRefresh();
+    }
   }
 
   /// Prompts a Play Store user to rate the app at most ONCE ever, only after 14 days

@@ -285,6 +285,9 @@ class AppColors{
   }
 
   static void setCurrentSystemTheme(bool isDark) {
+    // Called from the app's build: notifying on every call rebuilt every list on
+    // every app-level rebuild.
+    if (_isDark == isDark) return;
     _isDark = isDark;
     for(var item in _onThemeChangeCallbacks){
       Future.delayed(Duration.zero,(){

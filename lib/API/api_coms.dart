@@ -1,3 +1,4 @@
+import '../timetable_sync.dart';
 import 'package:nhnk/platform_support.dart';
 import 'dart:async';
 import 'dart:convert' as conv;
@@ -61,9 +62,28 @@ Future<http.Response?> _tryGet(Uri url) async {
   /// previous one's session.
   Future<void> waitForSessionIdle() async {
     var waited = 0;
-    while ((_APIRequest._isRefreshingToken || InstituteFailover._switching) && waited < 60000) {
+    // A renewal can be a failover across several nodes, each up to the request limits.
+    while ((_APIRequest._isRefreshingToken || InstituteFailover._switching) && waited < 300000) {
       await Future.delayed(const Duration(milliseconds: 100));
       waited += 100;
+    }
+  }
+
+  /// True while an account switch or logout rewrites the store. Waiting for the
+  /// renewal in flight is not enough: a request still running can hit a 401
+  /// mid-switch and start a new one, which would write the old account's
+  /// session over the next one.
+  int _pauseDepth = 0;
+  bool get _sessionsPaused => _pauseDepth > 0;
+
+  /// Runs [body] with no session renewal or failover allowed to start.
+  Future<T> withSessionsPaused<T>(Future<T> Function() body) async {
+    await waitForSessionIdle();
+    _pauseDepth++;
+    try {
+      return await body();
+    } finally {
+      _pauseDepth--;
     }
   }
 
@@ -154,6 +174,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       // Logging in on every fallback node with a password Neptun already refused
       // is the very thing CredentialsRejected exists to stop.
       if(storage.DataCache.getCredentialsRejected()) return false;
+      if(_sessionsPaused) return false;
 
       final currentOrigin = originOf(current);
       var pool = storage.DataCache.getInstituteFallbackUrls();
@@ -189,6 +210,10 @@ Future<http.Response?> _tryGet(Uri url) async {
           if(result == 1){
             debug.log('Institute endpoint switched to $candidateOrigin');
             CalendarRequest.invalidateTrainingId();
+            // Widgets, the live class notification and the tile tag their data with
+            // the institute URL; under the old one they took it for another
+            // account's and went blank or cancelled themselves.
+            unawaited(TimetableSync.reapply().catchError((_) {}));
             return true;
           }
           await storage.DataCache.setInstituteUrl(saved.url);
@@ -393,6 +418,7 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     /// Renews the session once even when several requests hit a 401 together.
     static Future<void> _renewSession() async {
+      if (_sessionsPaused) return;
       // Requests that failed together queue up here. The first renewal already replaced
       // the tokens they retry with, so a second full login right behind it only
       // creates another portal session (and, without a stored secret, another 2FA
@@ -666,15 +692,20 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// network failing or the server erroring).
     static bool lastLoginRejected = false;
 
-    /// Only an answer that explains itself and is not about rate limits, captchas
-    /// or maintenance counts as "the password is wrong". Anything else stays a plain
-    /// failure, which retries later instead of stopping automatic logins.
-    static bool looksLikeRefusal(int status, String? message) {
+    /// Whether automatic logins must stop after this answer. Yes for a refused
+    /// password, and also for Neptun's escalation (captcha, too many attempts):
+    /// repeating the login there only extends the lockout. No for maintenance
+    /// notices, server errors and replies with nothing to go on, which retry later.
+    static bool looksLikeRefusal(int status, String? message,
+        {bool captchaRequired = false, bool answeredWithoutToken = false}) {
       if (!(status == 200 || status == 400 || status == 401 || status == 403)) return false;
-      if (message == null || message.trim().isEmpty) return false;
-      final m = message.toLowerCase();
-      const notAboutPassword = ['captcha', 'karbantart', 'maintenance', 'túl sok', 'too many', 'később', 'later'];
-      return !notAboutPassword.any(m.contains);
+      if (captchaRequired) return true;
+      final m = (message ?? '').trim().toLowerCase();
+      const notAboutPassword = ['karbantart', 'maintenance'];
+      if (notAboutPassword.any(m.contains)) return false;
+      // Neptun's envelope may carry an empty notification: a data block without a
+      // token or a code challenge is still an answer to these credentials.
+      return m.isNotEmpty || answeredWithoutToken;
     }
 
     /// Set by the home screen. Called when a background session renewal fell back to a
@@ -853,6 +884,9 @@ Future<http.Response?> _tryGet(Uri url) async {
           return 0;
         case ElteAuthStatus.failed:
           lastLoginMessage = outcome.message;
+          final m = (outcome.message ?? '').toLowerCase();
+          lastLoginRejected = outcome.credentialsRefused &&
+              !m.contains('karbantart') && !m.contains('maintenance');
           return 0;
       }
     }
@@ -919,7 +953,10 @@ Future<http.Response?> _tryGet(Uri url) async {
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return 1;
         }
-        lastLoginRejected = !is2fa && looksLikeRefusal(responseRaw.statusCode, lastLoginMessage);
+        final data = response is Map ? response["data"] : null;
+        lastLoginRejected = !is2fa && looksLikeRefusal(responseRaw.statusCode, lastLoginMessage,
+            captchaRequired: data is Map && data["isCaptchaRequired"] == true,
+            answeredWithoutToken: data is Map);
       } catch (e) {
         lastLoginRejected = false;
         // Never reached the server, or it answered with something unparseable. That is

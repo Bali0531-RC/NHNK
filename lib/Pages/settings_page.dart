@@ -986,7 +986,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     return;
                   }
                   await DataCache.setNativeCalendarSyncEnabled(true);
-                  final entries = await TimetableSync.readCurrentWeek();
+                  final entries = await TimetableSync.savedEntries();
                   final stats = await NativeCalendarSync.sync(entries);
                   if (stats != null) {
                     Fluttertoast.showToast(
@@ -1021,7 +1021,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 trailing: Icon(Icons.sync_rounded, color: AppColors.getTheme().secondary),
                 onTap: () async {
                   AppHaptics.lightImpact();
-                  final entries = await TimetableSync.readCurrentWeek();
+                  final entries = await TimetableSync.savedEntries();
                   final stats = await NativeCalendarSync.sync(entries);
                   if (!mounted) return;
                   setState(() {});
@@ -1124,7 +1124,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               onChanged: (b) async {
                 AppHaptics.lightImpact();
                 await DataCache.setClassSilenceEnabled(b);
-                await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                await ClassSilence.sync(await TimetableSync.savedEntries());
                 if (mounted) setState(() {});
               },
             ),
@@ -1141,7 +1141,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                       onSelected: (_) async {
                         AppHaptics.lightImpact();
                         await DataCache.setClassSilenceMode('vibrate');
-                        await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                        await ClassSilence.sync(await TimetableSync.savedEntries());
                         if (mounted) setState(() {});
                       },
                     ),
@@ -1154,7 +1154,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                         await DataCache.setClassSilenceMode('dnd');
                         final hasAccess = await ClassSilence.hasPolicyAccess();
                         if (hasAccess) {
-                          await ClassSilence.sync(await TimetableSync.readCurrentWeek());
+                          await ClassSilence.sync(await TimetableSync.savedEntries());
                         }
                         if (mounted) {
                           setState(() => _hasDndPolicyAccess = hasAccess);
@@ -1206,7 +1206,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 AppHaptics.lightImpact();
                 await DataCache.setLiveClassNotificationEnabled(b);
                 if (b) AppNotifications.requestPermission();
-                await LiveClass.sync(await TimetableSync.readCurrentWeek());
+                await LiveClass.sync(await TimetableSync.savedEntries());
                 if (mounted) setState(() {});
               },
             ),
@@ -1227,7 +1227,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               onChanged: (b) async {
                 AppHaptics.lightImpact();
                 await DataCache.setNextClassTileEnabled(b);
-                await LiveClass.sync(await TimetableSync.readCurrentWeek());
+                await LiveClass.sync(await TimetableSync.savedEntries());
                 if (mounted) setState(() {});
               },
             ),

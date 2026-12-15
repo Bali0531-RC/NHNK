@@ -91,6 +91,14 @@ class TimetableSync {
     await NativeCalendarSync.sync(saved);
   }
 
+  /// This week and next, as the last refresh saved them (this week alone when
+  /// nothing is saved yet). Settings toggles schedule from this: with only the
+  /// current week, turning a feature on on Sunday left Monday unscheduled.
+  static Future<List<api.CalendarEntry>> savedEntries() async {
+    final saved = await _savedEntries();
+    return saved.isNotEmpty ? saved : readCurrentWeek();
+  }
+
   static Future<List<api.CalendarEntry>> readCurrentWeek() async {
     final length = await storage.getInt('CachedCalendarLength') ?? 0;
     final entries = <api.CalendarEntry>[];
