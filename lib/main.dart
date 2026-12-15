@@ -143,6 +143,11 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
           AppColors.setUserThemeByName(userTheme, ctx);
         }
         AppColors.refreshThemeIndexing();
+        // refreshThemeIndexing selects the saved palette again, after the branch
+        // above may have built the theme for the system brightness instead. With
+        // "Világos" saved on a phone in dark mode, the pages were drawn on the dark
+        // theme's background under light-palette headers. Build from what is used.
+        ThemeNotifier.getInstance()?.createNewThemeData();
       });
     }
     return ValueListenableBuilder<Locale>(
@@ -288,34 +293,39 @@ class ThemeNotifier extends ChangeNotifier {
       // Material 3's defaults drew the selected chip and the ON switch in grey and
       // the unselected/OFF ones with bright outlines, so the active choice looked
       // disabled. The accent marks what is on; everything else stays muted.
+      // Resolved when drawn, from the palette in effect then: values captured from
+      // `palette` here kept the previous theme's colours after a theme switch
+      // (white labels on the light theme).
       chipTheme: ChipThemeData(
         color: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
-            ? palette.onPrimaryContainer.withValues(alpha: 0.2)
+            ? AppColors.getTheme().onPrimaryContainer.withValues(alpha: 0.2)
             : Colors.transparent),
         side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
               color: states.contains(WidgetState.selected)
-                  ? palette.onPrimaryContainer.withValues(alpha: 0.85)
-                  : palette.textColor.withValues(alpha: 0.2),
+                  ? AppColors.getTheme().onPrimaryContainer.withValues(alpha: 0.85)
+                  : AppColors.getTheme().textColor.withValues(alpha: 0.2),
               width: states.contains(WidgetState.selected) ? 1.4 : 1,
             )),
-        labelStyle: WidgetStateTextStyle.resolveWith((states) => TextStyle(
-              color: states.contains(WidgetState.selected)
-                  ? palette.onPrimaryContainer
-                  : palette.textColor.withValues(alpha: 0.75),
-              fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-            )),
+        // A state colour, which the chip resolves itself; a WidgetStateTextStyle
+        // only took effect for some states (white labels on unselected chips).
+        labelStyle: TextStyle(
+          color: WidgetStateColor.resolveWith((states) => states.contains(WidgetState.selected)
+              ? AppColors.getTheme().onPrimaryContainer
+              : AppColors.getTheme().textColor.withValues(alpha: 0.75)),
+          fontWeight: FontWeight.w600,
+        ),
         checkmarkColor: palette.onPrimaryContainer,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
-            ? palette.onPrimaryContainer
-            : palette.textColor.withValues(alpha: 0.45)),
+            ? AppColors.getTheme().onPrimaryContainer
+            : AppColors.getTheme().textColor.withValues(alpha: 0.45)),
         trackColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
-            ? palette.onPrimaryContainer.withValues(alpha: 0.35)
+            ? AppColors.getTheme().onPrimaryContainer.withValues(alpha: 0.35)
             : Colors.transparent),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
             ? Colors.transparent
-            : palette.textColor.withValues(alpha: 0.25)),
+            : AppColors.getTheme().textColor.withValues(alpha: 0.25)),
       ),
       useMaterial3: true,
     );

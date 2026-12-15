@@ -1,3 +1,4 @@
+import '../TimetableElements/class_text.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -435,7 +436,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
                 : theme.secondary;
     final details = <String>[
       if (exam.type.isNotEmpty) exam.type,
-      if (exam.rooms.isNotEmpty) exam.rooms,
+      if (displayRoom(exam.rooms).isNotEmpty) displayRoom(exam.rooms),
     ];
     return Opacity(
       opacity: past ? 0.5 : 1,
@@ -626,9 +627,9 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
                     const SizedBox(height: 6),
                     Text(exam.tutors, style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12)),
                   ],
-                  if (exam.rooms.isNotEmpty) ...[
+                  if (displayRoom(exam.rooms).isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(exam.rooms, style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12)),
+                    Text(displayRoom(exam.rooms), style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12)),
                   ],
                   if (exam.description.isNotEmpty) ...[
                     const SizedBox(height: 2),

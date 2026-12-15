@@ -1,3 +1,4 @@
+import '../TimetableElements/class_text.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -69,13 +70,12 @@ class _UpcomingPageState extends State<UpcomingPage> {
     final entries = await api.CalendarRequest.fetchUpcoming(force: force);
     for (final e in entries) {
       final start = DateTime.fromMillisecondsSinceEpoch(e.startEpoch);
-      final room = e.location.trim();
-      final showRoom = room.isNotEmpty && room != 'NULL' && room != '-' && room != 'Nincs megadva';
+      final room = displayRoom(e.location);
       items.add(_Item(
         start,
         null,
         e.title,
-        showRoom ? room : (e.teacher == '-' ? '' : e.teacher),
+        room.isNotEmpty ? room : displayTeachers(e.teacher),
         e.isExam ? _Kind.exam : _Kind.task,
       ));
     }

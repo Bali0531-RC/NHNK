@@ -285,9 +285,10 @@ class AppColors{
   }
 
   static void setCurrentSystemTheme(bool isDark) {
-    // Called from the app's build: notifying on every call rebuilt every list on
-    // every app-level rebuild.
-    if (_isDark == isDark) return;
+    // Notifies even when unchanged: at a cold start in the light theme the first
+    // call is the only signal that repaints the home page in the loaded palette
+    // (skipping it left the body dark). The callbacks only re-render now; they
+    // no longer refetch, which is what made this costly.
     _isDark = isDark;
     for(var item in _onThemeChangeCallbacks){
       Future.delayed(Duration.zero,(){

@@ -19,6 +19,10 @@ class PeriodsElementWidget extends StatelessWidget{
 
   const PeriodsElementWidget({super.key, required this.displayName, required this.formattedStartTime, required this.formattedEndTime, required this.formattedEndTimeYear, required this.formattedStartTimeYear, required this.isActive, required this.periodType, required this.startTime, required this.endTime, required this.expired});
 
+  /// "2026. szeptember 12." / "September 12, 2026" (it was "2026 szeptember 12.").
+  static String _withYear(int epochMs) =>
+      Generic.formatDay(DateTime.fromMillisecondsSinceEpoch(epochMs), withYear: true);
+
   EmojiRichText? getIconFromType(PeriodType periodType, double fontScale){
     // A period type the app has no icon for is still an ordinary period: a red
     // question mark on every such card read as an error.
@@ -68,8 +72,8 @@ class PeriodsElementWidget extends StatelessWidget{
 
     return [
       state,
-      '$formattedStartTimeYear $formattedStartTime',
-      '$formattedEndTimeYear $formattedEndTime',
+      _withYear(startTime),
+      _withYear(endTime),
       countdown.replaceAll('(', '').replaceAll(')', ''),
     ].where((part) => part.trim().isNotEmpty).join(', ');
   }
@@ -211,7 +215,7 @@ class PeriodsElementWidget extends StatelessWidget{
                     ),
                     Flexible(
                       child: Text(
-                        expired ? '$formattedEndTimeYear $formattedEndTime' : '$formattedStartTimeYear $formattedStartTime',
+                        expired ? _withYear(endTime) : _withYear(startTime),
                         style: TextStyle(
                           color: expired ? AppColors.getTheme().errorRed : AppColors.getTheme().textColor.withValues(alpha: 0.7),
                           fontWeight: FontWeight.w600,

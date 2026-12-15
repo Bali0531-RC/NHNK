@@ -143,7 +143,9 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
   final sorted = [...entries]..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
   final active = sorted.where((p) => p.isActive).toList();
   final upcoming = sorted.where((p) => !p.isActive && p.endEpoch > nowMs).toList();
-  final over = sorted.where((p) => !p.isActive && p.endEpoch <= nowMs).toList();
+  // Expired cards show their end date, so they are ordered by it, latest first.
+  final over = sorted.where((p) => !p.isActive && p.endEpoch <= nowMs).toList()
+    ..sort((a, b) => b.endEpoch.compareTo(a.endEpoch));
 
   String day(DateTime d) => api.Generic.formatDay(d);
   Widget tile(api.PeriodEntry p, {required bool expired}) {

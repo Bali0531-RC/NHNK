@@ -46,9 +46,10 @@ class _TopUpPageState extends State<TopUpPage> {
   @override
   Widget build(BuildContext context) {
     final theme = AppColors.getTheme();
-    final bankAccount = (_collective?.bankAccount.isNotEmpty ?? false)
-        ? _collective!.bankAccount
-        : (_profile?.bankAccount ?? '');
+    // Only the university's collection account. The profile's bankAccount is the
+    // student's own (where scholarships are paid), and showing it as the
+    // beneficiary would have them transfer money to themselves.
+    final bankAccount = _collective?.bankAccount ?? '';
     final neptunCode = (_profile?.code.isNotEmpty ?? false)
         ? _profile!.code
         : (DataCache.getUsername() ?? '');
