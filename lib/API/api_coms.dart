@@ -2248,6 +2248,21 @@ class CashinRequest{
 }
 
 class PeriodsRequest{
+  /// The modern API's period rows as entries, without the duplicate rows
+  /// Neptun lists (the same period once per training, for instance).
+  static List<PeriodEntry> periodsFromModernRows(List<dynamic> rows){
+    final seen = <String>{};
+    final out = <PeriodEntry>[];
+    for (final item in rows) {
+      final from = DateTime.tryParse('${item['fromDate']}');
+      final to = DateTime.tryParse('${item['toDate']}');
+      if (from == null || to == null) continue;
+      final name = (item['periodName'] ?? 'Ismeretlen időszak').toString();
+      if (!seen.add('$name|$from|$to')) continue;
+      out.add(PeriodEntry(name, from.millisecondsSinceEpoch, to.millisecondsSinceEpoch, 1));
+    }
+    return out;
+  }
 
   static Future<List<PeriodEntry>?> getPeriods() async{
     if(storage.DataCache.getIsDemoAccount()!){
@@ -2315,27 +2330,18 @@ class PeriodsRequest{
           return await _readCachedPeriods();
         }
 
-        // 2. Legutolsó félév (pl. "2025/26/2") kiválasztása kronologikusan rendezve
+        // The newest term often has no periods yet while the current one is still
+        // running (its exam period, say), so the two newest are read and merged.
         final terms = NeptunTermOrder.sortOldestFirst(termsDecoded['data'] as List<dynamic>);
-        String activeTermId = terms.last['value'].toString();
-
-        // 3. Időszakok lekérése az adott félévhez
+        final recent = terms.length > 2 ? terms.sublist(terms.length - 2) : terms;
         final periodsToken = await storage.DataCache.getAccessToken() ?? token;
-        final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=$activeTermId&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
-        final periodsResponse = await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken);
-        final periodsDecoded = conv.json.decode(periodsResponse);
-
-        List<PeriodEntry> modernPeriods = [];
-        if (periodsDecoded['data'] != null) {
-          for (var item in periodsDecoded['data']) {
-            modernPeriods.add(PeriodEntry(
-                item['periodName'] ?? 'Ismeretlen időszak',
-                DateTime.parse(item['fromDate']).millisecondsSinceEpoch,
-                DateTime.parse(item['toDate']).millisecondsSinceEpoch,
-                1 // partOfSemester fake adat (nem használja igazán a UI)
-            ));
-          }
+        final rows = <dynamic>[];
+        for (final term in recent) {
+          final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
+          final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
+          if (decoded['data'] is List) rows.addAll(decoded['data'] as List);
         }
+        final modernPeriods = periodsFromModernRows(rows);
         if (modernPeriods.isEmpty) {
           return await _readCachedPeriods();
         }

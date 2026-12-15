@@ -10,13 +10,10 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 import 'package:nhnk/API/ics_calendar.dart';
-import 'package:nhnk/MailElements/mail_element_widget.dart';
 import 'package:nhnk/Misc/demo_notice.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import 'package:nhnk/notifications.dart';
-import 'package:nhnk/Misc/emojirich_text.dart';
-import 'package:nhnk/PaymentsElements/payment_element_widget.dart';
 import '../API/api_coms.dart' as api;
 import '../accounts.dart';
 import '../API/neptun_extras_api.dart';
@@ -36,8 +33,6 @@ import '../study_week.dart';
 import '../teachers.dart';
 import '../timetable_sync.dart';
 import '../TimetableElements/timetable_element_widget.dart' as t_table;
-import '../MarkbookElements/markbook_element_widget.dart' as mbook;
-import '../PeriodsElements/periods_element_widget.dart' as priods;
 import '../Widgets/glass_surface.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -52,6 +47,8 @@ import 'home/markbook_tab.dart';
 import 'home/payments_tab.dart';
 import 'home/periods_tab.dart';
 import 'home/mails_tab.dart';
+import 'home/home_lists.dart';
+import 'home/week_builder.dart';
 import '../Popups/popups.dart';
 import 'package:nhnk/platform_support.dart';
 import '../Misc/text_search.dart';
@@ -84,13 +81,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   late List<api.PeriodEntry> periodEntries = <api.PeriodEntry>[].toList();
   late List<api.MailEntry> mailEntries = <api.MailEntry>[].toList();
 
-  late final List<Widget> mondayCalendar = <Widget>[].toList();
-  late final List<Widget> tuesdayCalendar = <Widget>[].toList();
-  late final List<Widget> wednessdayCalendar = <Widget>[].toList();
-  late final List<Widget> thursdayCalendar = <Widget>[].toList();
-  late final List<Widget> fridayCalendar = <Widget>[].toList();
-  late final List<Widget> saturdayCalendar = <Widget>[].toList();
-  late final List<Widget> sundayCalendar = <Widget>[].toList();
+  /// The timetable's days, Monday first.
+  final List<List<Widget>> calendarDays = List.generate(7, (_) => <Widget>[]);
 
   late final List<Widget> markbookList = <Widget>[].toList();
 
@@ -627,50 +619,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void setupCalendarGreetText(){
-    final currentTimeHour = DateTime.now().hour;
-    if(currentTimeHour > 1 && currentTimeHour <= 6){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_1to6;
-      });
-    }
-    else if(currentTimeHour > 6 && currentTimeHour <= 9){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_6to9;
-      });
-    }
-    else if(currentTimeHour > 9 && currentTimeHour <= 13){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_9to13;
-      });
-    }
-    else if(currentTimeHour > 13 && currentTimeHour <= 17){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_13to17;
-      });
-    }
-    else if(currentTimeHour > 17 && currentTimeHour <= 21){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_17to21;
-      });
-    }
-    else if(currentTimeHour > 21 || currentTimeHour <= 1){
-      setState(() {
-        calendarGreetText = AppStrings.getLanguagePack().topheader_calendar_greetMessage_21to1;
-      });
-    }
+    setState(() => calendarGreetText = greetingFor(DateTime.now().hour, AppStrings.getLanguagePack()));
   }
 
   void clearCalendar(){
     setState(() {
       weeksSinceStart = calcPassedWeeks();
       calendarEntries.clear();
-      mondayCalendar.clear();
-      tuesdayCalendar.clear();
-      wednessdayCalendar.clear();
-      thursdayCalendar.clear();
-      fridayCalendar.clear();
-      saturdayCalendar.clear();
-      sundayCalendar.clear();
+      for(final day in calendarDays){ day.clear(); }
     });
   }
 
@@ -962,174 +918,32 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   void _reapplyHiddenClasses(){
     if(!mounted) return;
     setState(() {
-      mondayCalendar.clear();
-      tuesdayCalendar.clear();
-      wednessdayCalendar.clear();
-      thursdayCalendar.clear();
-      fridayCalendar.clear();
-      saturdayCalendar.clear();
-      sundayCalendar.clear();
+      for(final day in calendarDays){ day.clear(); }
       _setupCalendar(currentWeekOffset == 1);
       setupCalendarController(false, false);
     });
   }
 
-  Widget _buildBreakPill(int gapMinutes) {
-    final hu = AppStrings.getCurrentLangCode() == 'hu';
-    final hours = gapMinutes ~/ 60;
-    final mins = gapMinutes % 60;
-    final text = hours > 0
-        ? (mins > 0
-            ? (hu ? '$hours óra $mins perc szünet' : '${hours}h ${mins}m break')
-            : (hu ? '$hours óra szünet' : '${hours}h break'))
-        : (hu ? '$mins perc szünet' : '${mins}m break');
-    final theme = AppColors.getTheme();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-      child: Row(
-        children: [
-          Expanded(child: Divider(color: theme.textColor.withValues(alpha: 0.1))),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text(
-              text,
-              style: TextStyle(
-                color: AppColors.mutedText(0.55),
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(child: Divider(color: theme.textColor.withValues(alpha: 0.1))),
-        ],
-      ),
-    );
-  }
-
   void _setupCalendar(bool thisweekCalendar){
-    if (thisweekCalendar) {
-      _classesNotificationList.clear();
-    }
-    int idx = 1;
-    int prev = 0;
-    api.CalendarEntry? prevEntry;
-    final currWeekday = DateTime.now().weekday;
-    for(var item in calendarEntries){
-      if(!item.isExam){
-        continue;
-      }
-      final wkday = DateTime.fromMillisecondsSinceEpoch(item.startEpoch).weekday;
-      if(prev != wkday){
-        idx = 1;
-        prev = wkday;
-      }
-      switch(wkday){
-        case 1:
-          mondayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false, // exam is an exam, not the current class, but even if this is true, nothing would change
-          ));
-          break;
-        case 2:
-          tuesdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-        case 3:
-          wednessdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-        case 4:
-          thursdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-        case 5:
-          fridayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-        case 6:
-          saturdayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-        case 7:
-          sundayCalendar.add(t_table.TimetableElementWidget(
-            entry: item,
-            position: idx,
-            isCurrent: false,
-          ));
-          break;
-      }
-      idx++;
-    }
-
     final now = DateTime.now();
-    final Map<int, int> lastClassEndByDay = {};
-    for(var item in calendarEntries){
-      if(item.isExam || HiddenClasses.isHidden(item)){
-        continue;
-      }
-      final wkday = DateTime.fromMillisecondsSinceEpoch(item.startEpoch).weekday;
-      if(prev != wkday){
-        idx = 1;
-        prev = wkday;
-        prevEntry = item;
-      }
-      if(thisweekCalendar && currWeekday == wkday){
-        _classesNotificationList.add(item);
-      }
-      if(idx == 2 && item.startEpoch == prevEntry!.startEpoch){
-        idx--;
-      }
-      final effectiveEnd = ClassEndOverrides.effectiveEndMs(item);
-      final isCurrent = now.millisecondsSinceEpoch >= item.startEpoch && now.millisecondsSinceEpoch <= effectiveEnd && wkday == currWeekday && currentWeekOffset == 1;
-      final List<Widget>? dayList = switch (wkday) {
-        1 => mondayCalendar,
-        2 => tuesdayCalendar,
-        3 => wednessdayCalendar,
-        4 => thursdayCalendar,
-        5 => fridayCalendar,
-        6 => saturdayCalendar,
-        7 => sundayCalendar,
-        _ => null,
-      };
-      if (dayList != null) {
-        if (!item.isTask && lastClassEndByDay.containsKey(wkday)) {
-          final gapMinutes = (item.startEpoch - lastClassEndByDay[wkday]!) ~/ 60000;
-          if (gapMinutes >= 15) {
-            dayList.add(_buildBreakPill(gapMinutes));
-          }
-        }
-        dayList.add(t_table.TimetableElementWidget(
-          entry: item,
-          position: idx,
-          isCurrent: isCurrent,
-        ));
-        if (!item.isTask) {
-          final prevEnd = lastClassEndByDay[wkday] ?? 0;
-          if (effectiveEnd > prevEnd) lastClassEndByDay[wkday] = effectiveEnd;
-        }
-      }
-      if(idx == 1 || prevEntry == null || item.startEpoch != prevEntry.startEpoch){
-        prevEntry = item;
-        idx++;
-      }
+    final week = buildWeek(
+      calendarEntries,
+      now: now,
+      isCurrentWeek: currentWeekOffset == 1,
+      isHidden: HiddenClasses.isHidden,
+      effectiveEndMs: ClassEndOverrides.effectiveEndMs,
+    );
+    for(var d = 0; d < 7; d++){
+      calendarDays[d]
+        ..clear()
+        ..addAll(week.days[d]);
     }
-    calendarTabController.index = currentWeekOffset == 1 ? currWeekday - 1 > 6 ? 0 : currWeekday - 1 : calendarTabController.index;
+    if(thisweekCalendar){
+      _classesNotificationList
+        ..clear()
+        ..addAll(week.today);
+    }
+    if(currentWeekOffset == 1) calendarTabController.index = now.weekday - 1;
   }
 
   List<Widget> calendarTabs = <Widget>[].toList();
@@ -1234,164 +1048,50 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void getCalendarTabViews(BuildContext context, bool isLoading){
-    _fillOneCalendarElement(context, mondayCalendar, 0, AppStrings.getLanguagePack().api_dayMon_Universal, isLoading);
-    _fillOneCalendarElement(context, tuesdayCalendar, 1, AppStrings.getLanguagePack().api_dayTue_Universal, isLoading);
-    _fillOneCalendarElement(context, wednessdayCalendar, 2, AppStrings.getLanguagePack().api_dayWed_Universal, isLoading);
-    _fillOneCalendarElement(context, thursdayCalendar, 3, AppStrings.getLanguagePack().api_dayThu_Universal, isLoading);
-    _fillOneCalendarElement(context, fridayCalendar, 4, AppStrings.getLanguagePack().api_dayFri_Universal, isLoading);
-    _fillOneCalendarElement(context, saturdayCalendar, 5, AppStrings.getLanguagePack().api_daySat_Universal, isLoading);
-    _fillOneCalendarElement(context, sundayCalendar, 6, AppStrings.getLanguagePack().api_daySun_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[0], 0, AppStrings.getLanguagePack().api_dayMon_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[1], 1, AppStrings.getLanguagePack().api_dayTue_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[2], 2, AppStrings.getLanguagePack().api_dayWed_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[3], 3, AppStrings.getLanguagePack().api_dayThu_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[4], 4, AppStrings.getLanguagePack().api_dayFri_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[5], 5, AppStrings.getLanguagePack().api_daySat_Universal, isLoading);
+    _fillOneCalendarElement(context, calendarDays[6], 6, AppStrings.getLanguagePack().api_daySun_Universal, isLoading);
   }
+
+  /// Grades the student is trying out, per subject. Gone when the markbook reloads.
+  final Map<api.Subject, int> _ghostGrades = Map.identity();
 
   void _mbookPopupResult(int result, int idx){
-    if(result == -1){
-      setState(() {
-        final e = markbookList[idx] as mbook.MarkbookElementWidget;
-        setState(() {
-          markbookList[idx] = mbook.MarkbookElementWidget(
-            name: e.name,
-            credit: e.credit,
-            completed: e.completed,
-            grade: e.grade,
-            isFailed: e.isFailed,
-            onPopupResult: e.onPopupResult,
-            listIndex: e.listIndex,
-            ghostGrade: -1,
-            subject: e.subject,
-          );
-          _markbookCalcGhostAvg();
-        });
-      });
-      return;
-    }
-
-    final grade = result + 1;
-    final e = markbookList[idx] as mbook.MarkbookElementWidget;
+    if(idx < 0 || idx >= markbookEntries.length) return;
+    final subject = markbookEntries[idx];
     setState(() {
-      markbookList[idx] = mbook.MarkbookElementWidget(
-        name: e.name,
-        credit: e.credit,
-        completed: e.completed,
-        grade: e.grade,
-        isFailed: e.isFailed,
-        onPopupResult: e.onPopupResult,
-        listIndex: e.listIndex,
-        ghostGrade: grade,
-        subject: e.subject,
-      );
-      _markbookCalcGhostAvg();
+      if(result == -1){
+        _ghostGrades.remove(subject);
+      } else {
+        _ghostGrades[subject] = result + 1;
+      }
+      _renderMarkbook();
     });
   }
-  
+
   void _setupMarkbook(){
-    totalAvg = 5;
-    totalAvg30 = 5;
-    if(markbookEntries.isEmpty){
-      totalCredits = 0;
-      markbookList.add(Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Center(
-          child: EmojiRichText(
-            text: AppStrings.getLanguagePack().markbookPage_Empty,
-            defaultStyle: TextStyle(
-              color: AppColors.getTheme().onPrimaryContainer,
-              fontWeight: FontWeight.w900,
-              fontSize: 26.0,
-            ),
-            emojiStyle: TextStyle(
-                color: AppColors.getTheme().onPrimaryContainer,
-                fontSize: 26.0,
-                fontFamily: "Noto Color Emoji"
-            ),
-          ),
-        ),
-      ));
-    }
-
-    //order them
-    for (int i = 0; i < markbookEntries.length; i++){
-      for (int j = i; j < markbookEntries.length; j++){
-        if(markbookEntries[j].credit > markbookEntries[i].credit){
-          final tmp = markbookEntries[i];
-          markbookEntries[i] = markbookEntries[j];
-          markbookEntries[j] = tmp;
-        }
-      }
-    }
-
-    // set them up
-    totalCredits = 0;
-    totalAvg = 0;
-    totalAvg30 = 0;
-    var hasCompleted = false;
-    var hasIncomplete = false;
-    int idx = 0;
-    for (var item in markbookEntries){
-      totalCredits += item.credit;
-      if(item.completed){
-        hasCompleted = true;
-        continue;
-      }
-      hasIncomplete = true;
-      markbookList.add(mbook.MarkbookElementWidget(
-        name: item.name,
-        credit: item.credit,
-        completed: item.completed,
-        grade: item.grade,
-        isFailed: item.failState == 1,
-        onPopupResult: _mbookPopupResult,
-        listIndex: idx,
-        ghostGrade: -1,
-        subject: item,
-      ));
-      idx++;
-    }
-    if(hasCompleted) {
-      if(hasIncomplete){
-        markbookList.add(
-            _getSeparatorLine(AppStrings.getLanguagePack().markbookPage_CompletedLine)
-        );
-        idx++;
-      }
-
-      for (var item in markbookEntries) {
-        if (!item.completed) {
-          continue;
-        }
-        markbookList.add(mbook.MarkbookElementWidget(
-          name: item.name,
-          credit: item.credit,
-          completed: item.completed,
-          grade: item.grade,
-          isFailed: item.failState == 1,
-          onPopupResult: _mbookPopupResult,
-          listIndex: idx,
-          ghostGrade: -1,
-          subject: item,
-        ));
-        idx++;
-      }
-    }
-    confettiCanBePlayed = !hasIncomplete && hasCompleted; // all finished
-    _markbookCalcAvg();
+    sortSubjects(markbookEntries);
+    _ghostGrades.clear();
+    _renderMarkbook();
   }
 
-  void _markbookCalcAvg(){
+  /// Rebuilds the list from the entries, so a second call never duplicates rows.
+  void _renderMarkbook(){
+    final built = buildMarkbookList(markbookEntries, _ghostGrades, _mbookPopupResult);
+    markbookList
+      ..clear()
+      ..addAll(built.widgets);
+    totalCredits = built.totalCredits;
+    confettiCanBePlayed = built.allDone && markbookEntries.isNotEmpty;
     _applyMarkbookAverages(markbookEntries.map((subject) => (
       credit: subject.credit,
       grade: subject.grade,
       completed: subject.completed,
-      ghostGrade: -1,
-    )));
-  }
-
-  void _markbookCalcGhostAvg(){
-    _applyMarkbookAverages(markbookList.whereType<mbook.MarkbookElementWidget>().map((subject) => (
-      credit: subject.credit,
-      grade: subject.grade,
-      completed: subject.completed,
-      ghostGrade: subject.ghostGrade,
+      ghostGrade: _ghostGrades[subject] ?? -1,
     )));
   }
 
@@ -1404,352 +1104,51 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void _setupPayments(){
-    _paymentsNotificationList.clear();
-    totalMoney = 0;
-    //order them
-    for (int i = 0; i < paymentsEntries.length; i++){
-      for (int j = i; j < paymentsEntries.length; j++){
-        if(paymentsEntries[j].dueDateMs < paymentsEntries[i].dueDateMs){
-          final tmp = paymentsEntries[i];
-          paymentsEntries[i] = paymentsEntries[j];
-          paymentsEntries[j] = tmp;
-        }
-      }
-    }
-
-    bool isEmpty = true;
-    final payouts = <api.CashinEntry>[];
-    for(var item in paymentsEntries){
-      if(item.isPayout){
-        if(!item.isCancelled){
-          payouts.add(item);
-        }
-        continue;
-      }
-      if(item.completed){
-        // "Törölt" counts as completed so it stops nagging, but a cancelled
-        // transaction is not money the student ever spent.
-        if(!item.isCancelled) totalMoney += item.ammount;
-        continue;
-      }
-      isEmpty = false;
-      paymentsList.add(PaymentElementWidget(ammount: item.ammount, dueDateMs: item.dueDateMs, ID: item.ID, name: item.comment, completed: item.completed, status: item.statusLabel, isCancelled: item.isCancelled));
-      if(item.dueDateMs > DateTime.now().millisecondsSinceEpoch || item.dueDateMs == 0){
-        _paymentsNotificationList.add(item);
-      }
-    }
-
-    if(payouts.isNotEmpty){
-      payouts.sort((a, b) => b.dueDateMs.compareTo(a.dueDateMs));
-      if(!isEmpty){
-        paymentsList.add(const SizedBox(height: 8));
-      }
-      paymentsList.add(
-        _getSeparatorLine(
-          AppStrings.getCurrentLangCode() == 'hu'
-              ? 'Kifizetések / Ösztöndíjak'
-              : 'Payouts / Scholarships',
-        ),
-      );
-      for(final item in payouts){
-        paymentsList.add(
-          PaymentElementWidget(
-            ammount: item.ammount,
-            dueDateMs: item.dueDateMs,
-            ID: item.ID,
-            name: item.comment,
-            completed: true,
-            status: item.statusLabel,
-            isCancelled: item.isCancelled,
-            isPayout: true,
-          ),
-        );
-      }
-      isEmpty = false;
-    }
-
-    Future.delayed(Duration.zero,()async{
-      await _setupPaymentsNotification(_paymentsNotificationList);
-    });
-
-    if(isEmpty){
-      paymentsList.add(Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Center(
-          child: EmojiRichText(
-            text: AppStrings.getLanguagePack().paymentPage_Empty,
-            defaultStyle: TextStyle(
-              color: AppColors.getTheme().onPrimaryContainer,
-              fontWeight: FontWeight.w900,
-              fontSize: 26.0,
-            ),
-            emojiStyle: TextStyle(
-                color: AppColors.getTheme().onPrimaryContainer,
-                fontSize: 26.0,
-                fontFamily: "Noto Color Emoji"
-            ),
-          ),
-        ),
-      ));
-    }
-  }
-
-  Widget _getSeparatorLine(String text, {bool expired = false}){
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Container(
-            height: 2,
-            margin: const EdgeInsets.symmetric(horizontal: 30),
-            color: expired ? AppColors.getTheme().errorRed.withValues(alpha: .3) : AppColors.getTheme().textColor.withValues(alpha: .3),
-          ),
-        ),
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-              color: expired ? AppColors.getTheme().errorRed.withValues(alpha: .6) : AppColors.getTheme().textColor.withValues(alpha: .6),
-              fontWeight: FontWeight.w600,
-              fontSize: 14
-          ),
-        ),
-        Expanded(
-          child: Container(
-            height: 2,
-            margin: const EdgeInsets.symmetric(horizontal: 30),
-            color: expired ? AppColors.getTheme().errorRed.withValues(alpha: .3) : AppColors.getTheme().textColor.withValues(alpha: .3),
-          ),
-        ),
-      ],
-    );
+    final built = buildPaymentsList(paymentsEntries, DateTime.now());
+    paymentsList.addAll(built.widgets);
+    totalMoney = built.spent;
+    _paymentsNotificationList
+      ..clear()
+      ..addAll(built.toRemind);
+    Future.delayed(Duration.zero, () => _setupPaymentsNotification(_paymentsNotificationList));
   }
 
   void _setupPeriods(){
-    _periodsNotificationList.clear();
-    //order them
-    for (int i = 0; i < periodEntries.length; i++){
-      for (int j = i; j < periodEntries.length; j++){
-        if(periodEntries[j].startEpoch < periodEntries[i].startEpoch){
-          final tmp = periodEntries[i];
-          periodEntries[i] = periodEntries[j];
-          periodEntries[j] = tmp;
-        }
-      }
-    }
-
-    int prevSemester = -1;
-
-    List<api.PeriodEntry> expiredPeriods = [];
-    bool hasFuturePeriodLine = false;
-    //Map<String, List<api.PeriodType>> values = Map<String, List<api.PeriodType>>.identity();
-    for(var item in periodEntries){
-      if(item.isActive){
-        countActivePeriods++;
-      }
-      else if(item.endEpoch > DateTime.now().millisecondsSinceEpoch){
-        if(!hasFuturePeriodLine){
-          hasFuturePeriodLine = true;
-          periodList.add(
-              const Padding(padding: EdgeInsets.only(top: 10))
-          );
-          periodList.add(
-              _getSeparatorLine(AppStrings.getLanguagePack().topheader_periods_FutureText)
-          );
-        }
-        countFuturePeriods++;
-      }
-      else{
-        countExpiredPeriods++;
-      }
-
-      final starttime = DateTime.fromMillisecondsSinceEpoch(item.startEpoch);
-      final endtime = DateTime.fromMillisecondsSinceEpoch(item.endEpoch);
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if(now > endtime.millisecondsSinceEpoch){
-        expiredPeriods.add(item);
-        continue; // expired
-      }
-      if(prevSemester == -1 && countActivePeriods != 0){
-        prevSemester = item.partofSemester;
-        periodList.add(
-            const Padding(padding: EdgeInsets.only(top: 10))
-        );
-        periodList.add(
-            _getSeparatorLine(AppStrings.getLanguagePack().topheader_periods_ActiveText)
-        );
-      }
-      else if(item.partofSemester != prevSemester){
-        prevSemester = item.partofSemester;
-      }
-      if(!item.isActive){ // exclude today
-        _periodsNotificationList.add(item);
-      }
-      periodList.add(priods.PeriodsElementWidget(
-        displayName: api.Generic.capitalizePeriodText(item.name),
-        formattedStartTime: '${api.Generic.monthToText(starttime.month)}. ${starttime.day}.',
-        formattedStartTimeYear: '${starttime.year}',
-        formattedEndTime: '${api.Generic.monthToText(endtime.month)}. ${endtime.day}.',
-        formattedEndTimeYear: '${endtime.year}',
-        isActive: item.isActive,
-        periodType: item.type,
-        startTime: item.startEpoch,
-        endTime: (DateTime.fromMillisecondsSinceEpoch(item.endEpoch).millisecondsSinceEpoch),
-        expired: false,
-      ));
-      if(currentSemester == -1) {
-        currentSemester = item.partofSemester;
-      }
-    }
-
-    if(expiredPeriods.isNotEmpty){
-      periodList.add(
-          const Padding(padding: EdgeInsets.only(top: 10))
-      );
-
-      periodList.add(
-          _getSeparatorLine(AppStrings.getLanguagePack().topheader_periods_ExpiredText, expired: true)
-      );
-    }
-    
-    for(var item in expiredPeriods){
-      final starttime = DateTime.fromMillisecondsSinceEpoch(item.startEpoch);
-      final endtime = DateTime.fromMillisecondsSinceEpoch(item.endEpoch);
-      periodList.add(priods.PeriodsElementWidget(
-        displayName: api.Generic.capitalizePeriodText(item.name),
-        formattedStartTime: '${api.Generic.monthToText(starttime.month)}. ${starttime.day}.',
-        formattedStartTimeYear: '${starttime.year}',
-        formattedEndTime: '${api.Generic.monthToText(endtime.month)}. ${endtime.day}.',
-        formattedEndTimeYear: '${endtime.year}',
-        isActive: item.isActive,
-        periodType: item.type,
-        startTime: item.startEpoch,
-        endTime: (DateTime.fromMillisecondsSinceEpoch(item.endEpoch).millisecondsSinceEpoch),
-        expired: true,
-      ));
-    }
-
+    final built = buildPeriodsList(periodEntries, DateTime.now());
+    periodList.addAll(built.widgets);
+    currentSemester = built.currentSemester;
+    countActivePeriods = built.activeCount;
+    countFuturePeriods = built.upcomingCount;
+    countExpiredPeriods = built.overCount;
+    _periodsNotificationList
+      ..clear()
+      ..addAll(built.upcoming);
     if(_periodsNotificationList.isNotEmpty){
-      Future.delayed(Duration.zero,()async{
-        await _setupPeriodsNotification(_periodsNotificationList);
-      });
-    }
-
-    if(periodEntries.isEmpty){
-      periodList.add(Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Center(
-          child: EmojiRichText(
-            text: AppStrings.getLanguagePack().periodPage_Empty,
-            defaultStyle: TextStyle(
-              color: AppColors.getTheme().onPrimaryContainer,
-              fontWeight: FontWeight.w900,
-              fontSize: 26.0,
-            ),
-            emojiStyle: TextStyle(
-                color: AppColors.getTheme().onPrimaryContainer,
-                fontSize: 26.0,
-                fontFamily: "Noto Color Emoji"
-            ),
-          ),
-        ),
-      ));
+      Future.delayed(Duration.zero, () => _setupPeriodsNotification(_periodsNotificationList));
     }
   }
 
   void _setupMails({bool clearLoader = false}){
-    mailList.clear();
     allLoadedMailCount = mailEntries.length;
-
-    if(mailEntries.isEmpty){
-      mailList.add(Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Center(
-          child: EmojiRichText(
-            text: AppStrings.getLanguagePack().messagePage_Empty,
-            defaultStyle: TextStyle(
-              color: AppColors.getTheme().onPrimaryContainer,
-              fontWeight: FontWeight.w900,
-              fontSize: 26.0,
-            ),
-            emojiStyle: TextStyle(
-                color: AppColors.getTheme().onPrimaryContainer,
-                fontSize: 26.0,
-                fontFamily: "Noto Color Emoji"
-            ),
-          ),
-        ),
-      ));
-      return;
-    }
-
-    int idx = 0;
-    var prevDate = DateTime.now();
-    mailList.add(
-        const Padding(padding: EdgeInsets.only(top: 10))
-    );
     final q = TextSearch.fold(mailSearchQuery.trim());
-    final cutoffMs = mailDateDays > 0
-        ? DateTime.now().subtract(Duration(days: mailDateDays)).millisecondsSinceEpoch
-        : 0;
-    final filtered = mailEntries.where((item) {
-      if (q.isNotEmpty &&
-          !TextSearch.matches(item.subject, q, queryFolded: true) &&
-          !TextSearch.matches(item.senderName, q, queryFolded: true)) {
-        return false;
-      }
-      if (mailReadFilter == 1 && item.isRead) return false;
-      if (mailReadFilter == 2 && !item.isRead) return false;
-      if (cutoffMs > 0 && item.sendDateMs < cutoffMs) return false;
-      return true;
-    }).toList();
-    if (mailSortOldest) {
-      filtered.sort((a, b) => a.sendDateMs.compareTo(b.sendDateMs));
-    } else {
-      filtered.sort((a, b) => b.sendDateMs.compareTo(a.sendDateMs));
-    }
-
-    if (filtered.isEmpty) {
-      mailList.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
-        child: Center(
-          child: Text(
-            AppStrings.getCurrentLangCode() == 'hu'
-                ? 'Nincs a szűrésnek megfelelő üzenet.'
-                : 'No messages match the current filter.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.mutedText(0.55), fontSize: 14),
-          ),
-        ),
-      ));
-      return;
-    }
-
-    for(var item in filtered){
-      final date = DateTime.fromMillisecondsSinceEpoch(item.sendDateMs);
-      final currDate = DateTime(date.year, date.month, date.day);
-      if(filtered.length != ++idx && prevDate != currDate){
-        prevDate = currDate;
-        mailList.add(_getSeparatorLine('${currDate.year}. ${api.Generic.monthToText(date.month)}. ${date.day}.'));
-      }
-      mailList.add(MailElementWidget(subject: item.subject, details: item.detail, sender: item.senderName, sendTime: item.sendDateMs, isRead: item.isRead, mailID: item.ID, callback: (element) async{
-        await MailAlerts.markCachedMailRead(element.mailID);
-        if(!mounted) return;
+    final filter = MailFilter(
+      query: q,
+      matches: (text) => TextSearch.matches(text, q, queryFolded: true),
+      readState: mailReadFilter,
+      lastDays: mailDateDays,
+      oldestFirst: mailSortOldest,
+    );
+    mailList
+      ..clear()
+      ..addAll(buildMailList(mailEntries, filter, DateTime.now(), (item, tile) async{
+        await MailAlerts.markCachedMailRead(tile.mailID);
+        if(!mounted || tile.isRead || item.isRead) return;
         setState(() {
-          if(element.isRead || item.isRead){
-            return;
-          }
           item.isRead = true;
           if(unreadMailCount > 0) unreadMailCount--;
           _setupMails();
         });
-      },));
-    }
+      }));
   }
 
   Future<void> stepCalendarBack() async{
@@ -1871,13 +1270,17 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     storage.DataCache.setHasCachedCalendar(1);
   }
 
+  /// Replaces the entries with the cached ones (appending doubled them when a
+  /// refresh and the startup load overlapped).
   Future<void> _loadMarkbookFromCache() async{
     final len = await storage.getInt('CachedMarkbookLength') ?? 0;
+    final cached = <api.Subject>[];
     for(int i = 0; i < len; i++){
       final entry = await storage.getString('CachedMarkbook_$i');
       if(entry == null) continue;
-      markbookEntries.add(api.Subject(false, 0, 'NULL', 0, 0, 0).fillWithExisting(entry));
+      cached.add(api.Subject(false, 0, 'NULL', 0, 0, 0).fillWithExisting(entry));
     }
+    markbookEntries = cached;
   }
 
   Future<void> fetchMarkbook({bool force = false}) async{
@@ -2280,13 +1683,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     _calendarTimer?.cancel();
     _calendarTimer = null;
     calendarEntries.clear();
-    mondayCalendar.clear();
-    tuesdayCalendar.clear();
-    wednessdayCalendar.clear();
-    thursdayCalendar.clear();
-    fridayCalendar.clear();
-    saturdayCalendar.clear();
-    sundayCalendar.clear();
+    for(final day in calendarDays){ day.clear(); }
     markbookEntries.clear();
     markbookList.clear();
     calendarTabController.dispose();
