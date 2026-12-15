@@ -462,13 +462,20 @@ class LocalBackupService {
     final today = DateTime.now().toIso8601String().split('T').first;
     final filename = 'NHNK-backup-$today.nhnk';
 
-    final uri = await FilePicker.saveFile(
-      dialogTitle: dialogTitle,
-      fileName: filename,
-      mimeType: 'application/json',
-      bytes: bytes,
-    );
-    if (uri != null) return true;
+    try {
+      final uri = await FilePicker.saveFile(
+        dialogTitle: dialogTitle,
+        fileName: filename,
+        mimeType: 'application/json',
+        bytes: bytes,
+      );
+      // Null is the user cancelling the dialog: nothing is written anywhere.
+      // (It used to fall through, write the backup, notes and photos included,
+      // to the temp dir and open it in some other app.)
+      return uri != null;
+    } catch (_) {
+      // No save dialog on this device; fall back to handing the file to an app.
+    }
 
     if (!AppPlatform.isWeb) {
       final tempDir = await getTemporaryDirectory();

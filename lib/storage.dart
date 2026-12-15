@@ -505,6 +505,11 @@ class DataCache{
   static Future<void> setHasAcceptedTerms(int? value) => _p.acceptedTerms.setInt(value);
   static bool? getHasLogin() => _p.hasLogin.value;
   static Future<void> setHasLogin(int? value) => _p.hasLogin.setInt(value);
+  /// Neptun refused the stored password (changed on the web, say). Automatic
+  /// logins stop until the user signs in again: repeating a refused login is
+  /// what gets a Neptun account suspended.
+  static bool getCredentialsRejected() => _p.credentialsRejected.value;
+  static Future<void> setCredentialsRejected(bool value) => _p.credentialsRejected.set(value);
   static bool? getIsDemoAccount() => _p.demo.value;
   static Future<void> setIsDemoAccount(int? value) => _p.demo.setInt(value);
   static bool? getHasCachedCalendar() => _p.cachedCalendar.value;
@@ -658,6 +663,7 @@ class _Prefs {
   final icsPath = StringPref('ICS_FileLocation', '');
   final icsUploaded = FlagPref('ICS_HasIcsUpload', false);
   final nativeCalendarLastSync = IntPref('NativeCalendarLastSyncAt', 0);
+  final credentialsRejected = FlagPref('CredentialsRejected', false);
   final degreeCreditTarget = IntPref('DegreeCreditTarget', 0);
   final serverDegreeCreditTarget = IntPref('DegreeCreditTargetServer', 0);
 
@@ -701,7 +707,7 @@ class _Prefs {
   late final List<Pref<Object>> all = [
     modernApi, acceptedTerms, hasLogin, demo, cachedCalendar, cachedMarkbook, cachedPayments,
     cachedPeriods, cachedMail, cachedFirstWeek, firstWeekEpoch, financialStatus, icsPath,
-    icsUploaded, nativeCalendarLastSync, degreeCreditTarget, serverDegreeCreditTarget,
+    icsUploaded, nativeCalendarLastSync, credentialsRejected, degreeCreditTarget, serverDegreeCreditTarget,
     familyFriendly, examNotifications, classNotifications, gradeNotifications,
     offeredGradeNotifications, mailNotifications, paymentNotifications, periodNotifications,
     examSeatWatch, backgroundCheckMinutes, classReminders, alwaysShowPayments, biometricLock,

@@ -9,8 +9,11 @@ typedef IcsCallback = void Function(Stream<List<int>>);
 
 class LocalFileActions{
 
-  static Future<String> _getTempDirectory()async{
-    return (await path.getTemporaryDirectory()).path;
+  /// App storage, not the cache: Android's "Clear cache" and low-storage
+  /// eviction empty the cache directory, and with it a calendar-file user's
+  /// whole timetable.
+  static Future<String> _getStorageDirectory()async{
+    return (await path.getApplicationSupportDirectory()).path;
   }
 
   static Future<String?> _getDownloadsFolder()async{
@@ -27,10 +30,10 @@ class LocalFileActions{
     return result?.path;
   }
 
-  static Future<String> cloneFileToTemp(String path, String filename)async{
+  static Future<String> cloneFileToAppStorage(String path, String filename)async{
     final file = File(path);
     final fileBytes = await file.readAsBytes();
-    final clone = File((await _getTempDirectory()) + '/' + filename);
+    final clone = File('${await _getStorageDirectory()}/$filename');
     if(await clone.exists()){
       await clone.delete(recursive: false);
     }
@@ -59,7 +62,7 @@ class IcsImportHelper{
           onResult(false);
           return;
         }
-        final clonePath = await LocalFileActions.cloneFileToTemp(path, IcsImportHelper.ICSFILENAME);
+        final clonePath = await LocalFileActions.cloneFileToAppStorage(path, IcsImportHelper.ICSFILENAME);
         await DataCache.setICSFileLocation(clonePath);
         await DataCache.setHasICSFile(true);
         onResult(true);
@@ -70,7 +73,20 @@ class IcsImportHelper{
     }
   }
 
+  /// Older versions kept the file in the cache directory; it moves to app storage
+  /// the first time it is read, while it still exists.
+  static Future<void> _moveOutOfCache()async{
+    final current = DataCache.getICSFileLocation() ?? '';
+    if(current.isEmpty) return;
+    final cacheDir = (await path.getTemporaryDirectory()).path;
+    if(!current.startsWith(cacheDir) || !await File(current).exists()) return;
+    final moved = await LocalFileActions.cloneFileToAppStorage(current, ICSFILENAME);
+    await DataCache.setICSFileLocation(moved);
+    try{ await File(current).delete(); } catch(_){}
+  }
+
   static Future<bool> streamIcsFileContent(IcsCallback fileStream)async{
+    try{ await _moveOutOfCache(); } catch(_){}
     final result = await LocalFileActions.openFileReadStream(DataCache.getICSFileLocation() ?? '');
     if(result == null){
       return false;

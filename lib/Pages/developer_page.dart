@@ -593,7 +593,7 @@ class _DeveloperPageState extends State<DeveloperPage> {
     final withheld = _keys.where((k) => k.tier == KeyTier.opaque).length;
     b.writeln('\nstored keys (${_keys.length} listed, $withheld values withheld)');
     for (final k in _keys) {
-      b.writeln('  ${k.key} = ${k.value ?? "<${k.type}, ${_bytes(k.bytes)}>"}');
+      b.writeln('  ${redactKeyName(k.key)} = ${k.value ?? "<${k.type}, ${_bytes(k.bytes)}>"}');
     }
 
     // Message alert decisions from the app and the background check, for tracing
@@ -784,3 +784,9 @@ class _FramePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _FramePainter old) => true;
 }
+
+/// Key names can carry an unsalted SHA-256 of the Neptun code (a 6-character
+/// code is quick to brute-force) or class ids; the shared report shows the shape only.
+String redactKeyName(String key) => key
+    .replaceAll(RegExp(r'[0-9a-f]{40,}'), '<hash>')
+    .replaceAllMapped(RegExp(r'^(room_|CachedRoom_)(.+)$'), (m) => '${m[1]}<id>');

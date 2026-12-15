@@ -67,13 +67,19 @@ void backgroundCallbackDispatcher() {
       if (!(storage.DataCache.getHasLogin() ?? false)) return true;
       if (storage.DataCache.getIsDemoAccount() ?? false) return true;
       if (storage.DataCache.getHasICSFile() ?? false) return true;
+      // Neptun refused the password: logging in from here again and again is what
+      // suspends the account. The app asks the user to sign in instead.
+      if (storage.DataCache.getCredentialsRejected()) return true;
 
       if (task == _timetableTask) {
         if (!(storage.DataCache.getNeedClassNotifications() ?? true) &&
             !await TimetableSync.hasWidgets()) return true;
-        final refreshed = await TimetableSync.refresh();
+        await TimetableSync.refresh();
         await HomeWidgets.publishAll();
-        return refreshed;
+        // Not a retry on failure: the periodic task runs again anyway, and a
+        // retrying one-off blocked every later tap on the widget's refresh button
+        // (KEEP) while it sat in a backoff that grows past an hour.
+        return true;
       }
 
       // Exam watches only cost a request when the user actually set one up.
@@ -234,10 +240,10 @@ class BackgroundWorker {
     await Workmanager().registerOneOffTask(
       '$_timetableUniqueName-manual',
       _timetableTask,
+      // Rapid taps share one run. The task never asks for a retry, so a failed run
+      // no longer sits in backoff blocking every later tap.
       existingWorkPolicy: ExistingWorkPolicy.keep,
       constraints: Constraints(networkType: NetworkType.connected),
-      backoffPolicy: BackoffPolicy.exponential,
-      backoffPolicyDelay: const Duration(minutes: 15),
     );
   }
 

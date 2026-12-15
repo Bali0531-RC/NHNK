@@ -23,6 +23,11 @@ import '../startup_trace.dart';
 import 'dart:developer' as debug;
 import '../storage.dart';
 
+/// The longest a Neptun request may take, connect to last byte. A node that
+/// accepts the connection and then stalls never failed before, so failover to
+/// the institute's other nodes never started.
+const Duration neptunRequestTimeout = Duration(seconds: 30);
+
 /// The demo account's fixtures are the only thing most visitors ever see, so they
 /// follow the app language instead of staying Hungarian.
 /// The old MobileService.svc API, over the same transport as everything else.
@@ -89,8 +94,9 @@ Future<http.Response?> _tryGet(Uri url) async {
             .timeout(const Duration(seconds: 6));
         // A live node rejects the GET with JSON; a web front-end on the same name
         // answers with a page, and logging into that would never work.
-        final body = resp.body.trimLeft();
-        if(body.startsWith('<!DOCTYPE') || body.startsWith('<html')) return false;
+        if(resp.statusCode >= 500) return false;
+        final body = resp.body.trimLeft().toLowerCase();
+        if(body.startsWith('<!doctype') || body.startsWith('<html')) return false;
         return true;
       }
       catch(_){
@@ -189,7 +195,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         response = await client.send(request).then((response) {
           // Read and return the response
           return response.stream.bytesToString();
-        });
+        }).timeout(neptunRequestTimeout);
 
         if (response != null) {
           String responseString = response.toString().trim();
@@ -239,8 +245,9 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       final sw = Stopwatch()..start();
       try {
-        final streamedResponse = await client.send(request);
-        final response = await http.Response.fromStream(streamedResponse);
+        final response = await client.send(request)
+            .then(http.Response.fromStream)
+            .timeout(neptunRequestTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'POST', status: response.statusCode,
@@ -385,7 +392,17 @@ Future<http.Response?> _tryGet(Uri url) async {
             // portal session that code is meant for.
             if (InstitutesRequest.renewalPromptGate.blocksRelogin) return;
 
+            // The password was refused before: do not try it again on our own.
+            if (storage.DataCache.getCredentialsRejected()) {
+              InstitutesRequest.onCredentialsRejected?.call();
+              return;
+            }
+
             final result = await InstitutesRequest.validateLoginCredentialsUrl(baseUrl, username, password);
+            if (result == 0 && InstitutesRequest.lastLoginRejected) {
+              await storage.DataCache.setCredentialsRejected(true);
+              InstitutesRequest.onCredentialsRejected?.call();
+            }
             // 2: the login needs a code and no stored secret could answer it. Ask the
             // user instead of leaving every request failing until they sign in again.
             final prompt = InstitutesRequest.onTwoFactorNeededForRenewal;
@@ -422,7 +439,9 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       final sw = Stopwatch()..start();
       try {
-        final response = await http.Response.fromStream(await client.send(request));
+        final response = await client.send(request)
+            .then(http.Response.fromStream)
+            .timeout(neptunRequestTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'GET', status: response.statusCode, bytes: response.bodyBytes.length);
@@ -450,8 +469,9 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       final sw = Stopwatch()..start();
       try {
-        final streamedResponse = await client.send(request);
-        final response = await http.Response.fromStream(streamedResponse);
+        final response = await client.send(request)
+            .then(http.Response.fromStream)
+            .timeout(neptunRequestTimeout);
         client.close();
         NetTrace.record(url, sw.elapsedMilliseconds,
             method: 'GET', status: response.statusCode, bytes: response.bodyBytes.length);
@@ -587,6 +607,13 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// cloud backup restore), so the UI can offer a one-tap clean OOBE reset.
     static void Function()? onCorruptedSessionDetected;
 
+    /// The home page's "sign in again" notice; null elsewhere (background isolate).
+    static void Function()? onCredentialsRejected;
+
+    /// The last login reached Neptun and Neptun said no (as opposed to the
+    /// network failing or the server erroring).
+    static bool lastLoginRejected = false;
+
     /// Set by the home screen. Called when a background session renewal fell back to a
     /// full login and got as far as the 2FA prompt, which nobody could answer before.
     static void Function()? onTwoFactorNeededForRenewal;
@@ -669,6 +696,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     //
 // --- 2FA
     static Future<int> validateLoginCredentialsUrl(String rawUrl, String username, String password) async {
+      lastLoginRejected = false;
       if(username == 'DEMO' && password == 'DEMO'){
         await storage.DataCache.setIsDemoAccount(1);
         return 1;
@@ -703,6 +731,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     ) async {
       await storage.DataCache.setAccessToken(outcome.accessToken);
       await storage.DataCache.setIsModernApi(true);
+      await storage.DataCache.setCredentialsRejected(false);
       await storage.DataCache.setInstituteUrl(outcome.resolvedBaseUrl ?? baseUrl);
       if (outcome.outerLoginResponse != null) {
         await _APIRequest._extractAndSaveCookiesAndTokens(
@@ -754,6 +783,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<int> _tryModernLogin(String baseUrl, String username, String password) async {
       lastLoginMessage = null;
       lastLoginWasNetworkFailure = false;
+      lastLoginRejected = false;
       lastLoginDiagnostics = null;
       try {
         final modernApiUrl = Uri.parse("$baseUrl/api/Account/Authenticate");
@@ -807,10 +837,14 @@ Future<http.Response?> _tryGet(Uri url) async {
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
           await storage.DataCache.setIsModernApi(true);
           await storage.DataCache.setInstituteUrl(baseUrl);
+          await storage.DataCache.setCredentialsRejected(false);
           CalendarRequest.invalidateTrainingId();
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return 1;
         }
+        // Neptun answered, in JSON, without a token or a code challenge: a refusal.
+        // Server errors (5xx) are not the password's fault.
+        lastLoginRejected = responseRaw.statusCode < 500 && !is2fa;
       } catch (e) {
         // Never reached the server, or it answered with something unparseable. That is
         // not the same as the credentials being wrong and must not be shown as such.
@@ -854,6 +888,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         if (response["data"] != null && response["data"]["accessToken"] != null) {
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
           await storage.DataCache.setIsModernApi(true);
+          await storage.DataCache.setCredentialsRejected(false);
           CalendarRequest.invalidateTrainingId();
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return true;

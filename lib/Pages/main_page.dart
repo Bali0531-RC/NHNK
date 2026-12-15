@@ -191,6 +191,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         _showCorruptedSessionDialog();
       }
     };
+    api.InstitutesRequest.onCredentialsRejected = () {
+      if (mounted) _showCredentialsRejectedDialog();
+    };
+    if (storage.DataCache.getCredentialsRejected()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showCredentialsRejectedDialog());
+    }
 
     api.InstitutesRequest.onTwoFactorNeededForRenewal = () {
       if (mounted) {
@@ -432,6 +438,43 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   bool _showingCorruptedDialog = false;
+  bool _showingRejectedDialog = false;
+
+  /// Neptun refused the saved password. Cached data stays readable; nothing logs
+  /// in again by itself, because repeated refused logins suspend the account.
+  void _showCredentialsRejectedDialog() {
+    if (_showingRejectedDialog || !mounted) return;
+    _showingRejectedDialog = true;
+    final hu = AppStrings.getCurrentLangCode() == 'hu';
+    final theme = AppColors.getTheme();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.rootBackground,
+        title: Text(hu ? 'Jelentkezz be újra' : 'Sign in again',
+            style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 18)),
+        content: Text(
+          hu
+              ? 'A Neptun nem fogadta el a mentett jelszavadat (talán megváltoztattad). Az app nem próbálkozik tovább magától, nehogy a Neptun zárolja a fiókodat. A már letöltött adataidat addig is látod.'
+              : 'Neptun refused your saved password (maybe you changed it). The app stops trying on its own so Neptun does not lock your account. You can still see the data already downloaded.',
+          style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 14, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(hu ? 'Később' : 'Later', style: TextStyle(color: theme.textColor)),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              userUnavailableAccountLogout();
+            },
+            child: Text(hu ? 'Bejelentkezés' : 'Sign in'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => _showingRejectedDialog = false);
+  }
 
   /// Prompts a Play Store user to rate the app at most ONCE ever, only after 14 days
   /// of usage, and only when they are not in a class or within 30 minutes of one.
@@ -618,7 +661,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       settingsUserWeekOffsetPrev = currentOffset;
       Future.delayed(Duration.zero,() async{
         await storage.DataCache.setHasCachedCalendar(0);
-        await AppNotifications.cancelScheduledNotifs();
+        // Only class reminders depend on the week numbering, and the refresh below
+        // schedules them again. Cancelling everything silently dropped exam,
+        // payment, period and manual exam reminders until their tabs refetched.
+        await AppNotifications.cancelScheduledNotifsId(1);
       }).whenComplete(()async{
         await onCalendarRefresh(false);
       });
@@ -729,6 +775,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   final _examNotificationList = <api.CalendarEntry>[];
   
   Future<void> _skimForExams()async{
+    // A calendar-file user has no Neptun login to ask; fetchCalendarToList would
+    // throw on the missing password at every start.
+    if(storage.DataCache.getHasICSFile() ?? false) return;
     _examNotificationList.clear();
     for(int i = 0; i < 3; i++){
       final result = await fetchCalendarToList(i);
@@ -1663,6 +1712,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
     api.InstitutesRequest.onCorruptedSessionDetected = null;
+    api.InstitutesRequest.onCredentialsRejected = null;
     api.InstitutesRequest.onTwoFactorNeededForRenewal = null;
     _calendarTimer?.cancel();
     _calendarTimer = null;
