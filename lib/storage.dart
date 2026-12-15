@@ -516,6 +516,12 @@ class DataCache{
   /// what gets a Neptun account suspended.
   static bool getCredentialsRejected() => _p.credentialsRejected.value;
   static Future<void> setCredentialsRejected(bool value) => _p.credentialsRejected.set(value);
+  /// Neptun throttled logins (captcha, too many attempts). Automatic logins wait
+  /// until then: the app cannot solve a captcha, and each try extends the lockout.
+  static bool loginBackoffActive() =>
+      DateTime.now().millisecondsSinceEpoch < _p.loginBackoffUntil.value;
+  static Future<void> startLoginBackoff(Duration d) =>
+      _p.loginBackoffUntil.set(DateTime.now().add(d).millisecondsSinceEpoch);
   static bool? getIsDemoAccount() => _p.demo.value;
   static Future<void> setIsDemoAccount(int? value) => _p.demo.setInt(value);
   static bool? getHasCachedCalendar() => _p.cachedCalendar.value;
@@ -670,6 +676,7 @@ class _Prefs {
   final icsUploaded = FlagPref('ICS_HasIcsUpload', false);
   final nativeCalendarLastSync = IntPref('NativeCalendarLastSyncAt', 0);
   final credentialsRejected = FlagPref('CredentialsRejected', false);
+  final loginBackoffUntil = IntPref('LoginBackoffUntil', 0);
   final degreeCreditTarget = IntPref('DegreeCreditTarget', 0);
   final serverDegreeCreditTarget = IntPref('DegreeCreditTargetServer', 0);
 
@@ -713,7 +720,7 @@ class _Prefs {
   late final List<Pref<Object>> all = [
     modernApi, acceptedTerms, hasLogin, demo, cachedCalendar, cachedMarkbook, cachedPayments,
     cachedPeriods, cachedMail, cachedFirstWeek, firstWeekEpoch, financialStatus, icsPath,
-    icsUploaded, nativeCalendarLastSync, credentialsRejected, degreeCreditTarget, serverDegreeCreditTarget,
+    icsUploaded, nativeCalendarLastSync, credentialsRejected, loginBackoffUntil, degreeCreditTarget, serverDegreeCreditTarget,
     familyFriendly, examNotifications, classNotifications, gradeNotifications,
     offeredGradeNotifications, mailNotifications, paymentNotifications, periodNotifications,
     examSeatWatch, backgroundCheckMinutes, classReminders, alwaysShowPayments, biometricLock,

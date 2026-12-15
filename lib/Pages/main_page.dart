@@ -428,8 +428,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       // New colours only: the rows are rebuilt from what is loaded. This used to
       // refetch all five tabs from Neptun (and blank them) on every theme pick,
       // Liquid Glass toggle, system dark-mode flip and app-level rebuild.
-      setupCalendar(false);
-      setupMarkbook();
+      // Not while a week is loading: that would show it as loaded (and empty).
+      if(!isLoadingCalendar) setupCalendar(false);
+      // Render, not setup: setup also clears the ghost grades the user set.
+      setState(_renderMarkbook);
       setupPayments();
       setupPeriods();
       setupMails();

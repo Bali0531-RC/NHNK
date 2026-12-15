@@ -38,6 +38,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
     /** Start of the class this receiver last silenced for. A re-sync during that
      *  class leaves the phone as the user has it (they may have unmuted it). */
     private static final String KEY_SILENCED_WINDOW = "silenced_window_start";
+    /** The mode that class was silenced with: switching vibrate/DND mid-class applies. */
+    private static final String KEY_SILENCED_MODE = "silenced_window_mode";
     private static final int REQUEST_CODE_BASE = 71000;
     private static final int MAX_WINDOWS = 40;
 
@@ -48,7 +50,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         if (ACTION_SILENCE_START.equals(action)) {
             String mode = intent.getStringExtra("mode");
             applySilence(context, mode != null ? mode : "vibrate");
-            markSilenced(context, intent.getLongExtra("windowStart", 0L));
+            markSilenced(context, intent.getLongExtra("windowStart", 0L), mode != null ? mode : "vibrate");
         } else if (ACTION_SILENCE_END.equals(action)) {
             restorePrevious(context);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action)
@@ -61,9 +63,9 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void markSilenced(Context context, long windowStart) {
+    private static void markSilenced(Context context, long windowStart, String mode) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putLong(KEY_SILENCED_WINDOW, windowStart).apply();
+                .edit().putLong(KEY_SILENCED_WINDOW, windowStart).putString(KEY_SILENCED_MODE, mode).apply();
     }
 
     static void rearmFromSaved(Context context, boolean afterBoot) {
@@ -243,10 +245,11 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             SharedPreferences p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             // Silence once per class. Every calendar refresh re-syncs, and it used
             // to re-silence a phone the user had unmuted mid-class.
-            boolean alreadyHandled = p.getLong(KEY_SILENCED_WINDOW, -1L) == activeStart;
+            boolean alreadyHandled = p.getLong(KEY_SILENCED_WINDOW, -1L) == activeStart
+                    && mode != null && mode.equals(p.getString(KEY_SILENCED_MODE, null));
             if (!alreadyHandled && (applyIfActive || !isCurrentlySilenced(context))) {
                 applySilence(context, mode);
-                markSilenced(context, activeStart);
+                markSilenced(context, activeStart, mode);
             }
         } else {
             restorePrevious(context);

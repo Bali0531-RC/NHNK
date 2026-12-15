@@ -342,12 +342,12 @@ class _UpcomingPageState extends State<UpcomingPage> {
     final groups = <String, List<_Item>>{};
 
     for (final item in _items) {
-      final days = DateTime.utc(item.when.year, item.when.month, item.when.day).difference(today).inDays;
-      final key = days <= 7
-          ? _t('Ezen a héten', 'This week')
-          : days <= 30
-              ? _t('Ebben a hónapban', 'This month')
-              : _t('Később', 'Later');
+      final key = switch (upcomingGroupFor(now, item.when)) {
+        UpcomingGroup.thisWeek => _t('Ezen a héten', 'This week'),
+        UpcomingGroup.nextWeek => _t('Jövő héten', 'Next week'),
+        UpcomingGroup.thisMonth => _t('Ebben a hónapban', 'This month'),
+        UpcomingGroup.later => _t('Később', 'Later'),
+      };
       groups.putIfAbsent(key, () => []).add(item);
     }
 
@@ -553,12 +553,25 @@ class _UpcomingPageState extends State<UpcomingPage> {
   }
 
   String _dateLabel(DateTime when) {
-    final month = api.Generic.monthToText(when.month);
     // 23:59 and 00:00 are how date-only items land, and neither is worth showing.
     final hideTime = (when.hour == 23 && when.minute == 59) || (when.hour == 0 && when.minute == 0);
     final time = hideTime
         ? ''
         : ' ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
-    return '$month ${when.day}.$time';
+    return '${api.Generic.formatDay(when)}$time';
   }
+}
+
+enum UpcomingGroup { thisWeek, nextWeek, thisMonth, later }
+
+/// Calendar weeks (Monday first) and months, not day counts: counting days put an
+/// exam on 8 January under "this month" in December.
+UpcomingGroup upcomingGroupFor(DateTime now, DateTime when) {
+  final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+  final nextMonday = DateTime(monday.year, monday.month, monday.day + 7);
+  final afterNext = DateTime(monday.year, monday.month, monday.day + 14);
+  if (when.isBefore(nextMonday)) return UpcomingGroup.thisWeek;
+  if (when.isBefore(afterNext)) return UpcomingGroup.nextWeek;
+  if (when.year == now.year && when.month == now.month) return UpcomingGroup.thisMonth;
+  return UpcomingGroup.later;
 }

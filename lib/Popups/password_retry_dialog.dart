@@ -24,6 +24,10 @@ class _PasswordRetryDialogState extends State<PasswordRetryDialog> {
 
   bool get _hu => AppStrings.getCurrentLangCode() == 'hu';
 
+  static String _waitText(Duration d, bool hu) => d.inMinutes >= 1
+      ? (hu ? '${d.inMinutes + 1} percet' : '${d.inMinutes + 1} minutes')
+      : (hu ? '${d.inSeconds + 1} másodpercet' : '${d.inSeconds + 1} seconds');
+
   @override
   void dispose() {
     _controller.dispose();
@@ -36,8 +40,8 @@ class _PasswordRetryDialogState extends State<PasswordRetryDialog> {
     final wait = _cooldownUntil?.difference(DateTime.now());
     if (wait != null && !wait.isNegative) {
       setState(() => _error = _hu
-          ? 'Várj még ${wait.inSeconds + 1} másodpercet, nehogy a Neptun zárolja a fiókot.'
-          : 'Wait ${wait.inSeconds + 1} more seconds so Neptun does not lock the account.');
+          ? 'Várj még ${_waitText(wait, true)}, nehogy a Neptun zárolja a fiókot.'
+          : 'Wait ${_waitText(wait, false)} more so Neptun does not lock the account.');
       return;
     }
     setState(() { _busy = true; _error = null; });
@@ -48,6 +52,18 @@ class _PasswordRetryDialogState extends State<PasswordRetryDialog> {
       return;
     }
     final rejected = api.InstitutesRequest.lastLoginRejected;
+    if (api.InstitutesRequest.lastLoginThrottled) {
+      // A captcha or "too many attempts" is not about this password, and another
+      // try now only extends the lockout.
+      setState(() {
+        _busy = false;
+        _cooldownUntil = DateTime.now().add(const Duration(minutes: 30));
+        _error = _hu
+            ? 'A Neptun túl sok próbálkozást érzékelt (captchát kér). Várj fél órát, vagy lépj be egyszer a Neptun weboldalán, aztán próbáld újra.'
+            : 'Neptun saw too many attempts (it asks for a captcha). Wait half an hour, or sign in once on the Neptun website, then try again.';
+      });
+      return;
+    }
     setState(() {
       _busy = false;
       if (rejected) _cooldownUntil = DateTime.now().add(const Duration(seconds: 15));

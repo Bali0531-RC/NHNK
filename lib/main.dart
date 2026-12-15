@@ -329,6 +329,8 @@ class _DropFocusOnPush extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     // Runs during the push, before the new page takes focus: what is focused now
     // belongs to the page underneath.
-    if (previousRoute != null) FocusManager.instance.primaryFocus?.unfocus();
+    // Full pages only: a dropdown, menu or date picker opened from a form must hand
+    // the focus back to its field when it closes.
+    if (previousRoute != null && route is PageRoute) FocusManager.instance.primaryFocus?.unfocus();
   }
 }

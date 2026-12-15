@@ -184,7 +184,7 @@ class PaymentElementWidget extends StatelessWidget{
                       textAlign: TextAlign.center,
                     ),
                     Text(
-                      '${Generic.monthToText(dueDate.month)} ${dueDate.day}',
+                      Generic.formatDay(dueDate),
                       style: TextStyle(
                         color: AppColors.getTheme().textColor,
                         fontWeight: FontWeight.w700,

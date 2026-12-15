@@ -174,6 +174,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       // Logging in on every fallback node with a password Neptun already refused
       // is the very thing CredentialsRejected exists to stop.
       if(storage.DataCache.getCredentialsRejected()) return false;
+      if(storage.DataCache.loginBackoffActive()) return false;
       if(_sessionsPaused) return false;
 
       final currentOrigin = originOf(current);
@@ -465,6 +466,9 @@ Future<http.Response?> _tryGet(Uri url) async {
               return;
             }
 
+            // Neptun is throttling logins: wait it out instead of extending it.
+            if (storage.DataCache.loginBackoffActive()) return;
+
             // The password was refused before: do not try it again on our own.
             if (storage.DataCache.getCredentialsRejected()) {
               InstitutesRequest.onCredentialsRejected?.call();
@@ -472,6 +476,9 @@ Future<http.Response?> _tryGet(Uri url) async {
             }
 
             final result = await InstitutesRequest.validateLoginCredentialsUrl(baseUrl, username, password);
+            if (result == 0 && InstitutesRequest.lastLoginThrottled) {
+              await storage.DataCache.startLoginBackoff(const Duration(minutes: 45));
+            }
             if (result == 0 && InstitutesRequest.lastLoginRejected) {
               await storage.DataCache.setCredentialsRejected(true);
               InstitutesRequest.onCredentialsRejected?.call();
@@ -692,6 +699,18 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// network failing or the server erroring).
     static bool lastLoginRejected = false;
 
+    /// Neptun is throttling logins: a captcha or too many attempts. Not a verdict
+    /// on the password (a correct one gets the same answer), so it pauses
+    /// automatic logins for a while instead of asking for a new password.
+    static bool looksLikeThrottle(String? message, {bool captchaRequired = false}) {
+      if (captchaRequired) return true;
+      final m = (message ?? '').toLowerCase();
+      return const ['captcha', 'túl sok', 'too many'].any(m.contains);
+    }
+
+    /// Set by the last login when Neptun throttled it.
+    static bool lastLoginThrottled = false;
+
     /// Whether automatic logins must stop after this answer. Yes for a refused
     /// password, and also for Neptun's escalation (captcha, too many attempts):
     /// repeating the login there only extends the lockout. No for maintenance
@@ -699,7 +718,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     static bool looksLikeRefusal(int status, String? message,
         {bool captchaRequired = false, bool answeredWithoutToken = false}) {
       if (!(status == 200 || status == 400 || status == 401 || status == 403)) return false;
-      if (captchaRequired) return true;
+      if (looksLikeThrottle(message, captchaRequired: captchaRequired)) return false;
       final m = (message ?? '').trim().toLowerCase();
       const notAboutPassword = ['karbantart', 'maintenance'];
       if (notAboutPassword.any(m.contains)) return false;
@@ -805,6 +824,7 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     static Future<int> validateLoginCredentialsUrl(String rawUrl, String username, String password) async {
       lastLoginRejected = false;
+      lastLoginThrottled = false;
       if(username == 'DEMO' && password == 'DEMO'){
         await storage.DataCache.setIsDemoAccount(1);
         return 1;
@@ -885,7 +905,11 @@ Future<http.Response?> _tryGet(Uri url) async {
         case ElteAuthStatus.failed:
           lastLoginMessage = outcome.message;
           final m = (outcome.message ?? '').toLowerCase();
-          lastLoginRejected = outcome.credentialsRefused &&
+          // A redrawn form alone can be an expired token or a lost cookie; only a
+          // form that says why is a refusal.
+          lastLoginThrottled = looksLikeThrottle(outcome.message);
+          lastLoginRejected = outcome.credentialsRefused && m.trim().isNotEmpty &&
+              !lastLoginThrottled &&
               !m.contains('karbantart') && !m.contains('maintenance');
           return 0;
       }
@@ -954,8 +978,10 @@ Future<http.Response?> _tryGet(Uri url) async {
           return 1;
         }
         final data = response is Map ? response["data"] : null;
+        final captcha = data is Map && data["isCaptchaRequired"] == true;
+        lastLoginThrottled = !is2fa && looksLikeThrottle(lastLoginMessage, captchaRequired: captcha);
         lastLoginRejected = !is2fa && looksLikeRefusal(responseRaw.statusCode, lastLoginMessage,
-            captchaRequired: data is Map && data["isCaptchaRequired"] == true,
+            captchaRequired: captcha,
             answeredWithoutToken: data is Map);
       } catch (e) {
         lastLoginRejected = false;
@@ -1717,9 +1743,11 @@ class CalendarRequest {
       final cachedRoom = await storage.getString('room_${entry.classInstanceId}');
       final cachedTeacher = await storage.getString('teacher_${entry.classInstanceId}');
 
-      // "Nincs terem" is Neptun's final answer too; asking again on every load only
-      // cost a request per room-less class.
-      if (cachedRoom != null && cachedRoom.isNotEmpty) {
+      // A room is final; "Nincs terem" is asked again after 12 hours (rooms are often
+      // entered in Neptun after the timetable), not on every load.
+      final noRoomAt = await storage.getInt('roomAt_${entry.classInstanceId}') ?? 0;
+      final noRoomFresh = DateTime.now().millisecondsSinceEpoch - noRoomAt < const Duration(hours: 12).inMilliseconds;
+      if (cachedRoom != null && cachedRoom.isNotEmpty && (cachedRoom != "Nincs terem" || noRoomFresh)) {
         if (entry.location != cachedRoom || entry.teacher != cachedTeacher) {
           entry.location = cachedRoom;
           entry.teacher = cachedTeacher ?? "Nincs tanár";
@@ -1744,6 +1772,7 @@ class CalendarRequest {
             didUpdateUI = true;
 
             await storage.saveString('room_${entry.classInstanceId}', finalRoom);
+            await storage.saveInt('roomAt_${entry.classInstanceId}', DateTime.now().millisecondsSinceEpoch);
             await storage.saveString('teacher_${entry.classInstanceId}', t);
 
             onUpdate();

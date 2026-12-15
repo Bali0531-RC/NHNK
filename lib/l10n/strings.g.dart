@@ -140,7 +140,7 @@ const Map<String, String> builtInHu = {
   'popup_case1_settingOption3_ClassNotifications': 'Órák előtti értesítések',
   'popup_case1_settingOption4_PaymentNotifications': 'Befizetési határidő emlékeztető',
   'popup_case1_settingOption5_PeriodsNotifications': 'Időszak értesítők',
-  'popup_case1_settingOption6_AppHaptics': 'Rezgés',
+  'popup_case1_settingOption6_AppHaptics': 'Rezgő visszajelzés',
   'popup_case1_settingOption7_WeekOffset': 'Tanulmányi hét eltolás',
   'popup_case2_RateAppPopup': 'Értékeld Az Appot!',
   'popup_case2_RateAppPopupDescription': 'Tetszik az app? Esetleg nem? Értékeld a Play Áruházban!\n10 másodpercet vesz igénybe, és ezzel információt nyújthatsz nekem, és másoknak.',

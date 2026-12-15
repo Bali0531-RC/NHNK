@@ -884,11 +884,15 @@ class ExamWatches {
 
     for (final termId in watches.map((w) => w.termId).toSet()) {
       if (termId.isEmpty) continue;
-      final subjects = await ExamCenterApi.fetchOffered(termId);
-      if (subjects == null) {
+      final offered = await ExamCenterApi.fetchOffered(termId);
+      if (offered == null) {
         ok = false;
         continue;
       }
+      // The offered list does not always flag dates the student is already on;
+      // without this a freed seat was announced for an exam they had signed up for.
+      final registered = await ExamCenterApi.fetchRegistered(termId);
+      final subjects = ExamCenterParser.markRegistered(offered, registered ?? const []);
       final result = evaluate(watches, termId, subjects, at);
       for (final event in result.events) {
         final (title, body) = notificationText(event, hu: hu);

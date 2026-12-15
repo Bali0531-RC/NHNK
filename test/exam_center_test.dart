@@ -291,7 +291,7 @@ void main() {
       expect(enTitle, 'An exam seat opened up');
     });
 
-    test('background check does no request without watches, one with', () async {
+    test('background check does no request without watches, two with', () async {
       final calls = <String>[];
       ExamCenterApi.getData = (path) async {
         calls.add(path);
@@ -310,8 +310,10 @@ void main() {
       final full = subjectsWith(strength: 300);
       await ExamWatches.add(ExamWatches.seatWatchFor('term-1', full.single, full.single.exams.single));
       expect(await ExamWatches.runBackgroundCheck(now: now, notify: notify), isTrue);
-      expect(calls, hasLength(1));
-      expect(calls.single, startsWith('ExamRegistration/GetExamsList?request.termId=term-1'));
+      // Offered exams, plus the ones already signed up for (no seat alert for those).
+      expect(calls, hasLength(2));
+      expect(calls.first, startsWith('ExamRegistration/GetExamsList?request.termId=term-1'));
+      expect(calls.last, startsWith('ExamRegisteredExams/GetRegisteredExamsList?request.termId=term-1'));
       expect(sent, hasLength(1));
 
       // Persisted snapshot: the next run is quiet.
