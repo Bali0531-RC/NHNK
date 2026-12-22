@@ -141,10 +141,10 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
   final pack = AppStrings.getLanguagePack();
   final nowMs = now.millisecondsSinceEpoch;
   final sorted = [...entries]..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
-  final active = sorted.where((p) => p.isActive).toList();
-  final upcoming = sorted.where((p) => !p.isActive && p.endEpoch > nowMs).toList();
+  final active = sorted.where((p) => p.isActiveAt(nowMs)).toList();
+  final upcoming = sorted.where((p) => !p.isActiveAt(nowMs) && p.endEpoch > nowMs).toList();
   // Expired cards show their end date, so they are ordered by it, latest first.
-  final over = sorted.where((p) => !p.isActive && p.endEpoch <= nowMs).toList()
+  final over = sorted.where((p) => !p.isActiveAt(nowMs) && p.endEpoch <= nowMs).toList()
     ..sort((a, b) => b.endEpoch.compareTo(a.endEpoch));
 
   String day(DateTime d) => api.Generic.formatDay(d);
@@ -157,7 +157,7 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
       formattedStartTimeYear: '${start.year}',
       formattedEndTime: day(end),
       formattedEndTimeYear: '${end.year}',
-      isActive: p.isActive,
+      isActive: p.isActiveAt(nowMs),
       periodType: p.type,
       startTime: p.startEpoch,
       endTime: p.endEpoch,

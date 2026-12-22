@@ -598,9 +598,10 @@ class CashinEntry{
       return this;
     }
   
+    bool isActiveAt(int epochMs) => startEpoch < epochMs && epochMs < endEpoch;
+
     void fillIsActiveStatus() {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      isActive = (startEpoch < now && now < endEpoch);
+      isActive = isActiveAt(DateTime.now().millisecondsSinceEpoch);
   
       switch (name.toLowerCase().trim()){
         case 'előzetes tárgyjelentkezés':

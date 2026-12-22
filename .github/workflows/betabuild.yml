@@ -89,6 +89,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Test
+        run: flutter test --no-pub
+
       # A flavor is required now that the project defines them; without one Gradle emits
       # app-<flavor>-debug.apk and the Flutter tool fails looking for app-debug.apk.
       - name: Build for Android

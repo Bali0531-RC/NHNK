@@ -64,6 +64,13 @@ void main() {
     expect(built.widgets.whereType<SectionDivider>().map((d) => d.warning), [false, false, true]);
   });
 
+  test('periods: status follows the passed time, not the clock at load', () {
+    final entry = api.PeriodEntry('Vizsgaidőszak', ms(DateTime(2020, 1, 10)), ms(DateTime(2020, 1, 20)), 1);
+    expect(buildPeriodsList([entry], DateTime(2020, 1, 5)).upcomingCount, 1);
+    expect(buildPeriodsList([entry], DateTime(2020, 1, 15)).activeCount, 1);
+    expect(buildPeriodsList([entry], DateTime(2020, 1, 25)).overCount, 1);
+  });
+
   test('markbook: open first, then completed under a heading; indices point into the sorted list', () {
     final subjects = [
       api.Subject(true, 2, 'Testnevelés', 1, 0, 0),
