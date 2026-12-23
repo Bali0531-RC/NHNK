@@ -26,6 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # The updater compares the installed version with the tag, so a mismatch
+      # offers the same update again and again.
+      - name: Tag matches pubspec
+        run: |
+          V=$(sed -n 's/^version: *//p' pubspec.yaml); V=${V%%+*}
+          [ "${V%-dev}" = "${GITHUB_REF_NAME#v}" ] || { echo "::error::tag $GITHUB_REF_NAME does not match pubspec $V"; exit 1; }
+
       - name: Check toolchain matches the VM image
         id: toolchain
         run: |

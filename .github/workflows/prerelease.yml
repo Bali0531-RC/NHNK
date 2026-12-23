@@ -174,7 +174,7 @@ jobs:
               printf '%s\n' "$NOTE"
             fi
             echo
-            echo "Telepítés / Install: legtöbb mai telefonon az \`arm64-v8a\` APK a jó; ha bizonytalan vagy, a \`universal\` mindig működik."
+            echo "Telepítés / Install: legtöbb mai telefonon az \`arm64-v8a\` APK a jó; ha bizonytalan vagy, első telepítéshez a \`universal\` jó (architektúra szerinti APK fölé nem települ)."
             echo
             echo "Ebben a buildben van **Napló másolása / Mentés fájlba** gomb a bejelentkező képernyőn (jelszó, token, személyes adat nélkül). Hiba esetén küldd el a naplót."
             echo "This build has **Copy log / Save to file** buttons on the login screen (sanitized: no passwords, tokens or personal data). If something fails, please send the log."

@@ -5,7 +5,7 @@
 | `NHNK-<verzió>-arm64-v8a.apk` | **Android — szinte biztosan ez.** Minden nagyjából 2017 utáni telefon |
 | `NHNK-<verzió>-armeabi-v7a.apk` | Régebbi, 32 bites Android készülékek |
 | `NHNK-<verzió>-x86_64.apk` | Emulátor vagy x86 Chromebook |
-| `NHNK-<verzió>-universal.apk` | Ha nem tudod melyik kell, és nem zavar a nagyobb méret |
+| `NHNK-<verzió>-universal.apk` | Csak **első telepítéshez**, ha nem tudod melyik kell. Ha már fent van egy architektúra szerinti APK, maradj annál: az universal nem települ rá |
 | `NHNK-<verzió>-playstore.aab` | Csak a Google Play Áruházba feltöltéshez. **Telefonra nem telepíthető.** |
 | [**Apple App Store (iOS)**](https://apps.apple.com/us/app/nhnk-uni-schedule-grades/id6835257595) | **iPhone / iOS** — kizárólag a hivatalos Apple App Store-ból érhető el (GitHubon `.ipa` nem készül) |
 
