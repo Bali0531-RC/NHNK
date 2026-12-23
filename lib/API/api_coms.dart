@@ -3705,11 +3705,14 @@ class MailRequest{
         return null;
       }
 
-      Map<String, dynamic> jsonMap = conv.json.decode(response.body);
-      final allLangItems = jsonMap['languagesMap'] as List<dynamic>;
       final List<LangPackMap> langPacksRoot = [];
-      for (var item in allLangItems){
-        langPacksRoot.add(LangPackMap.fromMap(item));
+      try {
+        for (var item in conv.json.decode(response.body)['languagesMap'] as List<dynamic>){
+          langPacksRoot.add(LangPackMap.fromMap(item));
+        }
+      } catch (_) {
+        // A sign-in page of a public Wi-Fi also answers 200.
+        return null;
       }
       _langMapCache = langPacksRoot;
       return langPacksRoot;
@@ -3747,11 +3750,13 @@ class MailRequest{
         return null;
       }
 
-      Map<String, dynamic> jsonMap = conv.json.decode(response.body);
-      final allThemeItems = jsonMap['themesMap'] as List<dynamic>;
       final List<ThemePackMap> themePacksRoot = [];
-      for (var item in allThemeItems){
-        themePacksRoot.add(ThemePackMap.fromMap(item));
+      try {
+        for (var item in conv.json.decode(response.body)['themesMap'] as List<dynamic>){
+          themePacksRoot.add(ThemePackMap.fromMap(item));
+        }
+      } catch (_) {
+        return null;
       }
       _themeMapCache = themePacksRoot;
       return themePacksRoot;
