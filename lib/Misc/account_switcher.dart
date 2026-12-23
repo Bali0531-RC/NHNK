@@ -142,11 +142,12 @@ Future<bool> _confirm(BuildContext context, String title, String body, String ac
   return ok ?? false;
 }
 
-/// Logged out, and in the demo, no lock gate has been passed: ask before anything
-/// touches a saved account. True when there is nothing to protect.
+/// A sign-in proves a Neptun password, not that this is the phone's owner, so
+/// saved accounts want the screen lock unless it was passed. True when there is
+/// nothing to protect.
 Future<bool> confirmSavedAccountAccess() async {
   if (!storage.DataCache.getBiometricLockEnabled()) return true;
-  if (await AccountStore.current() != null) return true;
+  if (BiometricLock.isOwnerVerified) return true;
   if ((await AccountStore.others()).isEmpty) return true;
   return BiometricLock.authenticate();
 }

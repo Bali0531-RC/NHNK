@@ -20,12 +20,19 @@ class BiometricLock {
   static bool _sessionUnlocked = false;
   static bool get isSessionUnlocked => _sessionUnlocked;
 
+  static bool _ownerVerified = false;
+
+  /// The screen lock itself was passed since the last lock, unlike
+  /// [isSessionUnlocked], which a Neptun sign-in also sets.
+  static bool get isOwnerVerified => _ownerVerified;
+
   static void markSessionUnlocked() {
     _sessionUnlocked = true;
   }
 
   static void resetSession() {
     _sessionUnlocked = false;
+    _ownerVerified = false;
   }
 
   /// True when the current account should be gated by biometric/device credential lock.
@@ -71,6 +78,7 @@ class BiometricLock {
       });
       if (ok ?? false) {
         _sessionUnlocked = true;
+        _ownerVerified = true;
         return true;
       }
       return false;
