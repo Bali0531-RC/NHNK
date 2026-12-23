@@ -707,8 +707,9 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// True when the attempt never got an answer, as opposed to being refused.
     static bool lastLoginWasNetworkFailure = false;
 
-    /// The host could not be connected to, or a gateway answered for it: the
-    /// login never reached Neptun.
+    /// The host could not be connected to at all: the login never reached Neptun.
+    /// Not set for an HTTP reply, a 502-504 included: a gateway that gave up
+    /// waiting may already have passed the password on.
     static bool lastLoginHostDown = false;
 
     /// ELTE only: secret-free step trail of the last attempt (hosts, paths, status
@@ -928,10 +929,10 @@ Future<http.Response?> _tryGet(Uri url) async {
       String username,
       ElteAuthOutcome outcome,
     ) async {
+      await storage.DataCache.setInstituteUrl(outcome.resolvedBaseUrl ?? baseUrl);
       await storage.DataCache.setAccessToken(outcome.accessToken);
       await storage.DataCache.setIsModernApi(true);
       await storage.DataCache.setCredentialsRejected(false);
-      await storage.DataCache.setInstituteUrl(outcome.resolvedBaseUrl ?? baseUrl);
       if (outcome.outerLoginResponse != null) {
         await _APIRequest._extractAndSaveCookiesAndTokens(
           outcome.outerLoginResponse!,
@@ -1051,9 +1052,9 @@ Future<http.Response?> _tryGet(Uri url) async {
         }
 
         if (response["data"] != null && response["data"]["accessToken"] != null) {
+          await storage.DataCache.setInstituteUrl(baseUrl);
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
           await storage.DataCache.setIsModernApi(true);
-          await storage.DataCache.setInstituteUrl(baseUrl);
           await storage.DataCache.setCredentialsRejected(false);
           CalendarRequest.invalidateTrainingId();
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
@@ -1070,9 +1071,8 @@ Future<http.Response?> _tryGet(Uri url) async {
         // Never reached the server, or it answered with something unparseable. That is
         // not the same as the credentials being wrong and must not be shown as such.
         lastLoginWasNetworkFailure = true;
-        lastLoginHostDown = answer == null
-            ? e is SocketException || e is HandshakeException
-            : InstituteFailover.isHostDown(answer.statusCode);
+        lastLoginHostDown =
+            answer == null && (e is SocketException || e is HandshakeException);
       }
       return 0; // HIBA
     }
