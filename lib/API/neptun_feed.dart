@@ -36,7 +36,7 @@ class FeedTask {
     return FeedTask(
       id: j['id']?.toString() ?? '',
       name: name,
-      deadline: j['deadline'] == null ? null : DateTime.tryParse(j['deadline'].toString()),
+      deadline: j['deadline'] == null ? null : DateTime.tryParse(j['deadline'].toString())?.toLocal(),
       type: j['type']?.toString() ?? '',
       subjectId: j['subjectId']?.toString() ?? '',
     );
@@ -67,7 +67,7 @@ class FeedNews {
       id: j['id']?.toString() ?? '',
       title: title,
       body: body,
-      date: j['date'] == null ? null : DateTime.tryParse(j['date'].toString()),
+      date: j['date'] == null ? null : DateTime.tryParse(j['date'].toString())?.toLocal(),
     );
   }
 }
@@ -122,7 +122,7 @@ class NeptunFeed {
       out.add(FeedTask(
         id: _firstString(e, const ['unipollReportId', 'id', 'taskId']) ?? '',
         name: name,
-        deadline: dl == null ? null : DateTime.tryParse(dl),
+        deadline: dl == null ? null : DateTime.tryParse(dl)?.toLocal(),
         type: _firstString(e, const ['taskType', 'type']) ?? '',
         subjectId: _firstString(e, const ['subjectId']) ?? '',
       ));
@@ -189,7 +189,7 @@ class NeptunFeed {
         id: id,
         title: title.isEmpty ? body.split('\n').first : title,
         body: body,
-        date: d == null ? null : DateTime.tryParse(d),
+        date: d == null ? null : DateTime.tryParse(d)?.toLocal(),
       ));
     }
     out.sort((a, b) {

@@ -8,7 +8,7 @@ import 'dart:convert' as conv;
 import 'package:http/http.dart' as http;
 
 import '../storage.dart' as storage;
-import 'api_coms.dart' show MarkbookRequest;
+import 'api_coms.dart' show InstitutesRequest, MarkbookRequest;
 import 'models.dart';
 
 typedef LegacyPost = Future<String> Function(Uri url, String body);
@@ -44,7 +44,34 @@ class LegacyNeptunClient {
     final username = storage.DataCache.getUsername();
     final password = await storage.DataCache.getPassword();
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + path);
-    return post(url, conv.json.encode({...credentials(username!, password!), ...extra}));
+    return _send(url, conv.json.encode({...credentials(username!, password!), ...extra}));
+  }
+
+  static const _refused = '{"ErrorMessage":"Credentials refused"}';
+
+  /// Once Neptun has refused the password, sending it again only counts toward
+  /// the lockout, so nothing is sent until the user has typed the new one.
+  Future<String> _send(Uri url, String body) async {
+    if (storage.DataCache.getCredentialsRejected()) return _refused;
+    final answer = await post(url, body);
+    if (refusesPassword(answer)) {
+      await storage.DataCache.setCredentialsRejected(true);
+      InstitutesRequest.onCredentialsRejected?.call();
+    }
+    return answer;
+  }
+
+  /// Only an error that names the password counts: any other one must not lock
+  /// the user out of the app.
+  static bool refusesPassword(String answer) {
+    if (!answer.contains('"ErrorMessage"')) return false;
+    try {
+      final message = conv.json.decode(answer)['ErrorMessage']?.toString().toLowerCase() ?? '';
+      return (message.contains('jelsz') || message.contains('password')) &&
+          !InstitutesRequest.looksLikeThrottle(message);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Whether [baseUrl] answers the old API for these credentials. On success
@@ -82,7 +109,7 @@ class LegacyNeptunClient {
   /// The calendar request body is built by the caller; it is posted as is.
   Future<String> calendar(String requestJson) async {
     final url = Uri.parse(storage.DataCache.getInstituteUrl()! + calendarPath);
-    return post(url, requestJson);
+    return _send(url, requestJson);
   }
 
   Future<List<Subject>?> markbook() async {
@@ -129,7 +156,12 @@ class LegacyNeptunClient {
     var index = termList.length;
     for (final term in termList) {
       final body = await _call(periodsPath, {'PeriodTermID': term.id, 'TotalRowCount': -1});
-      out.addAll(parsePeriods(body, index));
+      try {
+        out.addAll(parsePeriods(body, index));
+      } catch (_) {
+        // Part of the list would replace the cached one and drop its reminders.
+        return const [];
+      }
       index--;
     }
     return out;
@@ -150,7 +182,12 @@ class LegacyNeptunClient {
         'MessageSortEnum': 0,
       });
 
-  Future<List<MailEntry>> messages(int page) async => parseMessages(await _messagesPage(page));
+  /// Null when the page could not be fetched: an empty page ends the paging.
+  Future<List<MailEntry>?> messages(int page) async {
+    final body = await _messagesPage(page);
+    if (conv.json.decode(body)['MessagesList'] is! List) return null;
+    return parseMessages(body);
+  }
 
   static List<MailEntry> parseMessages(String body) {
     final list = conv.json.decode(body)['MessagesList'];

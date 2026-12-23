@@ -26,7 +26,7 @@ int? _int(dynamic value) {
 DateTime? _date(dynamic value) {
   final raw = _str(value);
   if (raw.isEmpty) return null;
-  return DateTime.tryParse(raw);
+  return DateTime.tryParse(raw)?.toLocal();
 }
 
 DateTime? _fromMs(dynamic value) {

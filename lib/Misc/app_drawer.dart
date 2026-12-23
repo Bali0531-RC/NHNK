@@ -9,6 +9,7 @@ import '../Pages/startup_page.dart' as root_page;
 import '../Misc/emojirich_text.dart';
 import '../Widgets/glass_surface.dart';
 import '../language.dart';
+import '../storage.dart' show DataCache;
 import '../Pages/settings_page.dart';
 import '../Pages/about_page.dart';
 import '../Pages/authenticator_page.dart';
@@ -25,6 +26,10 @@ import '../biometric_lock.dart';
 import '../accounts.dart';
 import 'account_switcher.dart';
 import 'package:nhnk/platform_support.dart';
+
+/// Requests, documents and questionnaires exist only on the modern API; the
+/// old one would show them as empty.
+bool get _hasModernPages => (DataCache.getIsDemoAccount() ?? false) || DataCache.getIsModernApi();
 
 class AppDrawer extends StatelessWidget {
   final String loggedInUsername;
@@ -205,6 +210,7 @@ class AppDrawer extends StatelessWidget {
                       );
                     },
                   ),
+                  if (_hasModernPages)
                   ListTile(
                     leading: Icon(Icons.description_rounded, color: theme.textColor),
                     title: Text(
@@ -220,6 +226,7 @@ class AppDrawer extends StatelessWidget {
                       );
                     },
                   ),
+                  if (_hasModernPages)
                   ListTile(
                     leading: Icon(Icons.folder_rounded, color: theme.textColor),
                     title: Text(
@@ -235,6 +242,7 @@ class AppDrawer extends StatelessWidget {
                       );
                     },
                   ),
+                  if (_hasModernPages)
                   ListTile(
                     leading: Icon(Icons.quiz_rounded, color: theme.textColor),
                     title: Text(
