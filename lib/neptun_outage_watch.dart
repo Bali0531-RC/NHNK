@@ -50,8 +50,20 @@ class NeptunOutageWatch {
 
   static void _ensureForegroundTimer() {
     _foregroundTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
-      unawaited(probeOnce());
+      unawaited(_probeIfStillWatching());
     });
+  }
+
+  static Future<void> _probeIfStillWatching() async {
+    // The background task may have announced the recovery already, in its own isolate.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (!(prefs.getBool(_prefsActiveKey) ?? false)) {
+      outageNotifier.value = false;
+      await stopWatch(cancelBackground: false);
+      return;
+    }
+    await probeOnce();
   }
 
   static Future<void> startWatch({bool scheduleBackground = true}) async {

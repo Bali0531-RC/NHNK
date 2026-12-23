@@ -856,11 +856,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // Items without any deadline keep the old daily nag.
     for(final item in items){
       if(item.dueDateMs != 0) continue;
-      final tomorrow = DateTime(now.year, now.month, now.day + 1, 11, 0);
+      // Today while still ahead: every start reschedules, so "tomorrow" alone
+      // never arrived for someone who opens the app each morning.
+      var next = DateTime(now.year, now.month, now.day, 11, 0);
+      if(!next.isAfter(now)) next = DateTime(now.year, now.month, now.day + 1, 11, 0);
       final body = hu
           ? '${item.ammount} Ft-al lógsz. Fizesd be! (Nincs határidő)'
           : 'You owe ${item.ammount} Ft. Please pay it! (No deadline)';
-      await AppNotifications.scheduleNotification(reminderTitle(hu), body, tomorrow, 2);
+      await AppNotifications.scheduleNotification(reminderTitle(hu), body, next, 2);
     }
     for(final plan in planReminders(_timelineItems(now), now)){
       await AppNotifications.scheduleNotification(
@@ -1839,6 +1842,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   bool get paymentsTabVisible{
     if(!storage.DataCache.isStateFunded()) return true;
     if(storage.DataCache.getAlwaysShowPayments()) return true;
+    // Fees that are only listed as due still get reminders, so need their tab.
+    if(_toPayItems.isNotEmpty) return true;
     return paymentsEntries.any((p) => !p.isPayout && !p.completed && !p.isCancelled);
   }
 

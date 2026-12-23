@@ -2061,7 +2061,8 @@ class MarkbookRequest{
       // the whole history one request chain at a time.
       final cached = await Future.wait([
         for(int t = 0; t < terms.length; t++)
-          (!force && t != lastIndex)
+          // The one before the last can still be in its exam period.
+          (!force && t < lastIndex - 1)
               ? _readCachedTerm(termIdAt(t))
               : Future<SemesterResult?>.value(null),
       ]);
