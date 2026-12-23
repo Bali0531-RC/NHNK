@@ -1,3 +1,4 @@
+import '../whats_new.dart' show releaseVersionOf;
 import 'package:nhnk/platform_support.dart';
 import 'dart:io';
 import 'dart:convert';
@@ -62,7 +63,8 @@ class AppUpdater {
       // Elmentjük a sikeres ellenőrzés idejét
       await saveInt('ObsoleteAppVerUpdateCacheTime', DateTime.now().millisecondsSinceEpoch);
 
-      if (isNewerVersion(currentVersion, latestVersionClean)) {
+      // "2.1.2-dev" must not be read as 2.1.0 and offered an older release.
+      if (isNewerVersion(releaseVersionOf(currentVersion), latestVersionClean)) {
         if (!context.mounted) return;
 
         bool shouldUpdate = await _showUpdateDialog(context, latestVersionClean);
@@ -326,7 +328,9 @@ class _DownloadProgressDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    // Back would close this, and the pop when the download ends would then remove
+    // the page underneath.
+    return PopScope(canPop: false, child: AlertDialog(
       backgroundColor: AppColors.getTheme().rootBackground,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -338,6 +342,6 @@ class _DownloadProgressDialog extends StatelessWidget {
           Text(_ut("Kérlek, ne zárd be az alkalmazást.", "Please keep the app open."), style: TextStyle(color: AppColors.getTheme().textColor.withValues(alpha: 0.6), fontSize: 12)),
         ],
       ),
-    );
+    ));
   }
 }
