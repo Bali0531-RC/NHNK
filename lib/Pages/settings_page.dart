@@ -15,6 +15,7 @@ import '../API/neptun_feed.dart';
 import '../colors.dart';
 import '../exam_center.dart';
 import '../haptics.dart';
+import '../hidden_classes.dart';
 import '../language.dart';
 import '../live_class.dart';
 import '../main.dart' show ThemeNotifier;
@@ -179,6 +180,9 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       if(saved.isNotEmpty) entries = saved;
     }
 
+    // Hidden classes stay out, as in reminders and the phone calendar sync.
+    await HiddenClasses.load();
+    entries = entries?.where((e) => e is! CalendarEntry || !HiddenClasses.isHidden(e)).toList();
     final path = entries == null ? null : await IcsExportHelper.writeExport(entries);
     if(path == null){
       Fluttertoast.showToast(msg: lang.settings_ExportCalendarFailed);

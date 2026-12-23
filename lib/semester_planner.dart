@@ -1128,6 +1128,7 @@ class SemesterPlannerRepository {
     NeptunDataFetcher? fetcher,
     Duration? delay,
     void Function(int done, int total)? onProgress,
+    void Function(String code)? onFetched,
   }) async {
     final cache = await loadCachedCourses(termId);
     if (isDemo) return cache;
@@ -1143,7 +1144,10 @@ class SemesterPlannerRepository {
       final chunk = todo.sublist(i, (i + maxConcurrentCourseRequests).clamp(0, todo.length));
       await Future.wait(chunk.map((s) async {
         final payload = await _safe(getData, s.coursesPath);
-        if (payload != null) cache[s.code] = PlannerCourse.parseList(payload);
+        if (payload != null) {
+          cache[s.code] = PlannerCourse.parseList(payload);
+          onFetched?.call(s.code);
+        }
         done++;
         onProgress?.call(done, todo.length);
       }));

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 
@@ -390,6 +391,7 @@ class AccountStore {
     }
     BiometricLock.resetSession();
     await _clearActive(kept, settings);
+    await _deleteOrphanedPhotos();
   }
 
   /// Removes a saved account and its data from this phone.
@@ -398,6 +400,30 @@ class AccountStore {
     await _write([for (final a in all) if (a.id != account.id) a]);
     final file = await _dataFile(account.id);
     if (file != null && await file.exists()) await file.delete();
+    await _deleteOrphanedPhotos();
+  }
+
+  /// Exam photos of a removed account: those neither the active exams nor any
+  /// parked account still names. Nothing is deleted if one of them is unreadable.
+  static Future<void> _deleteOrphanedPhotos() async {
+    if (!isSupported) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final photos = Directory('${docs.path}/exams');
+      if (!await photos.exists()) return;
+      final prefs = await SharedPreferences.getInstance();
+      final references = StringBuffer(prefs.getString('ManualExams_v1') ?? '');
+      final parked = Directory('${docs.path}/accounts');
+      if (await parked.exists()) {
+        await for (final entry in parked.list()) {
+          if (entry is File) references.write(await entry.readAsString());
+        }
+      }
+      final used = references.toString();
+      await for (final entry in photos.list(recursive: true)) {
+        if (entry is File && !used.contains(entry.uri.pathSegments.last)) await entry.delete();
+      }
+    } catch (_) {}
   }
 
   /// The one full logout: stops everything scheduled for the account (class

@@ -43,6 +43,9 @@ class _SemesterPlannerPageState extends State<SemesterPlannerPage> {
   bool _loading = true;
   bool _subjectsFromCache = false;
   ({int done, int total})? _courseProgress;
+
+  /// Subjects whose courses, and so seat counts, were fetched on this visit.
+  final _freshCourses = <String>{};
   bool _solving = false;
   SolverResult? _result;
   int _planIndex = 0;
@@ -92,6 +95,8 @@ class _SemesterPlannerPageState extends State<SemesterPlannerPage> {
       _step = 0;
       _result = null;
       _planIndex = 0;
+      _courseProgress = null;
+      _freshCourses.clear();
     });
     final selection = await SemesterPlannerRepository.loadSelection(term.id);
     final subjects = await SemesterPlannerRepository.loadSubjects(term.id, force: force);
@@ -155,7 +160,10 @@ class _SemesterPlannerPageState extends State<SemesterPlannerPage> {
         selected,
         force: force,
         onProgress: (done, total) {
-          if (mounted) setState(() => _courseProgress = (done: done, total: total));
+          if (mounted && _term?.id == term.id) setState(() => _courseProgress = (done: done, total: total));
+        },
+        onFetched: (code) {
+          if (_term?.id == term.id) _freshCourses.add(code);
         },
       );
       if (!mounted || _term?.id != term.id) return;
@@ -758,6 +766,13 @@ class _SemesterPlannerPageState extends State<SemesterPlannerPage> {
             ),
           ],
         ),
+        if (!_isDemo && _selectedSubjects.any((s) => !_freshCourses.contains(s.code)))
+          _infoBanner(
+            theme,
+            icon: Icons.history_rounded,
+            text: _t('Mentett kurzusadatok: a létszámok frissítéséhez nyomd meg a frissítést.',
+                'Saved course data: tap refresh for current seat counts.'),
+          ),
         if (!_allTypesRequired)
           _infoBanner(
             theme,
