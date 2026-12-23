@@ -1,3 +1,4 @@
+import 'tls_certs.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -27,6 +28,8 @@ Future<void> onNotificationBackgroundResponse(NotificationResponse response) asy
   if (id == null || id.isEmpty) return;
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    api.InstitutesRequest.isBackgroundIsolate = true;
+    await installBundledIntermediateCerts();
     await storage.DataCache.loadData();
     if (await api.MailRequest.setMailRead(id)) {
       await MailAlerts.markCachedMailRead(id);
