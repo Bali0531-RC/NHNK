@@ -1099,7 +1099,10 @@ Future<http.Response?> _tryGet(Uri url) async {
         await _persistElteSuccess(baseUrl, username, outcome);
         return true;
       }
-      _pendingElteSession = outcome.pendingSession ?? _pendingElteSession;
+      // A refusal with no new form means the portal session is gone: keeping it
+      // would reject every later code. A network error says nothing about it.
+      _pendingElteSession = outcome.pendingSession ??
+          (outcome.status == ElteAuthStatus.failed ? null : _pendingElteSession);
       lastLoginMessage = outcome.message;
       lastLoginDiagnostics = outcome.diagnostics;
       return false;
