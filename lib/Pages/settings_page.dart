@@ -423,6 +423,18 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                                 msg: _t('A visszaállítás nem sikerült.', 'The restore failed.'));
                             return;
                           }
+                          // The restored switches decide which reminders stay scheduled.
+                          if (DataCache.getNeedExamNotifications() == true) {
+                            HomePageState.setupExamNotifications();
+                          } else {
+                            HomePageState.cancelExamNotifications();
+                          }
+                          if (DataCache.getNeedPaymentsNotifications() != true) {
+                            HomePageState.cancelPaymentsNotifications();
+                          }
+                          if (DataCache.getNeedPeriodsNotifications() != true) {
+                            HomePageState.cancelPeriodsNotifications();
+                          }
                           if (!mounted) return;
                           AppColors.setUserTheme(context);
                           HomePageState.refreshTabs();

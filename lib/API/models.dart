@@ -566,7 +566,10 @@ class CashinEntry{
       final correctedStartEpoch = DateTime(startEp.year, startEp.month, startEp.day);
       this.startEpoch = correctedStartEpoch.millisecondsSinceEpoch;
   
-      final endEp = DateTime.fromMillisecondsSinceEpoch(endEpoch).add(const Duration(days: 1)); // last day counts too
+      // Last day counts too. The next calendar day, not 24 hours later: those
+      // differ when the clock changes.
+      final last = DateTime.fromMillisecondsSinceEpoch(endEpoch);
+      final endEp = DateTime(last.year, last.month, last.day + 1, last.hour, last.minute);
       var correctedEndEpoch = DateTime(endEp.year, endEp.month, endEp.day);
       final isOverflowedByOneDay = endEp.add(Duration(minutes: 1)).hour == 1;
       if(isOverflowedByOneDay){
