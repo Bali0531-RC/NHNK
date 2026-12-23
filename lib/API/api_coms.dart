@@ -1264,6 +1264,8 @@ class CalendarRequest {
       }
     }
 
+    // A list with weeks missing is still shown, but not remembered.
+    var complete = true;
     if(storage.DataCache.getHasICSFile() ?? false){
       final end = DateTime.now().add(Duration(days: weeks * 7)).millisecondsSinceEpoch;
       take(ICSCalendar.getCalendarInterval(now, end));
@@ -1274,11 +1276,13 @@ class CalendarRequest {
 
       Future<List<CalendarEntry>> fetchWeek(int w) async {
         try{
-          final raw = await makeCalendarRequest(getCalendarOneWeekJSON(username, password, w));
+          final raw = await makeCalendarRequest(getCalendarOneWeekJSON(username, password, w),
+              onFailure: () => complete = false);
           return getCalendarEntriesFromJSON(raw);
         }
         catch(e){
           debug.log('Upcoming: a $w. hét lekérése nem sikerült: $e');
+          complete = false;
           return const <CalendarEntry>[];
         }
       }
@@ -1315,7 +1319,7 @@ class CalendarRequest {
     out.sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
     // Signed out or switched while the weeks were loading: not ours to keep.
     if(generation != storage.DataCache.accountGeneration) return const [];
-    if(out.isNotEmpty){
+    if(out.isNotEmpty && complete){
       _upcomingCache = out;
       _upcomingFetchedMs = now;
       if(!isDemo) await _writePersistedUpcoming(out);
@@ -1476,7 +1480,9 @@ class CalendarRequest {
     return list;
   }
 
-  static Future<String> makeCalendarRequest(String calendarJson, {bool requireSuccess = false}) async {
+  /// [onFailure] is told when the server request failed and the answer is only
+  /// what the fallback could offer, so the caller should not treat it as complete.
+  static Future<String> makeCalendarRequest(String calendarJson, {bool requireSuccess = false, void Function()? onFailure}) async {
     if (storage.DataCache.getIsDemoAccount()!) {
       final isSecond = await TrainingSwitcher.isDemoSecondTraining();
       return _demoCalendarJson(calendarJson, isSecondTraining: isSecond);
@@ -1630,6 +1636,7 @@ class CalendarRequest {
 
       } catch (e) {
         debug.log("Naptár lekérési hiba: $e");
+        onFailure?.call();
         try {
           return await fromIcsOnly();
         } catch (_) {
