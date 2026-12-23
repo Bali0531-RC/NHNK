@@ -17,10 +17,10 @@ String _str(dynamic v) => v == null ? '' : v.toString().trim();
 
 int _int(dynamic v, [int fallback = 0]) {
   if (v is int) return v;
-  if (v is num) return v.round();
+  if (v is num && v.isFinite) return v.round();
   if (v is String) {
     final d = double.tryParse(v.replaceAll(',', '.'));
-    if (d != null) return d.round();
+    if (d != null && d.isFinite) return d.round();
   }
   return fallback;
 }
