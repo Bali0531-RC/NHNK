@@ -195,12 +195,18 @@ class HomeWidgets {
       for (final exam in await ManualExams.load()) {
         items.add(WidgetUpcomingItem(exam.dateMs, exam.title, exam.notes, 'manual'));
       }
-      final payload = upcomingPayload(
-        items: items,
-        now: DateTime.now(),
-        language: AppStrings.getCurrentLangCode(),
-      );
-      await HomeWidget.saveWidgetData(upcomingKey, jsonEncode(payload));
+      // Empty because nothing was looked up yet is not "nothing coming up":
+      // without a snapshot the widget asks for the app to be opened.
+      final unknown = items.isEmpty &&
+          await storage.getInt(api.CalendarRequest.upcomingCheckedKey) == null;
+      final payload = unknown
+          ? null
+          : jsonEncode(upcomingPayload(
+              items: items,
+              now: DateTime.now(),
+              language: AppStrings.getCurrentLangCode(),
+            ));
+      await HomeWidget.saveWidgetData<String>(upcomingKey, payload);
       await HomeWidget.updateWidget(qualifiedAndroidName: upcomingProvider);
     } catch (_) {}
   }

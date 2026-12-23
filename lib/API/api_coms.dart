@@ -1,3 +1,4 @@
+import 'package:nhnk/home_widgets.dart';
 import '../timetable_sync.dart';
 import 'package:nhnk/platform_support.dart';
 import 'dart:async';
@@ -1277,6 +1278,7 @@ class CalendarRequest {
 
   static const String _upcomingKey = 'UpcomingCacheEntries';
   static const String _upcomingTimeKey = 'UpcomingCacheTime';
+  static const String upcomingCheckedKey = 'UpcomingChecked';
 
   /// Restores the last Upcoming result if it is still inside [ttlMs].
   ///
@@ -1432,6 +1434,11 @@ class CalendarRequest {
       _upcomingCache = out;
       _upcomingFetchedMs = now;
       if(!isDemo) await _writePersistedUpcoming(out);
+    }
+    if(complete && !isDemo){
+      // From here on "nothing coming up" is something we know.
+      await storage.saveInt(upcomingCheckedKey, 1);
+      await HomeWidgets.publishUpcoming();
     }
     NetTrace.reset('fetchUpcoming done in ${swUpcoming.elapsedMilliseconds} ms');
     return out;
