@@ -1261,7 +1261,7 @@ class CalendarRequest {
   /// The calendar view only ever holds one week, so anything further out is
   /// invisible unless the user happens to page to exactly the right week. This
   /// walks a few weeks forward and keeps only the dated things worth chasing.
-  static Future<List<CalendarEntry>> fetchUpcoming({int weeks = 8, bool force = false}) async{
+  static Future<List<CalendarEntry>> fetchUpcoming({int weeks = 8, bool force = false, void Function()? onIncomplete}) async{
     const int cacheTtlMs = 3 * 60 * 60 * 1000;
     final int now = DateTime.now().millisecondsSinceEpoch;
     // Demo fixtures are generated in the current language, so caching them would
@@ -1351,7 +1351,11 @@ class CalendarRequest {
 
     out.sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
     // Signed out or switched while the weeks were loading: not ours to keep.
-    if(generation != storage.DataCache.accountGeneration) return const [];
+    if(generation != storage.DataCache.accountGeneration){
+      onIncomplete?.call();
+      return const [];
+    }
+    if(!complete) onIncomplete?.call();
     if(out.isNotEmpty && complete){
       _upcomingCache = out;
       _upcomingFetchedMs = now;
@@ -3543,34 +3547,17 @@ class MailRequest{
       return spans;
     }
 
-    static void setupDaylightSavingsTime(){
-      final now = DateTime.now();
-      var probableSunday = DateTime(now.year, 3, 31, 0, 0, 0);
-      if(probableSunday.weekday == 7){
-        daylightSavingsTimeFrom = probableSunday;
-      }
-      else{
-        daylightSavingsTimeFrom = probableSunday.subtract(Duration(days: probableSunday.weekday));
-        if(daylightSavingsTimeFrom.hour != 0){
-          daylightSavingsTimeFrom = DateTime(daylightSavingsTimeFrom.year, daylightSavingsTimeFrom.month, daylightSavingsTimeFrom.day + 1);
-        }
-      }
-
-      probableSunday = DateTime(now.year, 10, 31, 0, 0, 0);
-      if(probableSunday.weekday == 7){
-        daylightSavingsTimeTo = probableSunday;
-      }
-      else{
-        daylightSavingsTimeTo = probableSunday.subtract(Duration(days: probableSunday.weekday));
-      }
-    }
-
-    static DateTime daylightSavingsTimeFrom = DateTime(DateTime.now().year, 3, 31, 0, 0, 0);
-    static DateTime daylightSavingsTimeTo = DateTime(DateTime.now().year, 10, 27, 0, 0, 0);
-
+    /// Between the last Sunday of March and the last Sunday of October of the
+    /// year asked about. Worked out per call: a week paged to may be in another
+    /// year, and background isolates share no setup with the app.
     static bool isDaylightSavings(DateTime time){
-      return (daylightSavingsTimeFrom.microsecondsSinceEpoch < time.microsecondsSinceEpoch && time.microsecondsSinceEpoch < daylightSavingsTimeTo.microsecondsSinceEpoch);
+      DateTime lastSunday(int month){
+        final lastDay = DateTime(time.year, month + 1, 0);
+        return DateTime(time.year, month, lastDay.day - lastDay.weekday % 7);
+      }
+      return time.isAfter(lastSunday(3)) && time.isBefore(lastSunday(10));
     }
+
     static Future<AppUpdateHelper?> getAppUpdateHelper() async{
       final url = Uri.parse('https://raw.githubusercontent.com/Bali0531-RC/NHNK/refs/heads/main/appMinimumAllowedVersion.json');
       final response = await _tryGet(url);

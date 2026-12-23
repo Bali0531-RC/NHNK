@@ -63,8 +63,8 @@ class ICSStreamConverter{
   bool _isReading = false;
 
   static const String startKeyword = 'BEGIN:VEVENT';
-  static const String startTimeKeyword = r'DTSTART:(.*)';
-  static const String endTimeKeyword = r'DTEND:(.*)';
+  static const String startTimeKeyword = r'DTSTART(?:;[^:]*)?:(.*)';
+  static const String endTimeKeyword = r'DTEND(?:;[^:]*)?:(.*)';
   static const String locationKeyword = r'LOCATION:(.*)';
   static const String summaryKeyword = r'SUMMARY:(.*)';
   static const List<String> rexpressions = [startTimeKeyword, endTimeKeyword, locationKeyword, summaryKeyword];
@@ -77,9 +77,12 @@ class ICSStreamConverter{
     }
     else if(line.contains(endKeyword)){
       _isReading = false;
-      final startMs = DateTime.parse(_buffer[0]).millisecondsSinceEpoch;
-      final finishMs = DateTime.parse(_buffer[1]).millisecondsSinceEpoch;
-      calendarEntries.add(CalendarEntry(startMs.toString(), finishMs.toString(), _buffer[2], RegExp(r'^[^\(]+').firstMatch(_buffer[3])?.group(0) ?? 'ERROR', false));
+      final start = DateTime.tryParse(_buffer[0].trim());
+      final finish = DateTime.tryParse(_buffer[1].trim());
+      // One unreadable event must not stop the rest of the file from loading.
+      if(start != null && finish != null){
+        calendarEntries.add(CalendarEntry(start.millisecondsSinceEpoch.toString(), finish.millisecondsSinceEpoch.toString(), _buffer[2], RegExp(r'^[^\(]+').firstMatch(_buffer[3])?.group(0) ?? 'ERROR', false));
+      }
       _buffer.clear();
       _buffer.addAll(['', '', '', '']);
       return;

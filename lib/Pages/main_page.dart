@@ -180,7 +180,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       statusBarColor: AppColors.getTheme().rootBackground, // status bar color
     ));
 
-    api.Generic.setupDaylightSavingsTime();
     Future.microtask(() => NeptunExtrasApi.setServerLanguage(AppStrings.getCurrentLangCode()));
 
     if(storage.DataCache.getHasICSFile() ?? false){
@@ -778,10 +777,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     if(storage.DataCache.getHasICSFile() ?? false) return;
     _examNotificationList.clear();
     var failed = false;
-    for(int i = 0; i < 3; i++){
-      final result = await fetchCalendarToList(i, onFailure: () => failed = true);
-      _examNotificationList.addAll(result);
-    }
+    // Weeks ahead: an exam after the winter break has to be known before it.
+    final upcoming = await api.CalendarRequest.fetchUpcoming(onIncomplete: () => failed = true);
+    _examNotificationList.addAll(upcoming.where((e) => e.isExam));
     // Rescheduling starts by cancelling; with a week missing that would drop
     // reminders which are already set.
     if(failed) return;
@@ -1186,8 +1184,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     countExpiredPeriods = built.overCount;
     _periodsNotificationList
       ..clear()
-      ..addAll(built.upcoming);
-    if(_periodsNotificationList.isNotEmpty){
+      // A period starting today already counts as running, and its 06:00
+      // reminder may still be ahead. Past moments are skipped when scheduling.
+      ..addAll(periodEntries.where((p) => p.endEpoch > DateTime.now().millisecondsSinceEpoch));
+    // An empty fetch says nothing about reminders already set.
+    if(periodEntries.isNotEmpty){
       Future.delayed(Duration.zero, () => _setupPeriodsNotification(_periodsNotificationList));
     }
   }
