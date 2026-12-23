@@ -1122,6 +1122,16 @@ class CalendarRequest {
     _upcomingFetchedMs = 0;
   }
 
+  /// Drops everything held in memory for one student. An account switch restarts
+  /// the UI but not the process, so these would otherwise be served to the next one.
+  static void resetForAccount() {
+    invalidateTrainingId();
+    invalidateUpcomingCache();
+    _icsFallbackCache = null;
+    _icsFallbackFetchedMs = 0;
+    ModernApi.reset();
+  }
+
   static Future<String?> getStudentTrainingId({bool forceRefresh = false}) async {
     if (forceRefresh) {
       _cachedTrainingId = null;
@@ -1239,6 +1249,7 @@ class CalendarRequest {
       }
     }
 
+    final generation = storage.DataCache.accountGeneration;
     final out = <CalendarEntry>[];
     final seen = <String>{};
     NetTrace.reset('fetchUpcoming start');
@@ -1302,6 +1313,8 @@ class CalendarRequest {
     }
 
     out.sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
+    // Signed out or switched while the weeks were loading: not ours to keep.
+    if(generation != storage.DataCache.accountGeneration) return const [];
     if(out.isNotEmpty){
       _upcomingCache = out;
       _upcomingFetchedMs = now;
@@ -2566,6 +2579,9 @@ class ModernApi{
   static const String creditProgress = 'dashboard/creditprogress';
 
   static final Map<String, bool> _known = {};
+
+  /// Which endpoints exist depends on the institute of the signed-in account.
+  static void reset() => _known.clear();
 
   static String _prefKey(String path) => 'ModernSupport_${path.replaceAll('/', '_')}';
 

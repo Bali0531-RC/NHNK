@@ -240,6 +240,7 @@ class AccountStore {
     await NativeCalendarSync.clear();
     await NeptunOutageWatch.stopWatch();
     TrainingSwitcher.invalidateCache();
+    api.CalendarRequest.resetForAccount();
     NetTrace.clear();
   }
 
