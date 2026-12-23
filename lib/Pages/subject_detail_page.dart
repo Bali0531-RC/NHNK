@@ -106,12 +106,17 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   /// stored under that, not under the translated name.
   late String _title = widget.subject.name;
   bool _onlyAllKinds = false;
+  /// Until then the hide switch and the end times would be stored under the wrong name.
+  bool _nameKnown = false;
+
+  late final Future<api.Subject> _withIds =
+      api.SubjectDetailsRequest.withIds(widget.subject, termName: widget.termName);
 
   Future<void> _findTimetableName() async {
     try {
       if (DataCache.getIsDemoAccount() ?? false) return;
       if (!DataCache.getIsModernApi()) return;
-      final s = await api.SubjectDetailsRequest.withIds(widget.subject);
+      final s = await _withIds;
       if (s.subjectId == null || s.termId == null) return;
       final slots = SubjectSlots.signed(await api.NeptunModernClient.getData(
           'SubjectApplication/GetSubjectsCourses?subjectId=${s.subjectId}&termId=${s.termId}'));
@@ -146,7 +151,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   }
 
   Future<void> _loadDetails() async {
-    await api.SubjectDetailsRequest.withIds(widget.subject);
+    await _withIds;
     final details = await api.SubjectDetailsRequest.fetch(widget.subject);
     if (!mounted) return;
     setState(() {
@@ -191,6 +196,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     await _findTimetableName();
     if (!mounted) return;
     setState(() {
+      _nameKnown = true;
       _classesHidden = HiddenClasses.isTitleHidden(_title);
       _endMinuteOverride = ClassEndOverrides.getExactMinute(_title, _selectedCourseKind);
       _classes = week.where((e) => _matches(e) && !e.isExam && !e.isTask).toList()
@@ -283,7 +289,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
             activeThumbColor: theme.secondary,
             value: _classesHidden,
-            onChanged: (value) async {
+            onChanged: !_nameKnown ? null : (value) async {
               AppHaptics.lightImpact();
               setState(() => _classesHidden = value);
               value ? await HiddenClasses.hide([_title]) : await HiddenClasses.unhide(_title);
@@ -362,7 +368,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 ChoiceChip(
                   label: Text(label),
                   selected: _selectedCourseKind == kind,
-                  onSelected: (_) {
+                  onSelected: !_nameKnown ? null : (_) {
                     AppHaptics.lightImpact();
                     setState(() {
                       _selectedCourseKind = kind;
@@ -380,7 +386,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               ChoiceChip(
                 label: Text(_t('Alap', 'Default')),
                 selected: currentMinute == null,
-                onSelected: (_) async {
+                onSelected: !_nameKnown ? null : (_) async {
                   AppHaptics.lightImpact();
                   await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, null);
                   await _applyEndMinute();
@@ -392,7 +398,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 ChoiceChip(
                   label: Text(':$min'),
                   selected: currentMinute == min,
-                  onSelected: (_) async {
+                  onSelected: !_nameKnown ? null : (_) async {
                     AppHaptics.lightImpact();
                     await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, min);
                     await _applyEndMinute();

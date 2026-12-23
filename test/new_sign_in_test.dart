@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/exam_center.dart';
+import 'package:nhnk/language.dart';
 import 'package:nhnk/semester_planner.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Neptun's GUIDs change with every sign-in; what is saved must not depend on them.
 void main() {
@@ -36,6 +38,26 @@ void main() {
     final result = ExamWatches.evaluate(
         [watch], 'second-term', offered('second', taken: 1), DateTime(2026, 12, 23));
     expect(result.events, isEmpty);
+  });
+
+  test('the background check asks for the term by its current id', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    AppStrings.initialize();
+    final subject = offered('first', taken: 10).single;
+    await ExamWatches.save([
+      ExamWatches.seatWatchFor('first-term', subject, subject.exams.single, termName: '2026/27/1'),
+    ]);
+    final asked = <String>[];
+    ExamCenterApi.getData = (path) async {
+      asked.add(path);
+      return path == 'Exam/GetTerms' ? [{'value': 'second-term', 'text': '2026/27/1'}] : [];
+    };
+
+    await ExamWatches.runBackgroundCheck(now: DateTime(2026, 12, 23), notify: (_, __) async {});
+
+    expect(asked.where((p) => p.contains('termId=first-term')), isEmpty);
+    expect(asked.where((p) => p.contains('termId=second-term')), isNotEmpty);
   });
 
   test('planner courses keep their id across sign-ins', () {

@@ -72,10 +72,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin, Widge
     if(state != AppLifecycleState.resumed || !mounted) return;
     final today = DateUtils.dateOnly(DateTime.now());
     if(today == _shownDay) return;
-    _shownDay = today;
     setupCalendarGreetText();
     setState(() => weeksSinceStart = calcPassedWeeks());
+    // Offline the old rows stay, and the next resume tries again.
     if(!storage.DataCache.getHasNetwork() && !(storage.DataCache.getHasICSFile() ?? false)) return;
+    _shownDay = today;
     currentWeekOffset = 1;
     onCalendarRefresh(false);
   }

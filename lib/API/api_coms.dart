@@ -1565,7 +1565,11 @@ class CalendarRequest {
           if (kind.contains('vizsga')) type = 1;
 
           // The bracket holds "<subjectCode> - <courseCode>", either of which may be blank.
-          final parts = (m.group(2) ?? '').split('-').map((p) => p.trim()).where((p) => p.isNotEmpty);
+          // A hyphen inside a code ("E-01") is not the separator.
+          final parts = (m.group(2) ?? '')
+              .split(RegExp(r'(?:^|\s+)-(?:\s+|$)'))
+              .map((p) => p.trim())
+              .where((p) => p.isNotEmpty);
           code = parts.isEmpty ? '-' : parts.join(' - ');
         }
 
@@ -2142,7 +2146,7 @@ class MarkbookRequest{
         for(int t = 0; t < terms.length; t++)
           // The one before the last can still be in its exam period.
           (!force && t < lastIndex - 1)
-              ? _readCachedTerm(termIdAt(t))
+              ? _readCachedTerm(termNameAt(t), termIdAt(t))
               : Future<SemesterResult?>.value(null),
       ]);
 
@@ -2163,7 +2167,7 @@ class MarkbookRequest{
         final end = start + termBatchSize > missing.length ? missing.length : start + termBatchSize;
         final slice = missing.sublist(start, end);
         final fetched = await Future.wait([
-          for(final t in slice) _fetchTermSubjects(baseUrl, termIdAt(t)),
+          for(final t in slice) _fetchTermSubjects(baseUrl, termIdAt(t), termNameAt(t)),
         ]);
         for(int i = 0; i < slice.length; i++){
           final t = slice[i];
@@ -2171,7 +2175,7 @@ class MarkbookRequest{
           final termName = termNameAt(t);
           var subjects = fetched[i].subjects;
           if(subjects.isEmpty){
-            final fallbackTerm = await _readCachedTerm(termId);
+            final fallbackTerm = await _readCachedTerm(termName, termId);
             if(fallbackTerm != null && fallbackTerm.subjects.isNotEmpty){
               subjects = fallbackTerm.subjects;
             }
@@ -2226,7 +2230,7 @@ class MarkbookRequest{
     final names = await storage.getStringList('TermHistoryNames') ?? const <String>[];
     final out = <SemesterResult>[];
     for(int i = 0; i < ids.length; i++){
-      final cached = await _readCachedTerm(ids[i]);
+      final cached = await _readCachedTerm(i < names.length ? names[i] : ids[i], ids[i]);
       if(cached != null && cached.subjects.isNotEmpty){
         out.add(cached);
       }
@@ -2254,18 +2258,18 @@ class MarkbookRequest{
 
   /// [complete] is false when some subject's detail request failed and an older
   /// (or ungraded) stand-in took its place; such a list must not be cached as fresh.
-  static Future<({List<Subject> subjects, bool complete})> _fetchTermSubjects(String baseUrl, String termId) async{
+  static Future<({List<Subject> subjects, bool complete})> _fetchTermSubjects(String baseUrl, String termId, String termName) async{
     final token = await storage.DataCache.getAccessToken() ?? '';
     final subjectsUrl = Uri.parse("$baseUrl/api/TakenSubjects?request.termId=$termId&sortAndPage.firstRow=0&sortAndPage.lastRow=50");
     final subjectsResponse = await _APIRequest.getRequest(subjectsUrl, bearerToken: token);
     final subjectsDecoded = conv.json.decode(subjectsResponse);
     if(subjectsDecoded['data'] == null) return (subjects: <Subject>[], complete: true);
 
-    return _fetchSubjects(baseUrl, token, termId, subjectsDecoded['data'] as List<dynamic>);
+    return _fetchSubjects(baseUrl, token, termId, subjectsDecoded['data'] as List<dynamic>, termName: termName);
   }
 
   static Future<({List<Subject> subjects, bool complete})> _fetchSubjects(
-      String baseUrl, String token, String termId, List<dynamic> entries) async{
+      String baseUrl, String token, String termId, List<dynamic> entries, {String termName = ''}) async{
     final out = <Subject>[];
     var complete = true;
     Map<String, Subject>? previous;
@@ -2289,9 +2293,9 @@ class MarkbookRequest{
         if(subject == null){
           // Dropping the row would shrink the list and skew every average.
           complete = false;
-          previous ??= await _previousSubjects(termId);
+          previous ??= await _previousSubjects(termId, termName);
           final item = slice[j];
-          subject = previous[item['subjectId']] ??
+          subject = previous[(item['subjectCode'] ?? '').toString()] ??
               Subject(false, item['subjectCredit'] ?? 0, item['subjectName'] ?? 'Ismeretlen', 0, 0, 0,
                   subjectId: item['subjectId'], termId: termId,
                   requirementType: (item['requirementType'] ?? '').toString(),
@@ -2304,12 +2308,14 @@ class MarkbookRequest{
   }
 
   /// What was last stored for this term, however old, keyed by subject id.
-  static Future<Map<String, Subject>> _previousSubjects(String termId) async{
+  static Future<Map<String, Subject>> _previousSubjects(String termId, String termName) async{
     final known = <Subject>[];
-    final raw = await storage.getString('TermCache_$termId');
+    final raw = await storage.getString('TermCache_$termName');
     if(raw != null){
       try{
-        known.addAll(SemesterResult.fromJson(conv.json.decode(raw)).subjects);
+        // Cached under the term's name, so its rows carry an earlier sign-in's id.
+        known.addAll(SemesterResult.fromJson(conv.json.decode(raw)).subjects
+            .map((s) => s..termId = termId));
       }
       catch(_){ }
     }
@@ -2317,7 +2323,7 @@ class MarkbookRequest{
     known.addAll(await _readCachedMarkbookSubjects());
     return {
       for(final s in known)
-        if(s.subjectId != null && s.termId == termId) s.subjectId!: s,
+        if(s.code.isNotEmpty && s.termId == termId) s.code: s,
     };
   }
 
@@ -2325,28 +2331,31 @@ class MarkbookRequest{
   // cache expires instead of living forever with no way to correct itself.
   static const int _termCacheTtlMs = 30 * 24 * 60 * 60 * 1000;
 
-  static Future<SemesterResult?> _readCachedTerm(String termId) async{
-    final raw = await storage.getString('TermCache_$termId');
+  static Future<SemesterResult?> _readCachedTerm(String termName, String termId) async{
+    final raw = await storage.getString('TermCache_$termName');
     if(raw == null) return null;
 
-    final stampedAt = await storage.getInt('TermCacheTime_$termId');
+    final stampedAt = await storage.getInt('TermCacheTime_$termName');
     final now = DateTime.now().millisecondsSinceEpoch;
     if(stampedAt == null){
       // Written before this cache had a TTL. Start its clock now rather than making
       // every existing user refetch their whole history on upgrade.
-      await storage.saveInt('TermCacheTime_$termId', now);
+      await storage.saveInt('TermCacheTime_$termName', now);
     }
     else if(now - stampedAt > _termCacheTtlMs){
       return null;
     }
 
-    try{ return SemesterResult.fromJson(conv.json.decode(raw)); }
+    try{
+      final cached = SemesterResult.fromJson(conv.json.decode(raw));
+      return SemesterResult(termId, cached.termName, cached.subjects);
+    }
     catch(_){ return null; }
   }
 
   static Future<void> _writeCachedTerm(SemesterResult result) async{
-    await storage.saveString('TermCache_${result.termId}', conv.json.encode(result.toJson()));
-    await storage.saveInt('TermCacheTime_${result.termId}', DateTime.now().millisecondsSinceEpoch);
+    await storage.saveString('TermCache_${result.termName}', conv.json.encode(result.toJson()));
+    await storage.saveInt('TermCacheTime_${result.termName}', DateTime.now().millisecondsSinceEpoch);
   }
 
   static List<SemesterResult> _demoHistory({bool isSecondTraining = false}){
@@ -3349,13 +3358,18 @@ class MailRequest{
 
     /// Cached subjects from before the ids were stored carry none, so they are looked
     /// up again by name, newest term first.
-    static Future<Subject> withIds(Subject subject) async{
+    static Future<Subject> withIds(Subject subject, {String? termName}) async{
       // Saved ids are not reused: they end with the sign-in that issued them.
       if(!storage.DataCache.getIsModernApi() || (storage.DataCache.getIsDemoAccount() ?? false)) return subject;
       final terms = await _getJson('TakenSubjects/Terms');
       final list = NeptunTermOrder.sortOldestFirst((terms?['data'] as List?) ?? const []);
       final wanted = _normalise(subject.name);
-      for(final term in list.reversed){
+      // Opened from the history: that term's attempt, not a later retake.
+      final ordered = [
+        ...list.reversed.where((t) => t['text'].toString() == termName),
+        ...list.reversed.where((t) => t['text'].toString() != termName),
+      ];
+      for(final term in ordered){
         final termId = term['value'].toString();
         final taken = await _getJson('TakenSubjects?request.termId=$termId&sortAndPage.firstRow=0&sortAndPage.lastRow=50');
         for(final item in (taken?['data'] as List?) ?? const []){

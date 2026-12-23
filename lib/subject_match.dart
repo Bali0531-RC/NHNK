@@ -60,6 +60,6 @@ class SubjectSlots {
   static bool holds(Set<String> slots, api.CalendarEntry entry) {
     if (slots.isEmpty || entry.isExam || entry.isTask) return false;
     final start = DateTime.fromMillisecondsSinceEpoch(entry.startEpoch);
-    return slots.contains(_key(entry.subjectCode, start.weekday, start.hour * 60 + start.minute));
+    return slots.contains(_key(entry.subjectCode.split(' - ').last, start.weekday, start.hour * 60 + start.minute));
   }
 }

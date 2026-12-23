@@ -28,6 +28,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
   bool _loading = true;
   bool _showPast = false;
   String? _termId;
+  String _shownTermName = '';
 
   bool get _hu => AppStrings.getCurrentLangCode() == 'hu';
   String _t(String hu, String en) => _hu ? hu : en;
@@ -197,6 +198,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
 
   Widget _buildBody(AppPalette theme) {
     final data = _data;
+    _shownTermName = data?.termName ?? '';
     if (data == null) {
       if (_loading) {
         return ListView(
@@ -513,7 +515,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
   Widget _subjectCard(AppPalette theme, String termId, ExamSubject subject, DateTime now) {
     final visible = subject.exams.where((e) => _showPast || !e.isPast(now)).toList();
     final hiddenPast = subject.exams.length - visible.length;
-    final newDateWatch = ExamWatches.newDateWatchFor(termId, subject);
+    final newDateWatch = ExamWatches.newDateWatchFor(termId, subject, termName: _shownTermName);
     final watchingNew = _isWatched(newDateWatch.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -581,7 +583,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
         : exam.isFull
             ? theme.errorRed
             : theme.textColor.withValues(alpha: 0.25);
-    final seatWatch = ExamWatches.seatWatchFor(termId, subject, exam);
+    final seatWatch = ExamWatches.seatWatchFor(termId, subject, exam, termName: _shownTermName);
     final watchingSeat = _isWatched(seatWatch.id);
     final canWatchSeat = _watchesEnabled && exam.isFull && !exam.registered && !past && exam.examId.isNotEmpty;
 

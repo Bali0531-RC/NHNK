@@ -673,6 +673,8 @@ enum ExamWatchKind { seat, newDate }
 class ExamWatch {
   final ExamWatchKind kind;
   final String termId;
+  /// "2026/27/1": what still names the term after signing in again.
+  final String termName;
   final String subjectKey;
   final String subjectName;
 
@@ -690,6 +692,7 @@ class ExamWatch {
   const ExamWatch({
     required this.kind,
     required this.termId,
+    this.termName = '',
     required this.subjectKey,
     required this.subjectName,
     this.examId = '',
@@ -700,9 +703,10 @@ class ExamWatch {
 
   String get id => kind == ExamWatchKind.seat ? 'seat|$subjectKey|$examId' : 'new|$subjectKey';
 
-  ExamWatch copyWith({bool? lastFull, List<String>? knownExamIds}) => ExamWatch(
+  ExamWatch copyWith({bool? lastFull, List<String>? knownExamIds, String? termId}) => ExamWatch(
         kind: kind,
-        termId: termId,
+        termId: termId ?? this.termId,
+        termName: termName,
         subjectKey: subjectKey,
         subjectName: subjectName,
         examId: examId,
@@ -714,6 +718,7 @@ class ExamWatch {
   Map<String, dynamic> toJson() => {
         'kind': kind.name,
         'termId': termId,
+        'termName': termName,
         'subjectKey': subjectKey,
         'subjectName': subjectName,
         'examId': examId,
@@ -725,6 +730,7 @@ class ExamWatch {
   factory ExamWatch.fromJson(Map<String, dynamic> json) => ExamWatch(
         kind: json['kind'] == ExamWatchKind.newDate.name ? ExamWatchKind.newDate : ExamWatchKind.seat,
         termId: _str(json['termId']),
+        termName: _str(json['termName']),
         subjectKey: _str(json['subjectKey']),
         subjectName: _str(json['subjectName']),
         examId: _str(json['examId']),
@@ -797,9 +803,10 @@ class ExamWatches {
     await save(watches);
   }
 
-  static ExamWatch seatWatchFor(String termId, ExamSubject subject, OfferedExam exam) => ExamWatch(
+  static ExamWatch seatWatchFor(String termId, ExamSubject subject, OfferedExam exam, {String termName = ''}) => ExamWatch(
         kind: ExamWatchKind.seat,
         termId: termId,
+        termName: termName,
         subjectKey: subject.key,
         subjectName: subject.subjectName,
         examId: exam.watchKey,
@@ -807,9 +814,10 @@ class ExamWatches {
         lastFull: exam.isFull,
       );
 
-  static ExamWatch newDateWatchFor(String termId, ExamSubject subject) => ExamWatch(
+  static ExamWatch newDateWatchFor(String termId, ExamSubject subject, {String termName = ''}) => ExamWatch(
         kind: ExamWatchKind.newDate,
         termId: termId,
+        termName: termName,
         subjectKey: subject.key,
         subjectName: subject.subjectName,
         knownExamIds: subject.exams.map((e) => e.watchKey).where((id) => id.isNotEmpty).toList(),
@@ -920,6 +928,22 @@ class ExamWatches {
     final notifyFn = notify ?? AppNotifications.showNotification;
     final hu = AppStrings.getCurrentLangCode() == 'hu';
     var ok = true;
+
+    // Term ids end with the sign-in that issued them: look today's up by name.
+    if (watches.any((w) => w.termName.isNotEmpty)) {
+      try {
+        final ids = {
+          for (final t in ExamCenterParser.terms(await ExamCenterApi.getData('Exam/GetTerms'))) t.name: t.id,
+        };
+        await (await SharedPreferences.getInstance()).reload();
+        watches = [
+          for (final w in await load()) w.copyWith(termId: ids[w.termName]),
+        ];
+        await save(watches);
+      } catch (_) {
+        ok = false;
+      }
+    }
 
     for (final termId in watches.map((w) => w.termId).toSet()) {
       if (termId.isEmpty) continue;
