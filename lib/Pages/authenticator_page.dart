@@ -114,7 +114,12 @@ class _AuthenticatorPageState extends State<AuthenticatorPage> {
   }
 
   Future<void> _copyText(String text, String snackMessage) async {
-    await Clipboard.setData(ClipboardData(text: text));
+    // Everything copied here is a 2FA key or code.
+    try {
+      await BiometricLock.channel.invokeMethod('copySensitive', {'text': text});
+    } on MissingPluginException {
+      await Clipboard.setData(ClipboardData(text: text));
+    }
     AppHaptics.lightImpact();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -776,6 +781,8 @@ class _TotpKeyField extends StatelessWidget {
         TextField(
           controller: controller,
           autofocus: autofocus,
+          autocorrect: false,
+          enableSuggestions: false,
           style: TextStyle(
             color: theme.textColor,
             fontSize: 13.5,

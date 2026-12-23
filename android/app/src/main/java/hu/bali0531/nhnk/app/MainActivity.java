@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -14,6 +16,7 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
+import android.os.PersistableBundle;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
@@ -83,6 +86,28 @@ public class MainActivity extends FlutterActivity {
             {"com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"},
     };
 
+    /** With the app lock on, the recents screen must not keep a picture of what it guards. */
+    @Override
+    protected void onPause() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE);
+            boolean locked = prefs.getLong("flutter.SETTING_BiometricLock", 1) != 0 && isDeviceSecure();
+            setRecentsScreenshotEnabled(!locked);
+        }
+        super.onPause();
+    }
+
+    /** Keeps 2FA keys and codes out of the clipboard preview and keyboard history. */
+    private void copySensitive(String text) {
+        ClipData clip = ClipData.newPlainText("NHNK", text == null ? "" : text);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            clip.getDescription().setExtras(extras);
+        }
+        ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+    }
+
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
@@ -121,6 +146,10 @@ public class MainActivity extends FlutterActivity {
                                     subtitle != null ? subtitle : "",
                                     result
                             );
+                            break;
+                        case "copySensitive":
+                            copySensitive(call.argument("text"));
+                            result.success(true);
                             break;
                         case "readLegacySecureStorage":
                             result.success(readLegacyV9SecureStorage());

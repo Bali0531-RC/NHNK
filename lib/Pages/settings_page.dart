@@ -235,6 +235,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 TextField(
                   controller: controller,
                   autofocus: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 13),
                   decoration: InputDecoration(
                     hintText: _t("pl. JBSWY3DPEHPK3PXP", "e.g. JBSWY3DPEHPK3PXP"),
