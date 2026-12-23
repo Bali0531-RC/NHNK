@@ -1,3 +1,4 @@
+import '../timetable_sync.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -94,6 +95,14 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     // Containment would file "Analízis II" under "Analízis I". Bracketed course
     // codes are already stripped, so the names have to be the same.
     return a == b;
+  }
+
+  /// Cards, widget, reminders and class silence all hold the old end time.
+  Future<void> _applyEndMinute() async {
+    try {
+      await TimetableSync.reapply();
+      HiddenClasses.onChanged?.call();
+    } catch (_) {}
   }
 
   Future<void> _loadDetails() async {
@@ -316,6 +325,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                 onSelected: (_) async {
                   AppHaptics.lightImpact();
                   await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, null);
+                  await _applyEndMinute();
                   if (!mounted) return;
                   setState(() => _endMinuteOverride = null);
                 },
@@ -327,6 +337,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                   onSelected: (_) async {
                     AppHaptics.lightImpact();
                     await ClassEndOverrides.setMinute(subjectName, _selectedCourseKind, min);
+                    await _applyEndMinute();
                     if (!mounted) return;
                     setState(() => _endMinuteOverride = min);
                   },
