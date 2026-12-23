@@ -938,6 +938,7 @@ class SubjectGraphRepository {
 
     // Curriculum line ids per subject code: GetGeneralRequirements needs them.
     final curriculumLines = <String, ({String templateId, String lineId})>{};
+    var fromNetwork = false;
     try {
       final rows = await fetchCurriculumSubjects(getData, curriculumTemplateId: curriculumTemplateId);
       for (final row in extractSubjectMaps(rows)) {
@@ -950,6 +951,7 @@ class SubjectGraphRepository {
       }
       for (final s in parseCurriculumResponse(rows)) {
         byCode[s.code] = s;
+        fromNetwork = true;
       }
     } catch (_) {}
 
@@ -973,6 +975,7 @@ class SubjectGraphRepository {
           termOrder: i + 1,
           isLatestTerm: isLatest,
         );
+        if (takenList.isNotEmpty) fromNetwork = true;
         for (final taken in takenList) {
           final existing = byCode[taken.code];
           if (existing == null) {
@@ -1021,6 +1024,13 @@ class SubjectGraphRepository {
           );
         }
       } catch (_) {}
+    }
+
+    // Offline, or Neptun down: the markbook alone has no prerequisites or future
+    // subjects, so the graph saved earlier is the better answer.
+    if (!fromNetwork) {
+      final saved = await loadCached();
+      if (saved != null) return saved;
     }
 
     // 3. Fallback to locally cached markbook subjects if offline or legacy Neptun API returned empty.
@@ -1121,7 +1131,7 @@ class SubjectGraphRepository {
       });
 
     if (resolvedSubjects.isNotEmpty) {
-      await saveCache(resolvedSubjects, curriculumName: curriculumName);
+      if (fromNetwork) await saveCache(resolvedSubjects, curriculumName: curriculumName);
       return SubjectGraphResult(
         subjects: resolvedSubjects,
         syncedAt: DateTime.now(),

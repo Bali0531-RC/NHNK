@@ -150,6 +150,8 @@ class _TeachersPageState extends State<TeachersPage> {
                 _editorField(
                   controller: nameCtrl,
                   label: _t('Név', 'Name'),
+                  // A timetable teacher is matched by name, so renaming one made a second card.
+                  readOnly: existing != null && !existing.isCustom,
                   icon: Icons.person_outline_rounded,
                   theme: theme,
                 ),
@@ -244,8 +246,10 @@ class _TeachersPageState extends State<TeachersPage> {
     required AppPalette theme,
     TextInputType? keyboardType,
     int maxLines = 1,
+    bool readOnly = false,
   }) {
     return TextField(
+      readOnly: readOnly,
       controller: controller,
       keyboardType: keyboardType,
       maxLines: maxLines,
