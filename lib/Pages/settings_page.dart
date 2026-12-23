@@ -1132,6 +1132,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               onChanged: (b) async {
                 AppHaptics.lightImpact();
                 await DataCache.setClassSilenceEnabled(b);
+                await _ensureExactAlarms(b);
                 await ClassSilence.sync(await TimetableSync.savedEntries());
                 if (mounted) setState(() {});
               },
@@ -1211,6 +1212,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               onChanged: (b) async {
                 AppHaptics.lightImpact();
                 await DataCache.setLiveClassNotificationEnabled(b);
+                await _ensureExactAlarms(b);
                 if (b) AppNotifications.requestPermission();
                 await LiveClass.sync(await TimetableSync.savedEntries());
                 if (mounted) setState(() {});

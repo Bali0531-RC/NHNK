@@ -58,7 +58,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_TIME_CHANGED.equals(action)
-                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
             // Alarms do not survive a reboot. Without this, a reboot during a class
             // lost the END alarm and left the phone on vibrate or DND indefinitely.
             rearmFromSaved(context, Intent.ACTION_BOOT_COMPLETED.equals(action));
