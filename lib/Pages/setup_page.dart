@@ -724,7 +724,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
       fontWeight: FontWeight.w600,
       fontSize: 16,
     );
-    return GestureDetector(
+    return PopScope(
+      // Leaving would not stop the sign-in that is under way.
+      canPop: !_isLoading,
+      child: GestureDetector(
       onHorizontalDragStart: (_){
         _horizontalDrag = 0;
         _dragDebounce = false;
@@ -753,7 +756,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
           _dragDebounce = true;
 
           AppHaptics.lightImpact();
-          Navigator.pop(context);
+          if(!_isLoading) Navigator.pop(context);
         }
       },
       child: OnboardingShell(
@@ -933,6 +936,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
           ],
         ),
       ),
+    ),
     );
   }
 }

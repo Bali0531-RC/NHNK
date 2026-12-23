@@ -694,6 +694,10 @@ Future<http.Response?> _tryGet(Uri url) async {
     /// True when the attempt never got an answer, as opposed to being refused.
     static bool lastLoginWasNetworkFailure = false;
 
+    /// The host could not be connected to, or a gateway answered for it: the
+    /// login never reached Neptun.
+    static bool lastLoginHostDown = false;
+
     /// ELTE only: secret-free step trail of the last attempt (hosts, paths, status
     /// codes, exception types), shown on failures so a bug report says which step broke.
     static String? lastLoginDiagnostics;
@@ -820,12 +824,18 @@ Future<http.Response?> _tryGet(Uri url) async {
       await storage.DataCache.setInstituteFallbackUrls(
         institute.Fallbacks.isEmpty ? [] : [institute.URL, ...institute.Fallbacks],
       );
+      final watch = Stopwatch()..start();
       var result = await validateLoginCredentialsUrl(institute.URL, username, password);
       // At a first sign-in nothing is stored yet, so the failover that serves a
-      // signed-in user cannot run. Only a host that did not answer is skipped:
-      // after a refusal or a throttle the password is not sent anywhere else.
+      // signed-in user cannot run. The password goes to another host only when
+      // this one demonstrably never handled it: an error page or a timeout may
+      // have counted the attempt, and repeating it could lock the account.
+      // ELTE always signs in at one portal, whatever the host.
       for (final fallback in institute.Fallbacks) {
-        if (result != 0 || !lastLoginWasNetworkFailure || lastLoginRejected || lastLoginThrottled) break;
+        if (result != 0 || !lastLoginHostDown || ElteOuterLogin.isElteUrl(institute.URL) ||
+            watch.elapsed > const Duration(seconds: 60)) {
+          break;
+        }
         result = await validateLoginCredentialsUrl(fallback, username, password);
       }
       return result;
@@ -849,6 +859,7 @@ Future<http.Response?> _tryGet(Uri url) async {
     static Future<int> validateLoginCredentialsUrl(String rawUrl, String username, String password) async {
       lastLoginRejected = false;
       lastLoginThrottled = false;
+      lastLoginHostDown = false;
       if(username == 'DEMO' && password == 'DEMO'){
         await storage.DataCache.setIsDemoAccount(1);
         return 1;
@@ -972,6 +983,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       lastLoginWasNetworkFailure = false;
       lastLoginRejected = false;
       lastLoginDiagnostics = null;
+      http.Response? answer;
       try {
         final modernApiUrl = Uri.parse("$baseUrl/api/Account/Authenticate");
         final body = conv.jsonEncode({
@@ -988,6 +1000,7 @@ Future<http.Response?> _tryGet(Uri url) async {
         }
 
         final responseRaw = await _APIRequest.postRequestRaw(modernApiUrl, body, cookie: cookieHeader);
+        answer = responseRaw;
         final response = conv.jsonDecode(responseRaw.body);
 
         // Neptun explains itself in `notification`, which used to be dropped, so a
@@ -1044,6 +1057,9 @@ Future<http.Response?> _tryGet(Uri url) async {
         // Never reached the server, or it answered with something unparseable. That is
         // not the same as the credentials being wrong and must not be shown as such.
         lastLoginWasNetworkFailure = true;
+        lastLoginHostDown = answer == null
+            ? e is SocketException || e is HandshakeException
+            : InstituteFailover.isHostDown(answer.statusCode);
       }
       return 0; // HIBA
     }
