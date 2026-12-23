@@ -99,10 +99,11 @@ class LegacyNeptunClient {
     return false;
   }
 
-  Future<List<Term>> terms() async {
+  /// Null when the request failed, empty when there are no terms.
+  Future<List<Term>?> terms() async {
     final decoded = conv.json.decode(await _call(periodTermsPath, const {}));
     final list = decoded['PeriodTermsList'];
-    if (list is! List) return [];
+    if (list is! List) return null;
     return [for (final t in list) Term(t['Id'], t['TermName'])];
   }
 
@@ -118,6 +119,11 @@ class LegacyNeptunClient {
       'filter': {'TermID': 0},
       'TotalRowCount': -1,
     });
+    // No subjects yet is an answer; null means it could not be loaded.
+    if (body.isNotEmpty) {
+      final list = conv.json.decode(body)['MarkBookList'];
+      if (list is List && list.isEmpty) return const [];
+    }
     return parseMarkbook(body);
   }
 
@@ -155,7 +161,8 @@ class LegacyNeptunClient {
     final termList = await terms();
     // Nothing to list: a placeholder period would replace the cached ones and
     // cancel their reminders.
-    if (termList.isEmpty) return null;
+    if (termList == null) return null;
+    if (termList.isEmpty) return const [];
     final out = <PeriodEntry>[];
     var index = termList.length;
     for (final term in termList) {

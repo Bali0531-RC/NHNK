@@ -1422,6 +1422,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   /// claim there are no subjects, fees, periods or messages.
   bool _markbookFailed = false, _paymentsFailed = false, _periodsFailed = false, _mailsFailed = false;
 
+  /// A calendar-file login has no grades, fees or mail to load, so none of
+  /// those can fail.
+  static bool get _hasNeptunData => !(storage.DataCache.getHasICSFile() ?? false);
+
   /// An unreadable reply (a maintenance page, say) counts as a failed request.
   static Future<T?> _orNull<T>(Future<T?> request) async{
     try{
@@ -1437,7 +1441,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('MarkbookCacheTime');
 
     if(!hasCachedMarkbook && !storage.DataCache.getHasNetwork()){
-      _markbookFailed = true;
+      _markbookFailed = _hasNeptunData;
       return;
     }
 
@@ -1523,7 +1527,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('PaymentsCacheTime');
 
     if(!hasCachedPayments && !storage.DataCache.getHasNetwork()){
-      _paymentsFailed = true;
+      _paymentsFailed = _hasNeptunData;
       return;
     }
 
@@ -1570,7 +1574,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
     final cacheTime = await storage.getString('PeriodsCacheTime');
 
-    if(!hasCachedPeriods && !storage.DataCache.getHasNetwork()){
+    // The calendar-file period is built from the file, without a network.
+    if(!hasCachedPeriods && !storage.DataCache.getHasNetwork() && _hasNeptunData){
       _periodsFailed = true;
       return;
     }
@@ -1627,7 +1632,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('MailCacheTime');
 
     if(!hasCachedMails && !storage.DataCache.getHasNetwork() && !force){
-      _mailsFailed = true;
+      _mailsFailed = _hasNeptunData;
       return;
     }
 
