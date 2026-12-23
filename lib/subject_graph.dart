@@ -1028,9 +1028,17 @@ class SubjectGraphRepository {
 
     // Offline, or Neptun down: the markbook alone has no prerequisites or future
     // subjects, so the graph saved earlier is the better answer.
+    // Legacy accounts never get network rows here, so a saved graph only wins
+    // when it holds more than the markbook can rebuild.
     if (!fromNetwork) {
       final saved = await loadCached();
-      if (saved != null) return saved;
+      if (saved != null) {
+        final markbook = await SubjectGraphLoader.loadCachedMarkbookSubjects();
+        if (saved.subjects.length > markbook.length ||
+            saved.subjects.any((s) => s.prerequisites.isNotEmpty)) {
+          return saved;
+        }
+      }
     }
 
     // 3. Fallback to locally cached markbook subjects if offline or legacy Neptun API returned empty.
@@ -1131,7 +1139,8 @@ class SubjectGraphRepository {
       });
 
     if (resolvedSubjects.isNotEmpty) {
-      if (fromNetwork) await saveCache(resolvedSubjects, curriculumName: curriculumName);
+      // A modern account that got nothing back must not store the bare stub.
+      if (fromNetwork || !(storage.DataCache.getIsModernApi())) await saveCache(resolvedSubjects, curriculumName: curriculumName);
       return SubjectGraphResult(
         subjects: resolvedSubjects,
         syncedAt: DateTime.now(),

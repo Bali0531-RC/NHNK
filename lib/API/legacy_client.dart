@@ -115,10 +115,9 @@ class LegacyNeptunClient {
   /// Every term's periods. The newest term is numbered highest, as the UI expects.
   Future<List<PeriodEntry>> periods() async {
     final termList = await terms();
-    if (termList.isEmpty) {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      return [PeriodEntry('Hiba lépett fel!\nNincs term id.', now, now, 1)];
-    }
+    // Nothing to list: a placeholder period would replace the cached ones and
+    // cancel their reminders.
+    if (termList.isEmpty) return const [];
     final out = <PeriodEntry>[];
     var index = termList.length;
     for (final term in termList) {
