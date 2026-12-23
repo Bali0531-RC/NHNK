@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../study_week.dart';
 import 'package:nhnk/API/api_coms.dart';
 import 'package:nhnk/language.dart';
 import '../Misc/emojirich_text.dart';
@@ -72,7 +73,9 @@ class PaymentElementWidget extends StatelessWidget{
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final dueDate = DateTime.fromMillisecondsSinceEpoch(dueDateMs);
     final isNonTimed = dueDateMs <= 0;
-    final isMissed = !payout && dueDateMs < nowMs && !isNonTimed && !completed;
+    // The deadline day itself still counts.
+    final daysLate = StudyWeek.daysBetween(dueDate, DateTime.fromMillisecondsSinceEpoch(nowMs));
+    final isMissed = !payout && daysLate > 0 && !isNonTimed && !completed;
 
 
     final cardColor = isCancelled ? AppColors.getTheme().textColor.withValues(alpha: 0.55) :
@@ -199,7 +202,7 @@ class PaymentElementWidget extends StatelessWidget{
           ),
           const SizedBox(height: 5),
           !payout && !isNonTimed && !completed ? Text(
-            isMissed ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().paymentPage_PaymentMissedTime, [-(Duration(milliseconds: dueDateMs - nowMs).inDays + 1)]) : AppStrings.getStringWithParams(AppStrings.getLanguagePack().paymentPage_PaymentDeadlineTime, [Duration(milliseconds: dueDateMs - nowMs).inDays + 1]),
+            isMissed ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().paymentPage_PaymentMissedTime, [daysLate]) : AppStrings.getStringWithParams(AppStrings.getLanguagePack().paymentPage_PaymentDeadlineTime, [-daysLate]),
             style: TextStyle(
               color: isMissed ? AppColors.getTheme().errorRed.withValues(alpha: 0.8) : AppColors.getTheme().textColor.withValues(alpha: 0.5),
               fontWeight: FontWeight.w600,

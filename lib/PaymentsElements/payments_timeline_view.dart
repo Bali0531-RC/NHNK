@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../study_week.dart';
 import 'package:nhnk/API/api_coms.dart' show Generic;
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
@@ -133,7 +134,8 @@ class PaymentsTimelineView extends StatelessWidget {
   }
 
   Widget _item(TimelineItem i, dynamic theme) {
-    final overdue = i.isDue && i.date.isBefore(DateTime.now());
+    // The deadline day itself still counts.
+    final overdue = i.isDue && i.hasDeadline && StudyWeek.daysBetween(i.date, DateTime.now()) > 0;
     final color = i.isIncoming
         ? theme.secondary
         : (i.isDue ? theme.errorRed : theme.textColor);

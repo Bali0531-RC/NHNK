@@ -29,6 +29,9 @@ class TimelineItem {
   final TimelineKind kind;
   final String? term;
 
+  /// False when Neptun named no date and [date] is only a placeholder.
+  final bool hasDeadline;
+
   const TimelineItem({
     required this.id,
     required this.title,
@@ -36,6 +39,7 @@ class TimelineItem {
     required this.date,
     required this.kind,
     this.term,
+    this.hasDeadline = true,
   });
 
   bool get isIncoming => amount > 0;
@@ -72,6 +76,7 @@ class TimelineItem {
         title: comment,
         amount: -ammount,
         date: date,
+        hasDeadline: dueDateMs != 0,
         kind: completed ? TimelineKind.paidFee : TimelineKind.dueFee);
   }
 }
@@ -203,6 +208,7 @@ List<TimelineItem> parseItemsToBePayed(dynamic raw, {required DateTime now}) {
       title: title,
       amount: -amount.abs(),
       date: deadline ?? now,
+      hasDeadline: deadline != null,
       kind: TimelineKind.dueFee,
       // A cached Neptun web bundle calls this column "term" (unverified live).
       term: r['termName'] is String ? r['termName'] as String : (r['term'] is String ? r['term'] as String : null),
@@ -331,7 +337,7 @@ List<ReminderPlan> planReminders(Iterable<TimelineItem> items, DateTime now,
   if (!enabled) return const [];
   final plans = <ReminderPlan>[];
   for (final i in items) {
-    if (!i.isDue || i.amount >= 0) continue;
+    if (!i.isDue || !i.hasDeadline || i.amount >= 0) continue;
     final d = i.date;
     for (final before in reminderDaysBefore) {
       final when = DateTime(d.year, d.month, d.day - before, reminderHour);

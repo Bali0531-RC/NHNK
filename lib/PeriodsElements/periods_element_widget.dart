@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../study_week.dart';
 import 'package:nhnk/Misc/emojirich_text.dart';
 import 'package:nhnk/language.dart';
 import '../API/api_coms.dart';
@@ -65,10 +66,10 @@ class PeriodsElementWidget extends StatelessWidget{
             : (hu ? 'még nem kezdődött el' : 'not started yet');
 
     final countdown = expired
-        ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ExpiredDays, [-(Duration(milliseconds: endTime - now).inDays + 1) * (Duration(milliseconds: endTime - now).inDays == 0 ? -1 : 1)])
+        ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ExpiredDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(endTime - 1), DateTime.fromMillisecondsSinceEpoch(now))])
         : !isActive
-            ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_StartDays, [Duration(milliseconds: startTime - now).inDays + 1])
-            : AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ActiveDays, [Duration(milliseconds: endTime - now).inDays + 1]);
+            ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_StartDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(now), DateTime.fromMillisecondsSinceEpoch(startTime))])
+            : AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ActiveDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(now), DateTime.fromMillisecondsSinceEpoch(endTime - 1)) + 1]);
 
     return [
       state,
@@ -231,7 +232,7 @@ class PeriodsElementWidget extends StatelessWidget{
           ),
           const SizedBox(height: 8),
           Text(
-            expired ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ExpiredDays, [-(Duration(milliseconds: endTime - now).inDays + 1) * (Duration(milliseconds: endTime - now).inDays == 0 ? -1 : 1)]) : !isActive ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_StartDays, [Duration(milliseconds: startTime - now).inDays + 1]) : AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ActiveDays, [Duration(milliseconds: endTime - now).inDays + 1]),
+            expired ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ExpiredDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(endTime - 1), DateTime.fromMillisecondsSinceEpoch(now))]) : !isActive ? AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_StartDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(now), DateTime.fromMillisecondsSinceEpoch(startTime))]) : AppStrings.getStringWithParams(AppStrings.getLanguagePack().periodPage_ActiveDays, [StudyWeek.daysBetween(DateTime.fromMillisecondsSinceEpoch(now), DateTime.fromMillisecondsSinceEpoch(endTime - 1)) + 1]),
             style: TextStyle(
               color: AppColors.getTheme().textColor.withValues(alpha: 0.5),
               fontWeight: FontWeight.w600,
