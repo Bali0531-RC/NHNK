@@ -62,14 +62,19 @@ class DataCache{
     if (ics != null && ics.isNotEmpty && !AppPlatform.isWeb) {
       try { await File(ics).delete(); } catch (_) {}
     }
-    if (AppPlatform.isAndroid) {
-      try {
-        await _legacySecureChannel.invokeMethod<bool>('hardResetSecureStorage');
-      } catch (_) {}
-    }
+    // The hard reset deletes the Keystore keys under the running plugin, and what
+    // is written next (the saved accounts, the account switched to) is then lost
+    // at the next start. Only for a store that cannot even be emptied; a broken
+    // one is also caught by the health check at startup and by a failing write.
     try {
       await _secureStorage.deleteAll();
-    } catch (_) {}
+    } catch (_) {
+      if (AppPlatform.isAndroid) {
+        try {
+          await _legacySecureChannel.invokeMethod<bool>('hardResetSecureStorage');
+        } catch (_) {}
+      }
+    }
     _instance._password = null;
     _instance._accessToken = null;
     _instance._refreshToken = null;
