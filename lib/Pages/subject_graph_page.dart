@@ -20,7 +20,8 @@ class SubjectGraphPage extends StatefulWidget {
 
 class _SubjectGraphPageState extends State<SubjectGraphPage> {
   static const double _cardWidth = 176.0;
-  static const double _cardHeight = 88.0;
+  /// Grows with the system font size, so the code and two-line name still fit.
+  double get _cardHeight => 88.0 * (MediaQuery.textScalerOf(context).scale(12.5) / 12.5).clamp(1.0, 2.0);
   static const double _columnGap = 64.0;
   static const double _rowGap = 14.0;
   static const double _headerHeight = 42.0;
