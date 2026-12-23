@@ -647,6 +647,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final currentOffset = storage.DataCache.getUserWeekOffset()!;
     if(settingsUserWeekOffsetPrev != currentOffset){
       settingsUserWeekOffsetPrev = currentOffset;
+      // With nothing to refetch from, dropping the cached week would leave the
+      // timetable empty on the next offline start.
+      if(!_canLoadWeeks){
+        setState(() => weeksSinceStart = calcPassedWeeks());
+        return;
+      }
       Future.delayed(Duration.zero,() async{
         await storage.DataCache.setHasCachedCalendar(0);
         // Only class reminders depend on the week numbering, and the refresh below
@@ -1202,7 +1208,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   Future<void> stepCalendarBack() async{
-    if(!canStepCalendarBack){
+    // Checked before the offset moves: offline the arrows would drift away from
+    // the week on screen.
+    if(!canStepCalendarBack || !_canLoadWeeks){
       return;
     }
     currentWeekOffset--;
@@ -1210,7 +1218,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     await onCalendarRefresh(true);
   }
   Future<void> stepCalendarForward() async{
-    if(!canStepCalendarForward){
+    if(!canStepCalendarForward || !_canLoadWeeks){
       return;
     }
     currentWeekOffset++;
@@ -1218,7 +1226,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     await onCalendarRefresh(true);
   }
   Future<void> jumpToCurrentWeek() async{
-    if(currentWeekOffset == 1){
+    if(currentWeekOffset == 1 || !_canLoadWeeks){
       return;
     }
     currentWeekOffset = 1;
@@ -1228,6 +1236,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   // currentWeekOffset is 1 for the current week, so this allows a year either way.
   static const int minWeekOffset = -51;
   static const int maxWeekOffset = 53;
+  /// A calendar file is local, so those users can page without a network.
+  bool get _canLoadWeeks => storage.DataCache.getHasNetwork() || (storage.DataCache.getHasICSFile() ?? false);
   bool get canStepCalendarBack => currentWeekOffset > minWeekOffset;
   bool get canStepCalendarForward => currentWeekOffset < maxWeekOffset;
 
@@ -1549,6 +1559,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       if(currentMailPage == 1){
         await _loadMailsFromCache();
       }
+      else{
+        // The next scroll to the bottom has to ask for this page again.
+        currentMailPage--;
+      }
       return;
     }
 
@@ -1616,7 +1630,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   Future<void> onCalendarRefresh(bool isPaging) async{
-    if(!storage.DataCache.getHasNetwork() || _refreshing.contains(0)) return;
+    if(!_canLoadWeeks || _refreshing.contains(0)) return;
     _calendarTimer?.cancel();
     clearCalendar();
     setupCalendarController(false, true);
