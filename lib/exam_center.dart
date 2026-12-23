@@ -546,7 +546,7 @@ class ExamCenterApi {
       // Next term can be listed while this one's exam period is still running.
       if (chosen == null && (offered?.isEmpty ?? false) && (registered?.isEmpty ?? false)) {
         final previous = ExamCenterParser.newestTerm(
-            [for (final t in terms) if (t.id != term!.id) t]);
+            [for (final t in terms) if (t.id != term.id) t]);
         if (previous != null) {
           final olderOffered = await fetchOffered(previous.id);
           final olderRegistered = await fetchRegistered(previous.id);
