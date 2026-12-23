@@ -516,15 +516,18 @@ class _TrainingSwitcherSheetState extends State<TrainingSwitcherSheet> {
     setState(() => _switchingId = training.id);
 
     final ok = await widget.onSelect(training);
+    // Even if the sheet was swiped away meanwhile: the server has switched, and
+    // the home screen must not go on showing the old training.
+    if (ok && widget.onSuccess != null) {
+      if (mounted) setState(() => _switchingId = null);
+      widget.onSuccess!();
+      return;
+    }
     if (!mounted) return;
 
     if (ok) {
       setState(() => _switchingId = null);
-      if (widget.onSuccess != null) {
-        widget.onSuccess!();
-      } else {
-        nav.pop();
-      }
+      nav.pop();
       return;
     }
 

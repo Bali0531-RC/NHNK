@@ -311,6 +311,8 @@ class TrainingSwitcher {
       'PeriodsCacheTime',
       'UpcomingCacheTime',
       'UpcomingCacheEntries',
+      'ExamCenterCache_v1',
+      'OfferedGrades_cache',
       'HasCachedCalendar',
       'HasCachedMarkbook',
       'HasCachedPayments',

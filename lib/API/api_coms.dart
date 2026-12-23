@@ -2862,7 +2862,20 @@ class NeptunModernClient {
         if (fresh == null || fresh.isEmpty) return false;
         res = await _APIRequest.postRequestRaw(url, encoded, bearerToken: fresh, isRetry: true);
       }
-      return res.statusCode >= 200 && res.statusCode < 300;
+      return res.statusCode >= 200 && res.statusCode < 300 && !_isRefusalBody(res.body);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Neptun can say no inside a successful reply.
+  static bool _isRefusalBody(String body) {
+    try {
+      final decoded = conv.jsonDecode(body);
+      if (decoded is! Map) return false;
+      final data = decoded['data'];
+      return decoded['ErrorMessage'] != null || data == false ||
+          (data is Map && data['isSuccessful'] == false);
     } catch (_) {
       return false;
     }

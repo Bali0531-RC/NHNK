@@ -35,8 +35,14 @@ Future<void> onNotificationBackgroundResponse(NotificationResponse response) asy
     await storage.DataCache.loadData();
     if (await api.MailRequest.setMailRead(id)) {
       await MailAlerts.markCachedMailRead(id);
+      await _dismiss(response);
     }
   } catch (_) {}
+}
+
+Future<void> _dismiss(NotificationResponse response) async {
+  final notificationId = response.id;
+  if (notificationId != null) await FlutterLocalNotificationsPlugin().cancel(id: notificationId);
 }
 
 void _onForegroundNotificationResponse(NotificationResponse response) {
@@ -47,6 +53,7 @@ void _onForegroundNotificationResponse(NotificationResponse response) {
     try {
       if (await api.MailRequest.setMailRead(id)) {
         await MailAlerts.markCachedMailRead(id);
+        await _dismiss(response);
       }
     } catch (_) {}
   });
@@ -223,7 +230,8 @@ class AppNotifications {
               markMailReadAction,
               _markAsReadLabel(),
               showsUserInterface: false,
-              cancelNotification: true,
+              // Dismissed only once Neptun has accepted it.
+              cancelNotification: false,
             ),
           ];
 

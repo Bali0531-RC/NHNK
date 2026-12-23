@@ -911,6 +911,9 @@ class ExamWatches {
       // without this a freed seat was announced for an exam they had signed up for.
       final registered = await ExamCenterApi.fetchRegistered(termId);
       final subjects = ExamCenterParser.markRegistered(offered, registered ?? const []);
+      // The app may have added or removed a watch while this was fetching.
+      await (await SharedPreferences.getInstance()).reload();
+      watches = await load();
       final result = evaluate(watches, termId, subjects, at);
       for (final event in result.events) {
         final (title, body) = notificationText(event, hu: hu);
@@ -920,6 +923,8 @@ class ExamWatches {
       // Save after each term so a crash mid-loop cannot repeat a notification.
       await save(watches);
     }
+    await (await SharedPreferences.getInstance()).reload();
+    watches = await load();
     // Seat watches for past dates go even when nothing was fetched.
     final pruned = watches
         .where((w) => w.kind != ExamWatchKind.seat || w.examFrom == null || !w.examFrom!.isBefore(at))
