@@ -45,10 +45,15 @@ class ManualExam {
         'remindOneHourBefore': remindOneHourBefore,
       };
 
+  /// A hand-edited backup can hold a number DateTime rejects, which would then
+  /// throw on every start. Zero entries are filtered out.
+  static int _saneDate(int ms) =>
+      ms < DateTime.utc(2000).millisecondsSinceEpoch || ms > DateTime.utc(2100).millisecondsSinceEpoch ? 0 : ms;
+
   factory ManualExam.fromJson(Map<String, dynamic> json) => ManualExam(
         id: (json['id'] ?? '').toString(),
         title: (json['title'] ?? '').toString(),
-        dateMs: (json['dateMs'] as num?)?.toInt() ?? 0,
+        dateMs: _saneDate((json['dateMs'] as num?)?.toInt() ?? 0),
         notes: (json['notes'] ?? '').toString(),
         classInstanceId: json['classInstanceId'] as String?,
         subjectTitle: json['subjectTitle'] as String?,
