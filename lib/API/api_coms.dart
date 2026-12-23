@@ -2299,25 +2299,25 @@ class MarkbookRequest{
         int grade = 0;
         bool isCompleted = false;
 
-        if (decoded['data']['subjectResult'] != null) {
-          var result = decoded['data']['subjectResult'];
+        final result = decoded['data']['subjectResult'];
+        if (result != null) {
           isCompleted = result['passed'] ?? false;
 
           // Ha van konkrét számes jegy (pl. 3)
           if (result['resultValue'] != null) {
-            grade = result['resultValue'];
+            grade = (result['resultValue'] as num).round();
           }
           // Ha csak szöveg van (pl. "Megfelelt", "Jeles")
           else if (result['resultName'] != null) {
             grade = parseTextToGrade(result['resultName']);
           }
         }
-        // Ha nincs subjectResult, de a statusText azt mondja "Teljesített"
-        else if (decoded['data']['subjectStatus'] != null) {
-          if (decoded['data']['subjectStatus']['statusText'] == 'Teljesített') {
-            isCompleted = true;
-            grade = 0; // Pass/fail completion: checkmark without inflating numeric GPA
-          }
+        // Recognised subjects can carry an empty subjectResult, so the status is
+        // consulted whenever the result itself says nothing.
+        // Pass/fail completion: a checkmark without inflating the numeric average.
+        if (!isCompleted && grade == 0 &&
+            decoded['data']['subjectStatus']?['statusText'] == 'Teljesített') {
+          isCompleted = true;
         }
 
         return Subject(isCompleted, credit, subjectName, 0, grade, 0,
