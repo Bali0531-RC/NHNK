@@ -218,7 +218,8 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
   bool _paintRed = false;
 
   Timer? _loadingTimer;
-  DateTime? _cooldownUntil;
+  // Static, so that leaving the page and coming back does not reset them.
+  static DateTime? _cooldownUntil;
   Timer? _cooldownTimer;
 
   int get _cooldownRemaining {
@@ -251,6 +252,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
   @override
   void initState() {
     super.initState();
+    if (_cooldownRemaining > 0) _startCooldown(_cooldownRemaining);
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarIconBrightness: AppColors.isDarktheme() ? Brightness.light : Brightness.dark,
       systemNavigationBarColor: AppColors.getTheme().rootBackground, // navigation bar color
@@ -419,6 +421,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
         if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
           await storage.DataCache.setInstituteUrl(selected.URL);
         }
+        _failedAttempts = 0;
         await storage.DataCache.setHasLogin(1);
         await AccountStore.adoptParked();
         BiometricLock.markSessionUnlocked();
@@ -455,8 +458,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
               await storage.DataCache.setHasLogin(1);
               await AccountStore.adoptParked();
               BiometricLock.markSessionUnlocked();
+              _failedAttempts = 0;
               return true;
             }
+            _failedAttempts++;
             Fluttertoast.showToast(
               msg: api.InstitutesRequest.lastLoginThrottled
                   ? (AppStrings.getCurrentLangCode() == 'hu'
@@ -481,7 +486,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
           );
           return;
         }
-        // Cancelled without a valid code: let the user try the login again.
+        // Cancelled without a valid code: let the user try the login again, after
+        // a pause if the codes were refused.
+        final pause = PageDTO.loginCooldownSeconds(_failedAttempts);
+        if (pause > 0) _startCooldown(pause);
         setState(() {
           _isLoading = false;
           _canProceed = _password.isNotEmpty && _username.isNotEmpty;
@@ -569,7 +577,9 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
   bool _shouldShowSnackbar = false;
 
   /// Counted so the app can warn before Neptun locks the account, rather than after.
-  int _failedAttempts = 0;
+  static final Map<String, int> _failures = {};
+  int get _failedAttempts => _failures[_username.trim().toUpperCase()] ?? 0;
+  set _failedAttempts(int n) => _failures[_username.trim().toUpperCase()] = n;
 
   void _showSnackbar(String text, int displayDurationSec){
     if(!mounted){

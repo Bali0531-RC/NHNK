@@ -331,7 +331,10 @@ Future<bool> showTwoFactorPopup(
     builder: (ctx) => TwoFactorPrompt(
       onSubmit: (answer) async {
         final ok = await onSubmit(answer);
-        if (ok && ctx.mounted) Navigator.pop(ctx, true);
+        // While Neptun is blocking, every further code only extends the block.
+        if ((ok || api.InstitutesRequest.lastLoginThrottled) && ctx.mounted) {
+          Navigator.pop(ctx, ok);
+        }
       },
       onCancel: () => Navigator.pop(ctx, false),
     ),

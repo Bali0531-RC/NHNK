@@ -9,6 +9,7 @@ import '../API/neptun_extras_api.dart';
 import '../API/totp.dart';
 import '../background_worker.dart';
 import '../biometric_lock.dart';
+import '../manual_exams.dart';
 import '../class_silence.dart';
 import '../API/neptun_feed.dart';
 import '../colors.dart';
@@ -333,9 +334,14 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                         final ok = await LocalBackupService.exportToFile(
                           _t('NHNK mentés exportálása', 'Export NHNK backup'),
                         );
+                        final skipped = LocalBackupService.lastSkippedPhotos;
                         Fluttertoast.showToast(
+                          toastLength: skipped > 0 ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT,
                           msg: ok
-                              ? _t('Biztonsági mentés elkészült!', 'Backup exported!')
+                              ? (skipped > 0
+                                  ? _t('Mentés elkészült, de $skipped túl nagy fotó kimaradt!',
+                                      'Backup exported, but $skipped photos were too large and are not in it!')
+                                  : _t('Biztonsági mentés elkészült!', 'Backup exported!'))
                               : _t('Exportálás megszakítva.', 'Export cancelled.'),
                         );
                       },
@@ -361,6 +367,9 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                           );
                           return;
                         }
+                        await ManualExams.load();
+                        if (!mounted) return;
+                        final currentExams = ManualExams.items.length;
                         final confirmed = await showDialog<bool>(
                           context: context,
                           builder: (dlgCtx) => AlertDialog(
@@ -371,8 +380,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                             ),
                             content: Text(
                               _t(
-                                'Visszaállítandó adatok:\n• ${payload.manualExams.length} saját ZH (${payload.photoPayloads.length} fotó)\n• ${payload.classEndOverrides.length} egyéni óravég\n• ${payload.hiddenTitles.length} elrejtett óra\n• ${payload.preferences.length} beállítás',
-                                'Data to restore:\n• ${payload.manualExams.length} manual ZHs (${payload.photoPayloads.length} photos)\n• ${payload.classEndOverrides.length} custom end times\n• ${payload.hiddenTitles.length} hidden classes\n• ${payload.preferences.length} settings',
+                                'Visszaállítandó adatok:\n• ${payload.manualExams.length} saját ZH (${payload.photoPayloads.length} fotó)\n• ${payload.classEndOverrides.length} egyéni óravég\n• ${payload.hiddenTitles.length} elrejtett óra\n• ${payload.preferences.length} beállítás\n\nA mostani saját ZH-id ($currentExams), óravégeid és elrejtett óráid lecserélődnek.',
+                                'Data to restore:\n• ${payload.manualExams.length} manual ZHs (${payload.photoPayloads.length} photos)\n• ${payload.classEndOverrides.length} custom end times\n• ${payload.hiddenTitles.length} hidden classes\n• ${payload.preferences.length} settings\n\nYour current manual ZHs ($currentExams), end times and hidden classes will be replaced.',
                               ),
                               style: TextStyle(color: theme.textColor.withValues(alpha: 0.8), fontSize: 13),
                             ),
@@ -390,7 +399,19 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                           ),
                         );
                         if (confirmed == true) {
-                          await LocalBackupService.applyBackup(payload);
+                          // Turning the app lock off needs the same proof as its switch.
+                          if (DataCache.getBiometricLockEnabled() &&
+                              payload.preferences['SETTING_BiometricLock'] == 0 &&
+                              !await BiometricLock.authenticate()) {
+                            payload.preferences.remove('SETTING_BiometricLock');
+                          }
+                          try {
+                            await LocalBackupService.applyBackup(payload);
+                          } catch (_) {
+                            Fluttertoast.showToast(
+                                msg: _t('A visszaállítás nem sikerült.', 'The restore failed.'));
+                            return;
+                          }
                           if (!mounted) return;
                           AppColors.setUserTheme(context);
                           HomePageState.refreshTabs();

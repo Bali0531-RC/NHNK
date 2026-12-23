@@ -62,6 +62,9 @@ class LocalBackupService {
   static const String appIdentifier = 'NHNK';
   static const int maxPhotoBytes = 8 * 1024 * 1024;
 
+  /// Photos the last export had to leave out, so the user can be told.
+  static int lastSkippedPhotos = 0;
+
   static const _forbiddenCredentialKeys = {
     'Password',
     'AccessToken',
@@ -205,6 +208,9 @@ class LocalBackupService {
 
     final exams = ManualExams.items;
     final photoPayloads = <String, String>{};
+    lastSkippedPhotos = 0;
+    // A file over the import limit could be written but never restored.
+    var photoBudget = maxBackupBytes - 4 * 1024 * 1024;
     if (!AppPlatform.isWeb) {
       for (final exam in exams) {
         for (final path in exam.photoPaths) {
@@ -214,7 +220,12 @@ class LocalBackupService {
             final f = File(path);
             if (!await f.exists()) continue;
             final bytes = await f.readAsBytes();
-            if (bytes.length > maxPhotoBytes) continue;
+            final encoded = (bytes.length + 2) ~/ 3 * 4;
+            if (bytes.length > maxPhotoBytes || encoded > photoBudget) {
+              lastSkippedPhotos++;
+              continue;
+            }
+            photoBudget -= encoded;
             photoPayloads[name] = base64Encode(bytes);
           } catch (_) {}
         }
@@ -530,7 +541,12 @@ class LocalBackupService {
     if (file == null || file.path == null || file.path!.isEmpty) return null;
     final source = File(file.path!);
     if (await source.length() > maxBackupBytes) return null;
-    final raw = await source.readAsString();
+    final String raw;
+    try {
+      raw = await source.readAsString();
+    } catch (_) {
+      return null; // not a text file, such as a photo picked by mistake
+    }
     if (raw.isEmpty) return null;
     return parseBackupJson(raw);
   }
