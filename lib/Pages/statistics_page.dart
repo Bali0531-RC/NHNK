@@ -1,3 +1,4 @@
+import '../Misc/whole_words.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -284,8 +285,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
             Text(value,
                 style: TextStyle(color: colour, fontWeight: FontWeight.w900, fontSize: 26)),
             const SizedBox(height: 4),
-            Text(label,
-                textAlign: TextAlign.center,
+            WholeWords(label,
+                alignment: WrapAlignment.center,
                 style: TextStyle(
                     color: theme.textColor.withValues(alpha: 0.55), fontSize: 11.5)),
           ],

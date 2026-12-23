@@ -1,3 +1,4 @@
+import '../Misc/whole_words.dart';
 import 'class_text.dart';
 import 'dart:async';
 import '../storage.dart' as storage;
@@ -297,7 +298,7 @@ class TimetableElementWidget extends StatelessWidget {
                 mainAxisSize: MainAxisSize.max,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  WholeWords(
                     title,
                     style: TextStyle(
                       color: AppColors.getTheme().textColor,

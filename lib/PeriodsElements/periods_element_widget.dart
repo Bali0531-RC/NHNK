@@ -1,3 +1,4 @@
+import '../Misc/whole_words.dart';
 import 'package:flutter/material.dart';
 import '../study_week.dart';
 import 'package:nhnk/Misc/emojirich_text.dart';
@@ -149,14 +150,14 @@ class PeriodsElementWidget extends StatelessWidget{
                         ),
                         textAlign: TextAlign.center,
                       ),
-                      Text(
+                      WholeWords(
                         formattedStartTime,
                         style: TextStyle(
                           color: AppColors.getTheme().onPrimaryContainer,
                           fontWeight: FontWeight.w700,
                           fontSize: 14.0 * fontScale,
                         ),
-                        textAlign: TextAlign.center,
+                        alignment: WrapAlignment.center,
                       )
                     ],
                   )
@@ -177,14 +178,14 @@ class PeriodsElementWidget extends StatelessWidget{
                       ),
                       textAlign: TextAlign.center,
                     ),
-                    Text(
+                    WholeWords(
                       formattedEndTime,
                       style: TextStyle(
                         color: AppColors.getTheme().onPrimaryContainer,
                         fontWeight: FontWeight.w700,
                         fontSize: 14.0 * fontScale,
                       ),
-                      textAlign: TextAlign.center,
+                      alignment: WrapAlignment.center,
                     )
                   ],
                 ),

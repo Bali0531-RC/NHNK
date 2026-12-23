@@ -1,3 +1,4 @@
+import '../../Misc/whole_words.dart';
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
@@ -270,7 +271,7 @@ class _AverageTiles extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            WholeWords(label, alignment: WrapAlignment.center,
                 style: TextStyle(color: AppColors.mutedText(0.6), fontSize: 12, fontWeight: FontWeight.w500)),
             const SizedBox(height: 4),
             FittedBox(
