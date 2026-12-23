@@ -45,10 +45,9 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
     if (!_isDemo) {
       final cached = await ExamCenterApi.readCache();
       if (cached != null && mounted) {
-        setState(() {
-          _data = cached;
-          _termId = cached.termId;
-        });
+        // The term is not taken from the cache: only the dropdown pins one,
+        // otherwise a new semester would never show up.
+        setState(() => _data = cached);
       }
     }
     await _load();

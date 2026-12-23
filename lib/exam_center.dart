@@ -535,9 +535,17 @@ class ExamCenterApi {
         fetchRegistered(term.id),
         getData('ExamOverview/GetAvailableExamsCount').catchError((_) => null),
       ]);
-      final offered = results[0] as List<ExamSubject>?;
-      final registered = results[1] as List<RegisteredExam>?;
+      var offered = results[0] as List<ExamSubject>?;
+      var registered = results[1] as List<RegisteredExam>?;
       if (offered == null && registered == null) return cached;
+
+      // One failed request must not read as "nothing registered", and must not
+      // replace a good cache with that.
+      final complete = offered != null && registered != null;
+      if (cached != null && cached.termId == term.id) {
+        offered ??= cached.subjects;
+        registered ??= cached.registered;
+      }
 
       final data = ExamCenterData(
         terms: terms,
@@ -547,8 +555,10 @@ class ExamCenterApi {
         overview: ExamOverview.tryParse(results[2]),
         fetchedAt: now ?? DateTime.now(),
       );
-      await writeCache(data);
-      await ExamWatches.refreshSnapshots(term.id, data.subjects, now: now);
+      if (complete) {
+        await writeCache(data);
+        await ExamWatches.refreshSnapshots(term.id, data.subjects, now: now);
+      }
       return data;
     } catch (error) {
       debug.log('Exam center fetch failed (${error.runtimeType})');
