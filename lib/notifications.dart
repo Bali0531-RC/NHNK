@@ -32,7 +32,7 @@ Future<void> onNotificationBackgroundResponse(NotificationResponse response) asy
   try {
     api.InstitutesRequest.isBackgroundIsolate = true;
     await installBundledIntermediateCerts();
-    await storage.DataCache.loadData();
+    await storage.DataCache.reloadData();
     if (await api.MailRequest.setMailRead(id)) {
       await MailAlerts.markCachedMailRead(id);
       await _dismiss(response);

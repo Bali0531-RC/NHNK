@@ -154,6 +154,17 @@ class DataCache{
 
   static Future<void> loadData() async{return _instance._loadData();}
 
+  /// [loadData] for an isolate that outlives one action. The plugin keeps the one
+  /// behind notification buttons alive, so without this it goes on with the account,
+  /// password and tokens of its first run.
+  static Future<void> reloadData() async{
+    await (await SharedPreferences.getInstance()).reload();
+    _secureRead = null;
+    await _instance._loadData();
+    // Waited for, so that no old token is used meanwhile.
+    await secureValues();
+  }
+
   Future<void> _loadData() async{
     _username = await getString('Username');
     _instituteUrl = await getString('URL');
