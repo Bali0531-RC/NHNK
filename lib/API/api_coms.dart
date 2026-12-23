@@ -1388,7 +1388,12 @@ class CalendarRequest {
     final List<CalendarEntry> out = [];
     String? start, end, location, summary;
 
-    for (var raw in ics.split(RegExp(r'\r?\n'))) {
+    // RFC 5545 folds long lines; a continuation starts with a space or a tab.
+    final unfolded = ics.replaceAll(RegExp(r'\r?\n[ \t]'), '');
+    String unescape(String v) => v.replaceAllMapped(RegExp(r'\\([\\;,nN])'),
+        (m) => m.group(1)!.toLowerCase() == 'n' ? ' ' : m.group(1)!);
+
+    for (var raw in unfolded.split(RegExp(r'\r?\n'))) {
       final line = raw.trim();
       if (line == 'BEGIN:VEVENT') {
         start = end = location = summary = null;
@@ -1431,9 +1436,9 @@ class CalendarRequest {
       } else if (line.startsWith('DTEND')) {
         end = line.substring(line.indexOf(':') + 1);
       } else if (line.startsWith('LOCATION:')) {
-        location = line.substring(9).trim();
+        location = unescape(line.substring(9)).trim();
       } else if (line.startsWith('SUMMARY:')) {
-        summary = line.substring(8).trim();
+        summary = unescape(line.substring(8)).trim();
       }
     }
     return out;
