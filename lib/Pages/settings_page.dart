@@ -941,7 +941,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     onPressed: () { AppHaptics.lightImpact(); HomePageState.settingsUserWeekOffsetAdd(-1); setState((){}); },
                   ),
                   Expanded(
-                    child: Text(HomePageState.getUserWeekOffsetTextController().text.isEmpty ? _t("Autom.", "Auto") : HomePageState.getUserWeekOffsetTextController().text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold)),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(HomePageState.getUserWeekOffsetTextController().text.isEmpty ? _t("Autom.", "Auto") : HomePageState.getUserWeekOffsetTextController().text, maxLines: 1, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold))),
                   ),
                   IconButton(
                     icon: Icon(Icons.add, color: AppColors.getTheme().textColor, size: 18),

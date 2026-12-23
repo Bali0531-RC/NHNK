@@ -74,9 +74,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
             unselectedLabelColor: AppColors.mutedText(0.55),
             indicatorColor: theme.secondary,
             tabs: [
-              Tab(text: _t('Hivatalos (${_official.length})', 'Official (${_official.length})')),
-              Tab(text: _t('Feltöltött (${_uploaded.length})', 'Uploaded (${_uploaded.length})')),
-              Tab(text: 'TR (${_tr.length})'),
+              _fitTab(_t('Hivatalos (${_official.length})', 'Official (${_official.length})')),
+              _fitTab(_t('Feltöltött (${_uploaded.length})', 'Uploaded (${_uploaded.length})')),
+              _fitTab('TR (${_tr.length})'),
             ],
           ),
         ),
@@ -109,3 +109,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
   }
 }
+
+/// Keeps the count visible with a large system font.
+Widget _fitTab(String label) =>
+    Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)));

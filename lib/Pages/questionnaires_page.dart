@@ -71,8 +71,8 @@ class _QuestionnairesPageState extends State<QuestionnairesPage> {
             unselectedLabelColor: AppColors.mutedText(0.55),
             indicatorColor: theme.secondary,
             tabs: [
-              Tab(text: _t('Kitöltendő (${_open.length})', 'To fill (${_open.length})')),
-              Tab(text: _t('Kitöltött (${_finished.length})', 'Filled (${_finished.length})')),
+              _fitTab(_t('Kitöltendő (${_open.length})', 'To fill (${_open.length})')),
+              _fitTab(_t('Kitöltött (${_finished.length})', 'Filled (${_finished.length})')),
             ],
           ),
         ),
@@ -98,3 +98,7 @@ class _QuestionnairesPageState extends State<QuestionnairesPage> {
     );
   }
 }
+
+/// Keeps the count visible with a large system font.
+Widget _fitTab(String label) =>
+    Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)));

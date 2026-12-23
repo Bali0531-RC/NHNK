@@ -96,8 +96,8 @@ class _RequestsPageState extends State<RequestsPage> {
             unselectedLabelColor: AppColors.mutedText(0.55),
             indicatorColor: theme.secondary,
             tabs: [
-              Tab(text: _t('Elérhető (${_templates.length})', 'Templates (${_templates.length})')),
-              Tab(text: _t('Leadott (${_submitted.length})', 'Submitted (${_submitted.length})')),
+              _fitTab(_t('Elérhető (${_templates.length})', 'Templates (${_templates.length})')),
+              _fitTab(_t('Leadott (${_submitted.length})', 'Submitted (${_submitted.length})')),
             ],
           ),
         ),
@@ -123,3 +123,7 @@ class _RequestsPageState extends State<RequestsPage> {
     );
   }
 }
+
+/// Keeps the count visible with a large system font.
+Widget _fitTab(String label) =>
+    Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)));
