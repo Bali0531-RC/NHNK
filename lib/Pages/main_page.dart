@@ -1024,7 +1024,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     calendarTabs.add(Tab(
       height: 52,
       child: Semantics(
-        label: '$name, ${date.month}. ${date.day}.',
+        label: '$name, ${date.month}. ${date.day}.'
+            '${isToday ? (AppStrings.getCurrentLangCode() == 'hu' ? ', ma' : ', today') : ''}'
+            '${isEmptyDay ? (AppStrings.getCurrentLangCode() == 'hu' ? ', nincs óra' : ', no classes') : ''}',
         excludeSemantics: true,
         child: Opacity(
           opacity: isEmptyDay ? .45 : 1,

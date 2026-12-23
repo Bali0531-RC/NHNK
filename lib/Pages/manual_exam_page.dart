@@ -221,6 +221,7 @@ class _ManualExamPageState extends State<ManualExamPage> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
+          tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Vissza' : 'Back',
           icon: Icon(Icons.arrow_back_rounded, color: theme.textColor),
           onPressed: () {
             AppHaptics.lightImpact();

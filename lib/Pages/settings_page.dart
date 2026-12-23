@@ -476,6 +476,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
+          tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Vissza' : 'Back',
           icon: Icon(Icons.arrow_back_rounded, color: AppColors.getTheme().textColor),
           onPressed: () {
             AppHaptics.lightImpact();
@@ -940,6 +941,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Hét eltolás csökkentése' : 'Decrease week offset',
                     icon: Icon(Icons.remove, color: AppColors.getTheme().textColor, size: 18),
                     onPressed: () { AppHaptics.lightImpact(); HomePageState.settingsUserWeekOffsetAdd(-1); setState((){}); },
                   ),
@@ -947,6 +949,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     child: FittedBox(fit: BoxFit.scaleDown, child: Text(HomePageState.getUserWeekOffsetTextController().text.isEmpty ? _t("Autom.", "Auto") : HomePageState.getUserWeekOffsetTextController().text, maxLines: 1, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold))),
                   ),
                   IconButton(
+                    tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Hét eltolás növelése' : 'Increase week offset',
                     icon: Icon(Icons.add, color: AppColors.getTheme().textColor, size: 18),
                     onPressed: () { AppHaptics.lightImpact(); HomePageState.settingsUserWeekOffsetAdd(1); setState((){}); },
                   ),

@@ -4,6 +4,7 @@ import '../colors.dart';
 import '../haptics.dart';
 import '../Widgets/glass_surface.dart';
 import '../Misc/emojirich_text.dart';
+import '../language.dart';
 
 class TopNavigatorWidget extends StatelessWidget{
   final HomePageState homePage;
@@ -64,6 +65,7 @@ class TopNavigatorWidget extends StatelessWidget{
                 Container(
                   margin: const EdgeInsets.fromLTRB(10, 0, 18, 6),
                   child: IconButton(
+                    tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Menü megnyitása' : 'Open menu',
                     onPressed: (){
                       AppHaptics.lightImpact();
                       // EZ  MEG AZ ÚJ side menu!

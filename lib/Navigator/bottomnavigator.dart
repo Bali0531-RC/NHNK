@@ -116,7 +116,10 @@ class BottomNavigatorWidget extends StatelessWidget {
             color: homePage.currentView == index ? AppColors.getTheme().primary : Colors.transparent
           )
       ),
-      child: IconButton(
+      child: Semantics(
+        selected: homePage.currentView == index,
+        child: IconButton(
+        tooltip: _getNameOfMenu(index),
         onPressed: (){
           homePage.switchView(index);
           AppHaptics.lightImpact();
@@ -134,6 +137,7 @@ class BottomNavigatorWidget extends StatelessWidget {
           AppColors.getTheme().onPrimaryContainer.withValues(alpha: .3),
           size: 28,
         ),
+      ),
       ),
     );
   }

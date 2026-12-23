@@ -526,6 +526,7 @@ class WeekoffseterElementWidget extends StatelessWidget{
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     IconButton(
+                      tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Előző hét' : 'Previous week',
                       onPressed: !homePage.canStepCalendarBack || !canDoPaging ? null : onBackPressed,
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
@@ -545,6 +546,7 @@ class WeekoffseterElementWidget extends StatelessWidget{
                               if(canReturnHome) ...[
                                 Icon(
                                   Icons.home_rounded,
+                                  semanticLabel: AppStrings.getCurrentLangCode() == 'hu' ? 'Ugrás az aktuális hétre' : 'Go to current week',
                                   size: 15.0,
                                   color: AppColors.getTheme().textColor.withValues(alpha: .55),
                                 ),
@@ -568,6 +570,7 @@ class WeekoffseterElementWidget extends StatelessWidget{
                       ),
                     ),
                     IconButton(
+                        tooltip: AppStrings.getCurrentLangCode() == 'hu' ? 'Következő hét' : 'Next week',
                         onPressed: !homePage.canStepCalendarForward || !canDoPaging ? null : onForwardPressed,
                         icon: const Icon(Icons.arrow_forward_rounded)
                     ),

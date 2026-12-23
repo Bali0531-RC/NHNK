@@ -158,7 +158,14 @@ class MarkbookElementWidget extends StatelessWidget{
               ),
 
               // Jobb oldali rész: Érdemjegy vagy bukás ikon, és a szellemjegy gombja
-              GestureDetector(
+              Semantics(
+                button: _canGhost,
+                label: !_canGhost
+                    ? null
+                    : ghostGrade == -1
+                        ? (AppStrings.getCurrentLangCode() == 'hu' ? 'Szellemjegy beállítása' : 'Set ghost grade')
+                        : (AppStrings.getCurrentLangCode() == 'hu' ? 'Szellemjegy módosítása' : 'Change ghost grade'),
+                child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _canGhost ? () => _openGhostPopup(context) : () => _openDetails(context),
                 child: Row(
@@ -221,6 +228,7 @@ class MarkbookElementWidget extends StatelessWidget{
               ),
                   ],
                 ),
+              ),
               ),
             ],
           ),
