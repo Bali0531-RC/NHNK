@@ -1618,8 +1618,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         await _loadMailsFromCache();
       }
       else{
-        // The next scroll to the bottom has to ask for this page again.
+        // The next scroll to the bottom has to ask for this page again, unless
+        // the server answered that there is nothing older.
         currentMailPage--;
+        if(request != null) totalMailCount = mailEntries.length;
       }
       return;
     }

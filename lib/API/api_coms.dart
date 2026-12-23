@@ -3098,7 +3098,7 @@ class MailRequest{
         return modernMails;
       } catch (e) {
         debug.log("Hiba a modern üzenetek lekérésekor: $e");
-        return [];
+        return null; // not an empty page: that one ends the paging
       }
     }
 
