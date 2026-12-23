@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:nhnk/API/api_coms.dart';
 import '../local_file_actions.dart';
@@ -19,27 +20,36 @@ class ICSCalendar{
   }
 
   static bool _streamingIcs = false;
-  static void icsStream(Stream<List<int>> stream, {bool? firstLine}){
+  static void icsStream(Stream<List<int>> stream){
     _streamingIcs = true;
     final converter = ICSStreamConverter();
     stream.transform(utf8.decoder).transform(new LineSplitter()).listen(cancelOnError: false, onError: (_){}, onDone: (){
       _streamingIcs = false;
-    }, firstLine != null && firstLine ? converter.takeLineFirstEvent : converter.takeLine);
+    }, converter.takeLine);
   }
 
   static int _cachedFirstMs = 0;
+  /// Reads the file into a list of its own: the shared one may be on screen, or
+  /// still loading.
   static Future<int> getFirstEventStartMs()async{
     if(_cachedFirstMs != 0){
       return _cachedFirstMs;
     }
-    await IcsImportHelper.streamIcsFileContent((stream){
-      icsStream(stream, firstLine: true);
-    }).whenComplete((){
-      if(ICSStreamConverter.calendarEntries.isNotEmpty){
-        _cachedFirstMs = ICSStreamConverter.calendarEntries[0].startEpoch;
-      }
+    final entries = <CalendarEntry>[];
+    final done = Completer<void>();
+    final converter = ICSStreamConverter(into: entries);
+    final opened = await IcsImportHelper.streamIcsFileContent((stream){
+      stream.transform(utf8.decoder).transform(const LineSplitter()).listen(
+          converter.takeLine, onError: (_){}, onDone: done.complete, cancelOnError: false);
     });
-    ICSStreamConverter.calendarEntries.clear();
+    if(opened){
+      await done.future;
+    }
+    for(final entry in entries){
+      if(_cachedFirstMs == 0 || entry.startEpoch < _cachedFirstMs){
+        _cachedFirstMs = entry.startEpoch;
+      }
+    }
     return _cachedFirstMs;
   }
 
@@ -59,6 +69,9 @@ class ICSCalendar{
 class ICSStreamConverter{
   static List<CalendarEntry> calendarEntries = [];
 
+  ICSStreamConverter({List<CalendarEntry>? into}) : _into = into ?? calendarEntries;
+
+  final List<CalendarEntry> _into;
   List<String> _buffer = ['', '', '', ''];
   bool _isReading = false;
 
@@ -81,7 +94,7 @@ class ICSStreamConverter{
       final finish = DateTime.tryParse(_buffer[1].trim());
       // One unreadable event must not stop the rest of the file from loading.
       if(start != null && finish != null){
-        calendarEntries.add(CalendarEntry(start.millisecondsSinceEpoch.toString(), finish.millisecondsSinceEpoch.toString(), _buffer[2], RegExp(r'^[^\(]+').firstMatch(_buffer[3])?.group(0) ?? 'ERROR', false));
+        _into.add(CalendarEntry(start.millisecondsSinceEpoch.toString(), finish.millisecondsSinceEpoch.toString(), _buffer[2], RegExp(r'^[^\(]+').firstMatch(_buffer[3])?.group(0) ?? 'ERROR', false));
       }
       _buffer.clear();
       _buffer.addAll(['', '', '', '']);
@@ -99,12 +112,5 @@ class ICSStreamConverter{
         return;
       }
     }
-  }
-
-  void takeLineFirstEvent(String line){
-    if(calendarEntries.isNotEmpty){
-      return;
-    }
-    takeLine(line);
   }
 }
