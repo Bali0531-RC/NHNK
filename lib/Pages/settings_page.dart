@@ -932,7 +932,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           ListTile(
             title: Text(AppStrings.getLanguagePack().popup_case1_settingOption7_WeekOffset, style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.w600)),
             trailing: Container(
-              width: 120,
+              // Wider with a large system font, or the value between the buttons is unreadable.
+              width: 120 * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.4),
               decoration: BoxDecoration(color: AppColors.getTheme().textColor.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(AppRadius.medium)),
               child: Row(
                 children: [
