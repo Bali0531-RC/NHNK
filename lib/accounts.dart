@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -33,6 +34,12 @@ class SavedAccount {
   final String? sessionCookie;
   final String? deviceCookie;
 
+  /// What keeps the app from retrying a login Neptun refused. Parked with the
+  /// account, or a switch away and back would clear it.
+  final bool credentialsRejected;
+  final int loginBackoffUntil;
+  final int totpRefusals;
+
   const SavedAccount({
     required this.username,
     required this.password,
@@ -44,6 +51,9 @@ class SavedAccount {
     this.refreshToken,
     this.sessionCookie,
     this.deviceCookie,
+    this.credentialsRejected = false,
+    this.loginBackoffUntil = 0,
+    this.totpRefusals = 0,
   });
 
   /// One account per Neptun code and server.
@@ -87,6 +97,9 @@ class SavedAccount {
         'instituteUrl': instituteUrl,
         'fallbackUrls': fallbackUrls,
         'isModernApi': isModernApi,
+        if (credentialsRejected) 'credentialsRejected': true,
+        if (loginBackoffUntil > 0) 'loginBackoffUntil': loginBackoffUntil,
+        if (totpRefusals > 0) 'totpRefusals': totpRefusals,
         for (final e in {
           'totpSecret': totpSecret,
           'accessToken': accessToken,
@@ -117,6 +130,9 @@ class SavedAccount {
       refreshToken: optional('refreshToken'),
       sessionCookie: optional('sessionCookie'),
       deviceCookie: optional('deviceCookie'),
+      credentialsRejected: raw['credentialsRejected'] == true,
+      loginBackoffUntil: raw['loginBackoffUntil'] is int ? raw['loginBackoffUntil'] as int : 0,
+      totpRefusals: raw['totpRefusals'] is int ? raw['totpRefusals'] as int : 0,
     );
   }
 }
@@ -169,6 +185,9 @@ class AccountStore {
       refreshToken: await storage.DataCache.getRefreshToken(),
       sessionCookie: await storage.DataCache.getSessionCookie(),
       deviceCookie: await storage.DataCache.getDeviceCookie(username),
+      credentialsRejected: storage.DataCache.getCredentialsRejected(),
+      loginBackoffUntil: storage.DataCache.getLoginBackoffUntil(),
+      totpRefusals: storage.DataCache.getTotpRefusals(),
     );
   }
 
@@ -341,6 +360,10 @@ class AccountStore {
     if (target.refreshToken != null) await storage.DataCache.setRefreshToken(target.refreshToken);
     if (target.sessionCookie != null) await storage.DataCache.setSessionCookie(target.sessionCookie);
     if (target.deviceCookie != null) await storage.DataCache.setDeviceCookie(target.username, target.deviceCookie);
+    // After the secret: storing one resets the refusal count.
+    await storage.DataCache.setCredentialsRejected(target.credentialsRejected);
+    await storage.DataCache.setLoginBackoffUntil(target.loginBackoffUntil);
+    await storage.DataCache.setTotpRefusals(target.totpRefusals);
     await storage.DataCache.setHasLogin(1);
     // The person already unlocked the app to get to the switcher.
     BiometricLock.markSessionUnlocked();
@@ -402,6 +425,16 @@ class AccountStore {
         final dir = Directory('${docs.path}/$name');
         if (await dir.exists()) await dir.delete(recursive: true);
       }
+    } catch (_) {}
+    try {
+      // What sharing and exporting left behind.
+      final temp = await getTemporaryDirectory();
+      await for (final entry in temp.list()) {
+        final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
+        if (entry is File && (name.startsWith('NHNK-') || name.startsWith('nhnk-'))) await entry.delete();
+      }
+      // The picker keeps a copy of every chosen photo, backup and calendar file.
+      await FilePicker.clearTemporaryFiles();
     } catch (_) {}
   }
 }

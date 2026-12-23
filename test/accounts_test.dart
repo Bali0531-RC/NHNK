@@ -21,6 +21,14 @@ void main() {
       expect(back.accessToken, isNull);
     });
 
+    test('keeps what stops a refused login from being retried', () {
+      const parked = SavedAccount(
+          username: 'ABC123', password: 'x', instituteUrl: 'https://neptun.example.hu/api',
+          credentialsRejected: true, loginBackoffUntil: 1234, totpRefusals: 2);
+      final back = SavedAccount.fromJson(parked.toJson())!;
+      expect((back.credentialsRejected, back.loginBackoffUntil, back.totpRefusals), (true, 1234, 2));
+    });
+
     test('leaves empty optional values out of the JSON', () {
       const account = SavedAccount(username: 'A', password: 'p', instituteUrl: 'https://x.hu/h', totpSecret: '');
       expect(account.toJson().containsKey('totpSecret'), isFalse);

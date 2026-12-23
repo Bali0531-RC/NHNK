@@ -528,6 +528,10 @@ class DataCache{
   static bool totpSecretRefused() => _p.totpRefusals.value >= 2;
   static Future<void> countTotpRefusal() => _p.totpRefusals.set(_p.totpRefusals.value + 1);
   static Future<void> clearTotpRefusals() => _p.totpRefusals.set(0);
+  static int getTotpRefusals() => _p.totpRefusals.value;
+  static Future<void> setTotpRefusals(int value) => _p.totpRefusals.set(value);
+  static int getLoginBackoffUntil() => _p.loginBackoffUntil.value;
+  static Future<void> setLoginBackoffUntil(int epochMs) => _p.loginBackoffUntil.set(epochMs);
   static bool? getIsDemoAccount() => _p.demo.value;
   static Future<void> setIsDemoAccount(int? value) => _p.demo.setInt(value);
   static bool? getHasCachedCalendar() => _p.cachedCalendar.value;
