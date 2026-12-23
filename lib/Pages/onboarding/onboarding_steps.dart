@@ -367,6 +367,8 @@ class _OnboardingWelcomePageState extends State<OnboardingWelcomePage> {
                 value: storage.DataCache.getBiometricLockEnabled(),
                 onChanged: (v) async {
                   AppHaptics.lightImpact();
+                  // Off would open the saved accounts to whoever holds the phone.
+                  if (!v && !await confirmSavedAccountAccess()) return;
                   await storage.DataCache.setBiometricLockEnabled(v);
                   if (mounted) setState(() {});
                 },

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
+import '../storage.dart' as storage;
+import '../biometric_lock.dart';
 import '../accounts.dart';
 import '../colors.dart';
 import '../haptics.dart';
@@ -140,9 +142,19 @@ Future<bool> _confirm(BuildContext context, String title, String body, String ac
   return ok ?? false;
 }
 
+/// Logged out, and in the demo, no lock gate has been passed: ask before anything
+/// touches a saved account. True when there is nothing to protect.
+Future<bool> confirmSavedAccountAccess() async {
+  if (!storage.DataCache.getBiometricLockEnabled()) return true;
+  if (await AccountStore.current() != null) return true;
+  if ((await AccountStore.others()).isEmpty) return true;
+  return BiometricLock.authenticate();
+}
+
 /// Switches to [account] and restarts the UI on it.
 Future<void> switchToAccount(BuildContext context, SavedAccount account) async {
   AppHaptics.lightImpact();
+  if (!await confirmSavedAccountAccess() || !context.mounted) return;
   await _runAndRestart(context, () => AccountStore.switchTo(account));
 }
 
@@ -155,7 +167,7 @@ Future<bool> forgetAccount(BuildContext context, SavedAccount account) async {
         'The password and data of ${account.username} are deleted from this phone.'),
     _t('Eltávolítás', 'Remove'),
   );
-  if (!ok) return false;
+  if (!ok || !await confirmSavedAccountAccess()) return false;
   await AccountStore.forget(account);
   return true;
 }
