@@ -55,7 +55,11 @@ class ElteAuthOutcome {
   /// it refused them. Automatic logins stop on this.
   final bool credentialsRefused;
 
+  /// The code made from the stored key was answered with a refusal.
+  final bool autoCodeRefused;
+
   const ElteAuthOutcome({
+    this.autoCodeRefused = false,
     this.credentialsRefused = false,
     required this.status,
     this.accessToken,
@@ -67,6 +71,7 @@ class ElteAuthOutcome {
   });
 
   ElteAuthOutcome withDiagnostics(String? text) => ElteAuthOutcome(
+        autoCodeRefused: autoCodeRefused,
         status: status,
         accessToken: accessToken,
         resolvedBaseUrl: resolvedBaseUrl,
@@ -718,6 +723,7 @@ class ElteOuterLogin {
       username: username,
     );
 
+    var autoCodeRefused = false;
     if (totpSecret != null && totpSecret.isNotEmpty) {
       final code = Totp.generate(totpSecret, at: now);
       if (code != null) {
@@ -727,6 +733,7 @@ class ElteOuterLogin {
           client: client,
         );
         if (auto.status == ElteAuthStatus.ok) return auto;
+        autoCodeRefused = auto.status == ElteAuthStatus.failed;
         if (auto.pendingSession != null) {
           pending = auto.pendingSession!;
         }
@@ -736,6 +743,7 @@ class ElteOuterLogin {
     return ElteAuthOutcome(
       status: ElteAuthStatus.twoFactorRequired,
       pendingSession: pending,
+      autoCodeRefused: autoCodeRefused,
     );
   }
 

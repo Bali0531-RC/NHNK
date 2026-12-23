@@ -470,8 +470,9 @@ Future<http.Response?> _tryGet(Uri url) async {
             // prompt gate: a login there that stops at a 2FA challenge only starts a new
             // portal session, invalidating a code the user may be typing right now.
             if (InstitutesRequest.isBackgroundIsolate &&
-                ElteOuterLogin.isElteUrl(baseUrl) &&
-                ((await storage.DataCache.getTotpSecret()) ?? '').isEmpty) {
+                (storage.DataCache.totpSecretRefused() ||
+                    (ElteOuterLogin.isElteUrl(baseUrl) &&
+                        ((await storage.DataCache.getTotpSecret()) ?? '').isEmpty))) {
               return;
             }
 
@@ -893,7 +894,7 @@ Future<http.Response?> _tryGet(Uri url) async {
       lastLoginDiagnostics = null;
       _pendingElteSession = null;
 
-      final secret = await storage.DataCache.getTotpSecret();
+      final secret = storage.DataCache.totpSecretRefused() ? null : await storage.DataCache.getTotpSecret();
       final outcome = await ElteOuterLogin.startLogin(
         baseUrl: baseUrl,
         username: username,
@@ -901,6 +902,11 @@ Future<http.Response?> _tryGet(Uri url) async {
         totpSecret: secret,
       );
       lastLoginDiagnostics = outcome.diagnostics;
+      if (outcome.autoCodeRefused) {
+        await storage.DataCache.countTotpRefusal();
+      } else if (outcome.status == ElteAuthStatus.ok && secret != null) {
+        await storage.DataCache.clearTotpRefusals();
+      }
 
       switch (outcome.status) {
         case ElteAuthStatus.ok:
@@ -967,10 +973,14 @@ Future<http.Response?> _tryGet(Uri url) async {
           // With a stored secret the app can answer the challenge itself, so an expired
           // session does not force the user to retype a code.
           final secret = await storage.DataCache.getTotpSecret();
-          if (secret != null && secret.isNotEmpty) {
+          if (secret != null && secret.isNotEmpty && !storage.DataCache.totpSecretRefused()) {
             final code = Totp.generate(secret);
-            if (code != null && await submitTwoFactorCode(username, password, code)) {
-              return 1;
+            if (code != null) {
+              if (await submitTwoFactorCode(username, password, code)) {
+                await storage.DataCache.clearTotpRefusals();
+                return 1;
+              }
+              if (lastCodeRefused) await storage.DataCache.countTotpRefusal();
             }
           }
 

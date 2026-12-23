@@ -466,6 +466,7 @@ class DataCache{
     await secureValues();
     _instance._totpSecret = secret;
     await _safeWriteSecure('neptun_totp_secret', secret);
+    await clearTotpRefusals();
     await _rememberTotpPresence((secret ?? '').isNotEmpty);
   }
 
@@ -521,6 +522,12 @@ class DataCache{
       DateTime.now().millisecondsSinceEpoch < _p.loginBackoffUntil.value;
   static Future<void> startLoginBackoff(Duration d) =>
       _p.loginBackoffUntil.set(DateTime.now().add(d).millisecondsSinceEpoch);
+  /// Codes generated from the stored key that Neptun turned down. After two the
+  /// key (or the phone's clock) is wrong: answering with it again on every renewal
+  /// is how an account gets suspended. Saving a key starts over.
+  static bool totpSecretRefused() => _p.totpRefusals.value >= 2;
+  static Future<void> countTotpRefusal() => _p.totpRefusals.set(_p.totpRefusals.value + 1);
+  static Future<void> clearTotpRefusals() => _p.totpRefusals.set(0);
   static bool? getIsDemoAccount() => _p.demo.value;
   static Future<void> setIsDemoAccount(int? value) => _p.demo.setInt(value);
   static bool? getHasCachedCalendar() => _p.cachedCalendar.value;
@@ -676,6 +683,7 @@ class _Prefs {
   final nativeCalendarLastSync = IntPref('NativeCalendarLastSyncAt', 0);
   final credentialsRejected = FlagPref('CredentialsRejected', false);
   final loginBackoffUntil = IntPref('LoginBackoffUntil', 0);
+  final totpRefusals = IntPref('TotpRefusals', 0);
   final degreeCreditTarget = IntPref('DegreeCreditTarget', 0);
   final serverDegreeCreditTarget = IntPref('DegreeCreditTargetServer', 0);
 
@@ -719,7 +727,7 @@ class _Prefs {
   late final List<Pref<Object>> all = [
     modernApi, acceptedTerms, hasLogin, demo, cachedCalendar, cachedMarkbook, cachedPayments,
     cachedPeriods, cachedMail, cachedFirstWeek, firstWeekEpoch, financialStatus, icsPath,
-    icsUploaded, nativeCalendarLastSync, credentialsRejected, loginBackoffUntil, degreeCreditTarget, serverDegreeCreditTarget,
+    icsUploaded, nativeCalendarLastSync, credentialsRejected, loginBackoffUntil, totpRefusals, degreeCreditTarget, serverDegreeCreditTarget,
     familyFriendly, examNotifications, classNotifications, gradeNotifications,
     offeredGradeNotifications, mailNotifications, paymentNotifications, periodNotifications,
     examSeatWatch, backgroundCheckMinutes, classReminders, alwaysShowPayments, biometricLock,
