@@ -147,6 +147,7 @@ class TimetableSync {
       await storage.getString('Username'),
       await storage.getString('URL'),
       await storage.getInt('HasLogin'),
+      await storage.getString('PreferredTrainingKey'),
     );
     final load = fetchWeek ?? _fetchWeek;
     final current = await load(1);
@@ -173,7 +174,9 @@ class TimetableSync {
         (
           prefs.getString('Username'),
           prefs.getString('URL'),
-          prefs.getInt('HasLogin')
+          prefs.getInt('HasLogin'),
+          // A training switch must not get the old one's classes.
+          prefs.getString('PreferredTrainingKey')
         )) return false;
     final entries = [...current, ...next];
     await storage.saveStringList(

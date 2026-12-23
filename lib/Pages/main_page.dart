@@ -1544,8 +1544,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin, Widge
       await load();
       return;
     }
-    final scholarships = await api.NeptunModernClient.getData('Scholarship/GetScholarshipPayments?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
-    final toPay = await api.NeptunModernClient.getData('FinancialItem/GetItemsToBePayed?sortAndPage.firstRow=0&sortAndPage.lastRow=50');
+    final scholarships = await api.NeptunModernClient.getAllRows('Scholarship/GetScholarshipPayments');
+    final toPay = await api.NeptunModernClient.getAllRows('FinancialItem/GetItemsToBePayed');
     if(_accountChanged) return;
     if(scholarships != null){
       await storage.saveString('CachedScholarshipsJson', jsonEncode(scholarships));

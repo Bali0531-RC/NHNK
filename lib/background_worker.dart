@@ -109,8 +109,13 @@ void backgroundCallbackDispatcher() {
 
       if (storage.DataCache.getNeedGradeNotifications() ?? true) {
         try {
+          final training = await storage.getString('PreferredTrainingKey');
           final fresh = await api.MarkbookRequest.getMarkbookSubjects();
-          if (fresh != null && fresh.isNotEmpty) {
+          // Switched training while this was loading: the grades are the old one's.
+          await (await SharedPreferences.getInstance()).reload();
+          if (fresh != null &&
+              fresh.isNotEmpty &&
+              await storage.getString('PreferredTrainingKey') == training) {
             final previous = await GradeAlerts.readCachedGrades();
             final changed = GradeAlerts.findNewGrades(previous, fresh);
 

@@ -1874,6 +1874,24 @@ class CalendarRequest {
 
 
   //missing details definition. pulls class location and uh... idk just fills the class
+  /// classInstanceIds end with the sign-in that issued them, so rooms saved under
+  /// old ones would pile up for good.
+  static Future<void> pruneRoomCache({DateTime? now}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    for (final key in prefs.getKeys().where((k) => k.startsWith('room_')).toList()) {
+      final id = key.substring('room_'.length);
+      final savedAt = prefs.getInt('roomAt_$id');
+      if (savedAt == null) {
+        await prefs.setInt('roomAt_$id', at);
+      } else if (at - savedAt > const Duration(days: 60).inMilliseconds) {
+        for (final stale in ['room_$id', 'roomAt_$id', 'teacher_$id']) {
+          await prefs.remove(stale);
+        }
+      }
+    }
+  }
+
   static Future<void> fillMissingDetails(List<CalendarEntry> entries, Function onUpdate) async {
     bool hasNetwork = storage.DataCache.getHasNetwork();
     String? token;
@@ -1886,6 +1904,7 @@ class CalendarRequest {
 
     bool didUpdateUI = false;
     // Régi: for (var entry in entries) {
+    await pruneRoomCache();
     for (var entry in entries.toList()) {
       if (entry.isTask && entry.taskId != null && entry.taskId!.isNotEmpty) {
         final cachedSubject = await storage.getString('task_sub_${entry.taskId}');
@@ -2754,12 +2773,19 @@ class PeriodsRequest{
         for (final term in recent) {
           // One term failing (not enrolled in it, say) must not cost the other's rows.
           try {
-            final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
-            final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
-            if (decoded['data'] is List) {
-              rows.addAll(decoded['data'] as List);
-            } else {
-              failed = true;
+            // Oldest first, so a cut-off list would lose the exam period.
+            for (var first = 0; first < 500; first += 50) {
+              final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=$first&sortAndPage.lastRow=${first + 50}&sortAndPage.fromDate=asc");
+              final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
+              if (decoded['data'] is! List) {
+                failed = true;
+                break;
+              }
+              final page = decoded['data'] as List;
+              // Whether lastRow is inclusive is not documented.
+              final known = {for (final row in rows) conv.jsonEncode(row)};
+              rows.addAll(page.where((row) => !known.contains(conv.jsonEncode(row))));
+              if (page.length < 50) break;
             }
           } catch (e) {
             failed = true;
@@ -2886,6 +2912,21 @@ class ModernApi{
 /// Shared modern-API JSON helpers for new Neptun endpoints (`Profile`, `Top-Up`,
 /// `Requests`, `Documents`, `Questionnaires`, `SetLanguage`).
 class NeptunModernClient {
+  /// Every row of a paged list, or null when the first page fails. [path] carries
+  /// no paging parameters of its own.
+  static Future<List<dynamic>?> getAllRows(String path) async {
+    final rows = <dynamic>[];
+    final seen = <String>{};
+    final join = path.contains('?') ? '&' : '?';
+    for (var first = 0; first < 500; first += 50) {
+      final page = await getData('$path${join}sortAndPage.firstRow=$first&sortAndPage.lastRow=${first + 50}');
+      if (page is! List) return first == 0 ? null : rows;
+      rows.addAll(page.where((row) => seen.add(conv.jsonEncode(row))));
+      if (page.length < 50) break;
+    }
+    return rows;
+  }
+
   static Future<dynamic> getData(String path) async {
     if (!storage.DataCache.getIsModernApi()) return null;
     if (storage.DataCache.getIsDemoAccount() ?? false) return null;
