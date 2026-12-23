@@ -249,6 +249,11 @@ class LanguageManager{
       return;
     }
     final deviceLang = AppPlatform.localeName.split('_')[0].toLowerCase();
+    // Downloadable packs are retired and dropped on the next start, so only a
+    // shipped language can be offered.
+    if(!AppStrings._supportedLanguages.contains(deviceLang)){
+      return;
+    }
     var langPack = await Language.getLanguagePackById(await Language.getAllLanguages(), deviceLang);
     if(langPack == null){
       return;

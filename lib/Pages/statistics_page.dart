@@ -385,7 +385,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
               GestureDetector(
                 onTap: () async {
                   AppHaptics.lightImpact();
-                  await DataCache.setDegreeCreditTarget(0);
+                  // The saved target stays until another one is picked.
                   if (mounted) setState(() => _editingTarget = true);
                 },
                 child: Text(
@@ -613,7 +613,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
   }
 
   Widget _gradeChip(AppPalette theme, api.Subject sub) {
-    if (!sub.completed) {
+    if (!sub.completed && sub.grade < 1) {
       return Icon(Icons.hourglass_empty_rounded,
           size: 18, color: theme.textColor.withValues(alpha: 0.35));
     }
