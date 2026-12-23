@@ -2376,7 +2376,8 @@ class MarkbookRequest{
         final termsUrl = Uri.parse("$baseUrl/api/TakenSubjects/Terms");
         final termsResponse = await _APIRequest.getRequest(termsUrl, bearerToken: token);
         final termsDecoded = conv.json.decode(termsResponse);
-        if (termsDecoded['data'] == null || termsDecoded['data'].isEmpty) return [];
+        if (termsDecoded['data'] is! List) return null;
+        if (termsDecoded['data'].isEmpty) return [];
 
         // Legutolsó félév kiválasztása (kronologikusan rendezve, mert egyes egyetemek fordítva küldik)
         final terms = NeptunTermOrder.sortOldestFirst(termsDecoded['data'] as List<dynamic>);
@@ -2390,14 +2391,15 @@ class MarkbookRequest{
 
         List<Subject> modernSubjects = [];
 
-        if (subjectsDecoded['data'] != null) {
+        if (subjectsDecoded['data'] == null) return null;
+        {
           final entries = (subjectsDecoded['data'] as List<dynamic>);
           modernSubjects = (await _fetchSubjects(baseUrl, subjectsToken, activeTermId, entries)).subjects;
         }
         return modernSubjects;
       } catch (e) {
         debug.log("Hiba a modern tárgyak lekérésekor: $e");
-        return [];
+        return null;
       }
     }
 
@@ -2531,17 +2533,19 @@ class CashinRequest{
         final token = await storage.DataCache.getAccessToken();
         String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
         if (token == null || token.isEmpty || baseUrl.isEmpty) {
-          return [];
+          return null;
         }
 
-        final url = Uri.parse("$baseUrl/api/Transactions/GetStudentPreviousTransactions?sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.transferDate=desc");
+        final url = Uri.parse("$baseUrl/api/Transactions/GetStudentPreviousTransactions?sortAndPage.firstRow=0&sortAndPage.lastRow=500&sortAndPage.transferDate=desc");
 
         final responseRaw = await _APIRequest.getRequest(url, bearerToken: token);
         final decoded = conv.json.decode(responseRaw);
 
         List<CashinEntry> modernCashins = [];
 
-        if (decoded['data'] != null) {
+        // An error reply has no list: that is not the same as no transactions.
+        if (decoded['data'] is! List) return null;
+        {
           for (var item in decoded['data']) {
             // JSON whole numbers decode as int, so a hard `as double` cast would throw.
             int amount = ((item['transactionValue'] as num?) ?? 0).round();
@@ -2561,7 +2565,7 @@ class CashinRequest{
         return modernCashins;
       } catch (e) {
         debug.log("Hiba a modern tranzakciók lekérésekor: $e");
-        return [];
+        return null;
       }
     }
 
@@ -2650,7 +2654,10 @@ class PeriodsRequest{
         final termsResponse = await _APIRequest.getRequest(termsUrl, bearerToken: token);
         final termsDecoded = conv.json.decode(termsResponse);
 
-        if (termsDecoded['data'] == null || termsDecoded['data'].isEmpty) {
+        if (termsDecoded['data'] is! List) {
+          return await _cachedPeriodsOrNull();
+        }
+        if (termsDecoded['data'].isEmpty) {
           return await _readCachedPeriods();
         }
 
@@ -2660,30 +2667,42 @@ class PeriodsRequest{
         final recent = terms.length > 2 ? terms.sublist(terms.length - 2) : terms;
         final periodsToken = await storage.DataCache.getAccessToken() ?? token;
         final rows = <dynamic>[];
+        var failed = false;
         for (final term in recent) {
           // One term failing (not enrolled in it, say) must not cost the other's rows.
           try {
             final periodsUrl = Uri.parse("$baseUrl/api/Periods/GetPeriods?request.termId=${term['value']}&sortAndPage.firstRow=0&sortAndPage.lastRow=50&sortAndPage.fromDate=asc");
             final decoded = conv.json.decode(await _APIRequest.getRequest(periodsUrl, bearerToken: periodsToken));
-            if (decoded['data'] is List) rows.addAll(decoded['data'] as List);
+            if (decoded['data'] is List) {
+              rows.addAll(decoded['data'] as List);
+            } else {
+              failed = true;
+            }
           } catch (e) {
+            failed = true;
             debug.log('Periods of term ${term['value']} failed: $e');
           }
         }
         final modernPeriods = periodsFromModernRows(rows);
         if (modernPeriods.isEmpty) {
-          return await _readCachedPeriods();
+          return failed ? await _cachedPeriodsOrNull() : await _readCachedPeriods();
         }
         return modernPeriods;
 
       } catch (e) {
         debug.log("Hiba a modern időszakok lekérésekor: $e");
-        return await _readCachedPeriods();
+        return await _cachedPeriodsOrNull();
       }
     }
 
     // The old MobileService.svc API.
     return _legacy.periods();
+  }
+
+  /// What was saved, or null when the request failed and nothing was.
+  static Future<List<PeriodEntry>?> _cachedPeriodsOrNull() async{
+    final cached = await _readCachedPeriods();
+    return cached.isEmpty ? null : cached;
   }
 
   static Future<List<PeriodEntry>> _readCachedPeriods() async{

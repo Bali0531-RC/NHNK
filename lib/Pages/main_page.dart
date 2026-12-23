@@ -1141,7 +1141,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   /// Rebuilds the list from the entries, so a second call never duplicates rows.
   void _renderMarkbook(){
-    final built = buildMarkbookList(markbookEntries, _ghostGrades, _mbookPopupResult);
+    final built = buildMarkbookList(markbookEntries, _ghostGrades, _mbookPopupResult, failed: _markbookFailed);
     markbookList
       ..clear()
       ..addAll(built.widgets);
@@ -1164,7 +1164,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void _setupPayments(){
-    final built = buildPaymentsList(paymentsEntries, DateTime.now());
+    final built = buildPaymentsList(paymentsEntries, DateTime.now(), failed: _paymentsFailed);
     paymentsList
       ..clear()
       ..addAll(built.widgets);
@@ -1176,7 +1176,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void _setupPeriods(){
-    final built = buildPeriodsList(periodEntries, DateTime.now());
+    final built = buildPeriodsList(periodEntries, DateTime.now(), failed: _periodsFailed);
     periodList
       ..clear()
       ..addAll(built.widgets);
@@ -1254,7 +1254,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
           if(unreadMailCount > 0) unreadMailCount--;
           _setupMails();
         });
-      }));
+      }, failed: _mailsFailed));
   }
 
   Future<void> stepCalendarBack() async{
@@ -1418,11 +1418,26 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     markbookEntries = cached;
   }
 
+  /// Set when a tab has nothing to show because loading failed, so it does not
+  /// claim there are no subjects, fees, periods or messages.
+  bool _markbookFailed = false, _paymentsFailed = false, _periodsFailed = false, _mailsFailed = false;
+
+  /// An unreadable reply (a maintenance page, say) counts as a failed request.
+  static Future<T?> _orNull<T>(Future<T?> request) async{
+    try{
+      return await request;
+    }
+    catch(_){
+      return null;
+    }
+  }
+
   Future<void> fetchMarkbook({bool force = false}) async{
     bool hasCachedMarkbook= storage.DataCache.getHasCachedMarkbook() ?? false;
     final cacheTime = await storage.getString('MarkbookCacheTime');
 
     if(!hasCachedMarkbook && !storage.DataCache.getHasNetwork()){
+      _markbookFailed = true;
       return;
     }
 
@@ -1433,14 +1448,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
 
     //otherwise, just fetch again
-    final request = await api.MarkbookRequest.getMarkbookSubjects();
+    final request = await _orNull(api.MarkbookRequest.getMarkbookSubjects());
     if(_accountChanged) return;
     if(request == null || request.isEmpty){
       // Stale beats empty: a failed request should not wipe what the user could still read.
       markbookEntries = [];
       await _loadMarkbookFromCache();
+      _markbookFailed = request == null && markbookEntries.isEmpty;
       return;
     }
+    _markbookFailed = false;
 
     // Read the previous grades before the cache below overwrites them.
     final previousGrades = await GradeAlerts.readCachedGrades();
@@ -1506,6 +1523,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('PaymentsCacheTime');
 
     if(!hasCachedPayments && !storage.DataCache.getHasNetwork()){
+      _paymentsFailed = true;
       return;
     }
 
@@ -1516,12 +1534,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
 
     //otherwise, just fetch again
-    final request = await api.CashinRequest.getAllCashins();
+    final request = await _orNull(api.CashinRequest.getAllCashins());
     if(_accountChanged) return;
     if(request == null || request.isEmpty){
       await _loadPaymentsFromCache();
+      _paymentsFailed = request == null && paymentsEntries.isEmpty;
       return;
     }
+    _paymentsFailed = false;
     paymentsEntries = request;
 
     await storage.saveInt('CachedPaymentsLength', paymentsEntries.length);
@@ -1551,6 +1571,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('PeriodsCacheTime');
 
     if(!hasCachedPeriods && !storage.DataCache.getHasNetwork()){
+      _periodsFailed = true;
       return;
     }
 
@@ -1561,12 +1582,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
 
     //otherwise, just fetch again
-    final request = await api.PeriodsRequest.getPeriods();
+    final request = await _orNull(api.PeriodsRequest.getPeriods());
     if(_accountChanged) return;
     if(request == null || request.isEmpty){
       await _loadPeriodsFromCache();
+      _periodsFailed = request == null && periodEntries.isEmpty;
       return;
     }
+    _periodsFailed = false;
     periodEntries = request;
 
     await storage.saveInt('CachedPeriodsLength', periodEntries.length);
@@ -1604,6 +1627,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('MailCacheTime');
 
     if(!hasCachedMails && !storage.DataCache.getHasNetwork() && !force){
+      _mailsFailed = true;
       return;
     }
 
@@ -1623,11 +1647,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       mailEntries.clear();
     }
 
-    final request = await api.MailRequest.getMails(currentMailPage);
+    final request = await _orNull(api.MailRequest.getMails(currentMailPage));
     if(_accountChanged) return;
     if(request == null || request.isEmpty){
       if(currentMailPage == 1){
         await _loadMailsFromCache();
+        _mailsFailed = request == null && mailEntries.isEmpty;
       }
       else{
         // The next scroll to the bottom has to ask for this page again, unless
@@ -1637,6 +1662,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }
       return;
     }
+
+    _mailsFailed = false;
 
     // Only the first page is comparable; later pages are older mail that would
     // all look new against a cache holding just page one.

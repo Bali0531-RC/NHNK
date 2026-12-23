@@ -132,7 +132,11 @@ class LegacyNeptunClient {
     ];
   }
 
-  Future<List<CashinEntry>> cashins() async => parseCashins(await _call(cashinPath, const {'TotalRowCount': -1}));
+  Future<List<CashinEntry>?> cashins() async {
+    final body = await _call(cashinPath, const {'TotalRowCount': -1});
+    if (conv.json.decode(body)['CashinDataRows'] is! List) return null;
+    return parseCashins(body);
+  }
 
   static List<CashinEntry> parseCashins(String body) {
     try {
@@ -147,11 +151,11 @@ class LegacyNeptunClient {
   }
 
   /// Every term's periods. The newest term is numbered highest, as the UI expects.
-  Future<List<PeriodEntry>> periods() async {
+  Future<List<PeriodEntry>?> periods() async {
     final termList = await terms();
     // Nothing to list: a placeholder period would replace the cached ones and
     // cancel their reminders.
-    if (termList.isEmpty) return const [];
+    if (termList.isEmpty) return null;
     final out = <PeriodEntry>[];
     var index = termList.length;
     for (final term in termList) {
@@ -160,7 +164,7 @@ class LegacyNeptunClient {
         out.addAll(parsePeriods(body, index));
       } catch (_) {
         // Part of the list would replace the cached one and drop its reminders.
-        return const [];
+        return null;
       }
       index--;
     }

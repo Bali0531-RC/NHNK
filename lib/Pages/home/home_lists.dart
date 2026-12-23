@@ -59,6 +59,9 @@ class EmptyListMessage extends StatelessWidget {
   }
 }
 
+String get loadFailedText =>
+    _hu ? 'Nem sikerült betölteni. Húzd le az újrapróbáláshoz.' : 'Could not load. Pull down to retry.';
+
 /// The calendar header's greeting for the hour of day.
 String greetingFor(int hour, LanguagePack pack) {
   if (hour >= 2 && hour <= 6) return pack.topheader_calendar_greetMessage_1to6;
@@ -81,7 +84,7 @@ class PaymentsList {
 }
 
 /// Unpaid items by due date, then payouts newest first.
-PaymentsList buildPaymentsList(List<api.CashinEntry> entries, DateTime now) {
+PaymentsList buildPaymentsList(List<api.CashinEntry> entries, DateTime now, {bool failed = false}) {
   final sorted = [...entries]..sort((a, b) => a.dueDateMs.compareTo(b.dueDateMs));
   final nowMs = now.millisecondsSinceEpoch;
   final pending = <api.CashinEntry>[];
@@ -117,7 +120,7 @@ PaymentsList buildPaymentsList(List<api.CashinEntry> entries, DateTime now) {
     widgets.add(SectionDivider(_hu ? 'Kifizetések / Ösztöndíjak' : 'Payouts / Scholarships'));
     widgets.addAll([for (final e in payouts) tile(e, payout: true)]);
   }
-  if (widgets.isEmpty) widgets.add(EmptyListMessage(AppStrings.getLanguagePack().paymentPage_Empty));
+  if (widgets.isEmpty) widgets.add(EmptyListMessage(failed ? loadFailedText : AppStrings.getLanguagePack().paymentPage_Empty));
 
   final toRemind = [for (final e in pending) if (e.dueDateMs == 0 || e.dueDateMs > nowMs) e];
   return PaymentsList(widgets, spent, toRemind);
@@ -137,7 +140,7 @@ class PeriodsList {
 }
 
 /// Running periods, then upcoming ones, then the ones already over.
-PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
+PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now, {bool failed = false}) {
   final pack = AppStrings.getLanguagePack();
   final nowMs = now.millisecondsSinceEpoch;
   final sorted = [...entries]..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
@@ -178,7 +181,7 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
   section(pack.topheader_periods_ActiveText, active);
   section(pack.topheader_periods_FutureText, upcoming);
   section(pack.topheader_periods_ExpiredText, over, expired: true);
-  if (entries.isEmpty) widgets.add(EmptyListMessage(pack.periodPage_Empty));
+  if (entries.isEmpty) widgets.add(EmptyListMessage(failed ? loadFailedText : pack.periodPage_Empty));
 
   final ahead = [...active, ...upcoming]..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
   return PeriodsList(widgets, upcoming, ahead.isEmpty ? -1 : ahead.first.partofSemester,
@@ -215,8 +218,8 @@ List<api.MailEntry> filterMails(List<api.MailEntry> entries, MailFilter filter, 
 
 /// The messages with a date heading before each day's first one.
 List<Widget> buildMailList(List<api.MailEntry> entries, MailFilter filter, DateTime now,
-    void Function(api.MailEntry entry, MailElementWidget tile) onOpened) {
-  if (entries.isEmpty) return [EmptyListMessage(AppStrings.getLanguagePack().messagePage_Empty)];
+    void Function(api.MailEntry entry, MailElementWidget tile) onOpened, {bool failed = false}) {
+  if (entries.isEmpty) return [EmptyListMessage(failed ? loadFailedText : AppStrings.getLanguagePack().messagePage_Empty)];
   final shown = filterMails(entries, filter, now);
   if (shown.isEmpty) {
     return [
@@ -271,9 +274,9 @@ void sortSubjects(List<api.Subject> subjects) =>
 /// popup's result and the subject it was opened for (not an index: the list
 /// may have been reloaded while the popup was open).
 MarkbookList buildMarkbookList(List<api.Subject> subjects, Map<api.Subject, int> ghosts,
-    void Function(int result, api.Subject subject) onGhost) {
+    void Function(int result, api.Subject subject) onGhost, {bool failed = false}) {
   final pack = AppStrings.getLanguagePack();
-  if (subjects.isEmpty) return MarkbookList([EmptyListMessage(pack.markbookPage_Empty)], 0, false);
+  if (subjects.isEmpty) return MarkbookList([EmptyListMessage(failed ? loadFailedText : pack.markbookPage_Empty)], 0, false);
   Widget tile(int i) {
     final s = subjects[i];
     return MarkbookElementWidget(
