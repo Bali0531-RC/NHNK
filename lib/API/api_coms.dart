@@ -1494,7 +1494,8 @@ class CalendarRequest {
   }
 
   // "Programoz\u00e1s I. ( - HNV_01) - Heckl Istv\u00e1n - Tan\u00f3ra"
-  static final RegExp _icsSummary = RegExp(r'^(.*?)\s*\(\s*([^()]*?)\s*\)(?:\s*-\s*([^-]*?))?(?:\s*-\s*([^-]*))?$');
+  // The separators have spaces around them; a hyphen inside "Kovács-Nagy" does not.
+  static final RegExp _icsSummary = RegExp(r'^(.*?)\s*\(\s*([^()]*?)\s*\)(?:\s+-(?=\s|$)\s*(.*?))?(?:\s+-(?=\s|$)\s*((?:(?!\s-\s).)*))?$');
 
   static List<CalendarEntry> parseIcsEntries(String ics) {
     final List<CalendarEntry> out = [];
