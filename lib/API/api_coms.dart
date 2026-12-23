@@ -860,7 +860,15 @@ Future<http.Response?> _tryGet(Uri url) async {
         bool success = await _legacy.tryLogin(baseUrl, username, password);
         return success ? 1 : 0;
       } else {
-        return await _tryModernLogin(baseUrl, username, password);
+        final result = await _tryModernLogin(baseUrl, username, password);
+        // A MobileService address may be an old-API-only server (also how a
+        // legacy login is stored). Never retried after a refusal or throttle.
+        if (result == 0 && !lastLoginRejected && !lastLoginThrottled &&
+            url.toLowerCase().endsWith('/mobileservice.svc') &&
+            await _legacy.tryLogin(baseUrl, username, password)) {
+          return 1;
+        }
+        return result;
       }
     }
 

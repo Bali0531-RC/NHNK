@@ -350,7 +350,9 @@ class ElteHtmlParser {
     final guid =
         uri.queryParameters['guid'] ?? uri.queryParameters['GUID'] ?? '';
     if (guid.trim().isEmpty) return null;
+    // This becomes the address the access token is sent to.
     final scheme = uri.scheme.isNotEmpty ? uri.scheme : 'https';
+    if (scheme != 'https') return null;
     return (baseUrl: '$scheme://$host', guid: guid.trim());
   }
 
@@ -632,6 +634,10 @@ class ElteOuterLogin {
       }
 
       final postUri = _resolveAction(getLogin.finalUri, loginForm.action);
+      // The password only ever goes to ELTE, encrypted.
+      if (postUri.scheme != 'https' || !isElteUrl(postUri.toString())) {
+        return const ElteAuthOutcome(status: ElteAuthStatus.failed);
+      }
       final postFields = <String, String>{
         ...loginForm.hiddenFields,
         'LoginName': username,
@@ -788,6 +794,9 @@ class ElteOuterLogin {
         pending.twoFactorPageUri,
         pending.twoFactorForm.action,
       );
+      if (postUri.scheme != 'https' || !isElteUrl(postUri.toString())) {
+        return const ElteAuthOutcome(status: ElteAuthStatus.failed);
+      }
       final formFields = <String, String>{
         ...pending.twoFactorForm.hiddenFields,
         fieldName: code.trim(),
