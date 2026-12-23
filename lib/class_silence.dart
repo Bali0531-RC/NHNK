@@ -1,3 +1,4 @@
+import 'background_bridge.dart';
 import 'package:flutter/services.dart';
 
 import 'API/api_coms.dart' as api;
@@ -95,11 +96,14 @@ class ClassSilence {
     await HiddenClasses.load();
     await ClassEndOverrides.load();
     final windows = computeWindows(entries);
+    final request = <String, Object>{
+      'windows': [for (final w in windows) w.toMap()],
+      'mode': storage.DataCache.getClassSilenceMode(),
+    };
     try {
-      await _channel.invokeMethod('scheduleWindows', {
-        'windows': [for (final w in windows) w.toMap()],
-        'mode': storage.DataCache.getClassSilenceMode(),
-      });
+      await _channel.invokeMethod('scheduleWindows', request);
+    } on MissingPluginException {
+      await BackgroundBridge.send(BackgroundBridge.silenceKey, request);
     } catch (_) {}
   }
 
@@ -107,6 +111,8 @@ class ClassSilence {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod('cancelAll', {'restore': restoreIfActive});
+    } on MissingPluginException {
+      await BackgroundBridge.send(BackgroundBridge.silenceKey, {'cancel': true});
     } catch (_) {}
   }
 }

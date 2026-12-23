@@ -139,6 +139,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+        <receiver android:exported="false" android:name=".NativeSyncReceiver" />
         <receiver android:exported="false" android:name=".LiveClassReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

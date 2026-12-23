@@ -1,3 +1,4 @@
+import 'background_bridge.dart';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -249,7 +250,14 @@ class NativeCalendarSync {
     if (!isSupported || !storage.DataCache.getNativeCalendarSyncEnabled()) {
       return null;
     }
-    if (!await hasPermission()) return null;
+    // The receiver checks again; in the background there is no channel to ask.
+    try {
+      if (!(await _channel.invokeMethod<bool>('hasPermission') ?? false)) return null;
+    } on MissingPluginException {
+      // Carry on to the background hand-over below.
+    } catch (_) {
+      return null;
+    }
 
     await HiddenClasses.load();
     await ClassEndOverrides.load();
@@ -271,15 +279,21 @@ class NativeCalendarSync {
     }
 
     final displayName = AppStrings.getCurrentLangCode() == 'hu' ? 'NHNK Órarend' : 'NHNK Timetable';
+    final request = <String, Object>{
+      'displayName': displayName,
+      'windowStartMs': windowStartMs,
+      'windowEndMs': windowEndMs,
+      'events': [for (final d in desired) d.toMap()],
+    };
     try {
-      final res = await _channel.invokeMapMethod<Object?, Object?>('syncEvents', {
-        'displayName': displayName,
-        'windowStartMs': windowStartMs,
-        'windowEndMs': windowEndMs,
-        'events': [for (final d in desired) d.toMap()],
-      });
+      final res = await _channel.invokeMapMethod<Object?, Object?>('syncEvents', request);
       await storage.DataCache.setNativeCalendarLastSyncAt(DateTime.now().millisecondsSinceEpoch);
       return CalendarSyncStats.fromMap(res);
+    } on MissingPluginException {
+      // In the background; the permission check above already passed or failed
+      // on the native side, so just hand the events over.
+      await BackgroundBridge.send(BackgroundBridge.calendarKey, request);
+      return null;
     } catch (_) {
       return null;
     }
