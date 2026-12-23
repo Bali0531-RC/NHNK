@@ -19,6 +19,7 @@ import 'package:nhnk/Misc/clickable_text_span.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import '../neptun_outage_watch.dart';
+import '../Misc/link_text.dart';
 import '../Misc/html_message_view.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
@@ -3589,10 +3590,13 @@ class MailRequest{
           }
           else {
             // Handle URLs
-            String url = matches[i];
+            final url = trimLinkPunctuation(matches[i]);
             spans.add(ClickableTextSpan.getNewClickableSpan(
                 ClickableTextSpan.getNewOpenLinkCallback(url), url,
                 ClickableTextSpan.getStockStyle()));
+            if (url.length < matches[i].length) {
+              spans.add(TextSpan(text: matches[i].substring(url.length)));
+            }
           }
         }
       }

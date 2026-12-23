@@ -1788,12 +1788,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
 
   @override
   void dispose() {
-    if (identical(_registered, this)) _registered = null;
+    // After a training switch the new page has registered before this one goes.
+    final wasLive = identical(_registered, this);
+    if (wasLive) _registered = null;
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
-    api.InstitutesRequest.onCorruptedSessionDetected = null;
-    api.InstitutesRequest.onCredentialsRejected = null;
-    api.InstitutesRequest.onTwoFactorNeededForRenewal = null;
+    if (wasLive) {
+      api.InstitutesRequest.onCorruptedSessionDetected = null;
+      api.InstitutesRequest.onCredentialsRejected = null;
+      api.InstitutesRequest.onTwoFactorNeededForRenewal = null;
+    }
     _calendarTimer?.cancel();
     _calendarTimer = null;
     calendarEntries.clear();

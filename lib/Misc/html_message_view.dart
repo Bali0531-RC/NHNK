@@ -1,3 +1,4 @@
+import 'link_text.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -202,12 +203,16 @@ class HtmlMessageView extends StatelessWidget {
         };
         spans.addAll(_parseInline(context, inner, nextStyle, linkColor));
       } else {
-        final url = decodeEntities(whole);
+        final link = trimLinkPunctuation(whole);
+        final url = decodeEntities(link);
         spans.add(TextSpan(
           text: url,
           style: style.copyWith(color: linkColor, decoration: TextDecoration.underline),
           recognizer: TapGestureRecognizer()..onTap = () => _openLink(context, url, url),
         ));
+        // The trimmed punctuation is drawn with the text that follows.
+        cursor = m.start + link.length;
+        continue;
       }
       cursor = m.end;
     }
