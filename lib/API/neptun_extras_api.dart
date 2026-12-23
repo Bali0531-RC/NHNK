@@ -582,6 +582,10 @@ class NeptunExtrasApi {
     return account;
   }
 
+  /// Returned, and told apart by identity, when the list could not be loaded and
+  /// nothing was saved: that is not the same as having none.
+  static final List<NeptunListItem> loadFailed = List.unmodifiable(const <NeptunListItem>[]);
+
   static Future<List<NeptunListItem>> _cachedListFetch({
     required String cacheKey,
     required String path,
@@ -591,7 +595,7 @@ class NeptunExtrasApi {
     final prefs = await SharedPreferences.getInstance();
     List<NeptunListItem> readCached() {
       final raw = prefs.getString(cacheKey);
-      if (raw == null || raw.isEmpty) return const [];
+      if (raw == null || raw.isEmpty) return loadFailed;
       try {
         final decoded = jsonDecode(raw);
         if (decoded is List) {

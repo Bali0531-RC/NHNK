@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../API/neptun_extras_api.dart';
 import '../colors.dart';
 import '../haptics.dart';
+import '../language.dart';
 
 class NeptunItemList extends StatefulWidget {
   final List<NeptunListItem> items;
@@ -63,7 +64,11 @@ class _NeptunItemListState extends State<NeptunItemList> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 32),
                         child: Text(
-                          widget.emptyText,
+                          !identical(widget.items, NeptunExtrasApi.loadFailed)
+                              ? widget.emptyText
+                              : AppStrings.getCurrentLangCode() == 'hu'
+                                  ? 'Nem sikerült betölteni. Húzd le az újrapróbáláshoz.'
+                                  : 'Could not load. Pull down to retry.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppColors.mutedText(0.55), fontSize: 14),
                         ),

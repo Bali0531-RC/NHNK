@@ -164,14 +164,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
             Icon(Icons.insights_rounded, size: 56, color: theme.textColor.withValues(alpha: 0.25)),
             const SizedBox(height: 18),
             Text(
-              _t('Még nincs lezárt féléved', 'No completed semesters yet'),
+              _t('Nincs megjeleníthető félév', 'No semesters to show'),
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 10),
             Text(
-              _t('Amint lesz jegyed, itt megjelenik a féléves átlagod és a kreditjeid alakulása.',
-                  'Once you have grades, your semester averages and credit progress show up here.'),
+              _t('Amint lesz jegyed, itt megjelenik a féléves átlagod és a kreditjeid alakulása. Ha már van jegyed, a betöltés nem sikerült: nyomd meg a frissítést.',
+                  'Once you have grades, your semester averages and credit progress show up here. If you already have grades, loading failed: tap refresh.'),
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 13, height: 1.5),
             ),

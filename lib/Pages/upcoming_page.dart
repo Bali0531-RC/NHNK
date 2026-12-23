@@ -49,6 +49,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
   Set<String> _seenNews = {};
   bool _newsExpanded = true;
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -67,7 +68,8 @@ class _UpcomingPageState extends State<UpcomingPage> {
     final now = DateTime.now();
     final items = <_Item>[];
 
-    final entries = await api.CalendarRequest.fetchUpcoming(force: force);
+    var failed = false;
+    final entries = await api.CalendarRequest.fetchUpcoming(force: force, onIncomplete: () => failed = true);
     for (final e in entries) {
       final start = DateTime.fromMillisecondsSinceEpoch(e.startEpoch);
       final room = displayRoom(e.location);
@@ -95,7 +97,9 @@ class _UpcomingPageState extends State<UpcomingPage> {
       ));
     }
 
-    final periods = await api.PeriodsRequest.getPeriods() ?? [];
+    final fetchedPeriods = await api.PeriodsRequest.getPeriods();
+    if (fetchedPeriods == null) failed = true;
+    final periods = fetchedPeriods ?? [];
     for (final p in periods) {
       // endEpoch is the midnight after the last day; it closes at 23:59 of it.
       final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch - 1);
@@ -145,6 +149,7 @@ class _UpcomingPageState extends State<UpcomingPage> {
       _seenNews = seen;
       _items = items;
       _offered = offered;
+      _failed = failed;
       _loading = false;
     });
     HomeWidgets.publishUpcoming();
@@ -324,14 +329,16 @@ class _UpcomingPageState extends State<UpcomingPage> {
             Icon(Icons.event_available_rounded, size: 56, color: theme.currentClassGreen.withValues(alpha: 0.6)),
             const SizedBox(height: 18),
             Text(
-              _t('Semmi sem vár rád', 'Nothing coming up'),
+              _failed ? _t('Nem sikerült betölteni', 'Could not load') : _t('Semmi sem vár rád', 'Nothing coming up'),
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 10),
             Text(
-              _t('Nincs vizsgád, határidőd vagy nyitott időszakod a következő hetekben.',
-                  'No exams, deadlines or open periods in the coming weeks.'),
+              _failed
+                  ? _t('Nyomd meg a frissítést az újrapróbáláshoz.', 'Tap refresh to try again.')
+                  : _t('Nincs vizsgád, határidőd vagy nyitott időszakod a következő hetekben.',
+                      'No exams, deadlines or open periods in the coming weeks.'),
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 13, height: 1.5),
             ),
