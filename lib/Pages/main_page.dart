@@ -775,15 +775,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // A calendar-file user has no Neptun login to ask; fetchCalendarToList would
     // throw on the missing password at every start.
     if(storage.DataCache.getHasICSFile() ?? false) return;
-    _examNotificationList.clear();
     var failed = false;
     // Weeks ahead: an exam after the winter break has to be known before it.
     final upcoming = await api.CalendarRequest.fetchUpcoming(onIncomplete: () => failed = true);
-    _examNotificationList.addAll(upcoming.where((e) => e.isExam));
     // Rescheduling starts by cancelling; with a week missing that would drop
     // reminders which are already set.
     if(failed) return;
 
+    _examNotificationList
+      ..clear()
+      ..addAll(upcoming.where((e) => e.isExam));
     _setupExamNotifications(_examNotificationList);
   }
   

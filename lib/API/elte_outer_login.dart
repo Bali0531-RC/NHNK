@@ -733,7 +733,10 @@ class ElteOuterLogin {
           client: client,
         );
         if (auto.status == ElteAuthStatus.ok) return auto;
-        autoCodeRefused = auto.status == ElteAuthStatus.failed;
+        // Only a form that comes back saying why has refused the code.
+        autoCodeRefused = auto.status == ElteAuthStatus.failed &&
+            auto.pendingSession != null &&
+            (auto.message ?? '').trim().isNotEmpty;
         if (auto.pendingSession != null) {
           pending = auto.pendingSession!;
         }

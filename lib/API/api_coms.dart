@@ -1051,15 +1051,18 @@ Future<http.Response?> _tryGet(Uri url) async {
           await storage.DataCache.setAccessToken(response["data"]["accessToken"]);
           await storage.DataCache.setIsModernApi(true);
           await storage.DataCache.setCredentialsRejected(false);
+          // A code got through, so the saved key may be tried again.
+          await storage.DataCache.clearTotpRefusals();
           CalendarRequest.invalidateTrainingId();
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return true;
         }
-        lastCodeRefused = true;
         final data = response is Map ? response["data"] : null;
         lastLoginMessage = serverMessageFrom(response);
         lastLoginThrottled = looksLikeThrottle(lastLoginMessage,
             captchaRequired: data is Map && data["isCaptchaRequired"] == true);
+        // A server error or a throttle says nothing about the code.
+        lastCodeRefused = responseRaw.statusCode < 500 && !lastLoginThrottled;
         if (lastLoginThrottled) {
           await storage.DataCache.startLoginBackoff(const Duration(minutes: 45));
         }
@@ -1097,7 +1100,12 @@ Future<http.Response?> _tryGet(Uri url) async {
       );
       if (outcome.status == ElteAuthStatus.ok) {
         await _persistElteSuccess(baseUrl, username, outcome);
+        await storage.DataCache.clearTotpRefusals();
         return true;
+      }
+      lastLoginThrottled = looksLikeThrottle(outcome.message);
+      if (lastLoginThrottled) {
+        await storage.DataCache.startLoginBackoff(const Duration(minutes: 45));
       }
       // A refusal with no new form means the portal session is gone: keeping it
       // would reject every later code. A network error says nothing about it.
@@ -1543,11 +1551,15 @@ class CalendarRequest {
       final endEpoch = int.parse(numRegex.firstMatch(endDateRaw)!.group(0)!);
 
       // Used whenever the JSON endpoint yields nothing, including when the session is gone.
+      // Set once the server has actually listed the week, even as empty.
+      var answered = false;
       Future<String> fromIcsOnly() async {
         final fallback = await _fetchIcsFallback(cacheTtlMs: requireSuccess ? 60000 : 6 * 60 * 60 * 1000);
         if(fallback == null && requireSuccess){
           throw StateError('Calendar refresh unavailable');
         }
+        // Timeouts and error replies do not throw, so say it here.
+        if(fallback == null && !answered) onFailure?.call();
         final List<Map<String, dynamic>> list = [];
         if (fallback != null) {
           for (var e in fallback) {
@@ -1649,6 +1661,7 @@ class CalendarRequest {
         List<Map<String, dynamic>> mappedList = [];
 
         if (newApiData['data'] != null) {
+          answered = true;
           var dataPart = newApiData['data'];
           Iterable items = dataPart is List ? dataPart : [dataPart];
 
@@ -1689,11 +1702,13 @@ class CalendarRequest {
     } else {
 
       final request = await _legacy.calendar(calendarJson);
-      if(requireSuccess){
-        final decoded = conv.jsonDecode(request);
-        if(decoded is! Map || decoded['calendarData'] is! List || decoded['ErrorMessage'] != null){
-          throw StateError('Calendar refresh unavailable');
-        }
+      Object? decoded;
+      try {
+        decoded = conv.jsonDecode(request);
+      } catch (_) { }
+      if(decoded is! Map || decoded['calendarData'] is! List || decoded['ErrorMessage'] != null){
+        if(requireSuccess) throw StateError('Calendar refresh unavailable');
+        onFailure?.call();
       }
       return request;
     }
