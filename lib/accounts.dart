@@ -406,7 +406,9 @@ class AccountStore {
   /// Exam photos of a removed account: those neither the active exams nor any
   /// parked account still names. Nothing is deleted if one of them is unreadable.
   static Future<void> _deleteOrphanedPhotos() async {
-    if (!isSupported) return;
+    // On desktop the documents folder is the user's own, where an "exams" folder
+    // may hold anything.
+    if (!AppPlatform.isMobile) return;
     try {
       final docs = await getApplicationDocumentsDirectory();
       final photos = Directory('${docs.path}/exams');
