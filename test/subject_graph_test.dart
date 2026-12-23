@@ -8,6 +8,21 @@ import 'package:nhnk/subject_graph.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('subject names containing "és" or "párhuzamos" are not torn apart', () {
+    const known = {
+      'algoritmusokésadatszerkezetek': 'ALG',
+      'párhuzamosprogramozás': 'PAR',
+      'analízis': 'AN',
+    };
+    final result = PrerequisiteParser.parse(
+      'Algoritmusok és adatszerkezetek és Analízis, Párhuzamos programozás',
+      codeByNormalizedKey: known,
+    );
+    expect(result.edges.map((e) => e.prerequisiteCode), ['ALG', 'AN', 'PAR']);
+    expect(result.edges.every((e) => e.strength == PrerequisiteStrength.strong), isTrue);
+    expect(result.hasUnparsedRules, isFalse);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {

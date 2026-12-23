@@ -222,6 +222,23 @@ class PrerequisiteParser {
     return map;
   }
 
+  static List<String> _rejoinNames(List<String> pieces, Map<String, String> known) {
+    final out = <String>[];
+    var i = 0;
+    while (i < pieces.length) {
+      var end = i + 1;
+      for (var j = pieces.length; j > i + 1; j--) {
+        if (known.containsKey(normalize(pieces.sublist(i, j).join(' és ')))) {
+          end = j;
+          break;
+        }
+      }
+      out.add(pieces.sublist(i, end).join(' és '));
+      i = end;
+    }
+    return out;
+  }
+
   static ParsedPrerequisiteResult parse(
     String rawText, {
     required Map<String, String> codeByNormalizedKey,
@@ -236,11 +253,16 @@ class PrerequisiteParser {
     var hasUnparsed = false;
     var nextOrGroup = 1;
 
-    // Split top-level AND clauses.
+    // Split top-level AND clauses. "és" also occurs inside subject names
+    // ("Algoritmusok és adatszerkezetek"), so pieces that together spell a known
+    // subject are put back together first.
     final andClauses = trimmed
+        .split(RegExp(r'\s*(?:,|;)\s*'))
         // Not \bÉS\b: Dart's \b is ASCII-only, so it never matches before "É".
-        .split(RegExp(r'\s*(?:,|;|(?<![\p{L}\p{N}])ÉS(?![\p{L}\p{N}])|\bAND\b|&|\+)\s*',
-            caseSensitive: false, unicode: true))
+        .expand((part) => _rejoinNames(
+            part.split(RegExp(r'\s*(?:(?<![\p{L}\p{N}])ÉS(?![\p{L}\p{N}])|\bAND\b|&|\+)\s*',
+                caseSensitive: false, unicode: true)),
+            codeByNormalizedKey))
         .where((s) => s.trim().isNotEmpty);
 
     for (final clause in andClauses) {
@@ -254,9 +276,11 @@ class PrerequisiteParser {
       var matchedAnyInClause = false;
 
       for (final rawPart in orParts) {
-        final isWeak = _weakMarker.hasMatch(rawPart);
+        // "Párhuzamos algoritmusok" is a subject, not a weak prerequisite.
+        final isName = codeByNormalizedKey.containsKey(normalize(rawPart));
+        final isWeak = !isName && _weakMarker.hasMatch(rawPart);
         final cleaned = rawPart
-            .replaceAll(_weakMarker, ' ')
+            .replaceAll(isName ? RegExp(r'(?!)') : _weakMarker, ' ')
             .replaceAll(RegExp(r'[\(\)\[\]]'), ' ')
             .trim();
         final matchedCode = _matchSubjectCode(cleaned, codeByNormalizedKey);
