@@ -939,6 +939,7 @@ class SubjectGraphRepository {
     // Curriculum line ids per subject code: GetGeneralRequirements needs them.
     final curriculumLines = <String, ({String templateId, String lineId})>{};
     var fromNetwork = false;
+    var fromCurriculum = false;
     try {
       final rows = await fetchCurriculumSubjects(getData, curriculumTemplateId: curriculumTemplateId);
       for (final row in extractSubjectMaps(rows)) {
@@ -952,6 +953,7 @@ class SubjectGraphRepository {
       for (final s in parseCurriculumResponse(rows)) {
         byCode[s.code] = s;
         fromNetwork = true;
+        fromCurriculum = true;
       }
     } catch (_) {}
 
@@ -1028,14 +1030,17 @@ class SubjectGraphRepository {
 
     // Offline, or Neptun down: the markbook alone has no prerequisites or future
     // subjects, so the graph saved earlier is the better answer.
-    // Legacy accounts never get network rows here, so a saved graph only wins
-    // when it holds more than the markbook can rebuild.
-    if (!fromNetwork) {
+    // Without the curriculum (offline, or that one request failed) the future and
+    // locked subjects are missing. A saved graph that holds more is the better
+    // answer. Legacy accounts never get network rows, so for them "more" means
+    // more than the markbook can rebuild.
+    if (!fromCurriculum) {
       final saved = await loadCached();
       if (saved != null) {
         final markbook = await SubjectGraphLoader.loadCachedMarkbookSubjects();
-        if (saved.subjects.length > markbook.length ||
-            saved.subjects.any((s) => s.prerequisites.isNotEmpty)) {
+        final rebuilt = byCode.length > markbook.length ? byCode.length : markbook.length;
+        if (saved.subjects.length > rebuilt ||
+            (!fromNetwork && saved.subjects.any((s) => s.prerequisites.isNotEmpty))) {
           return saved;
         }
       }

@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart' as path;
 
 import '../API/api_coms.dart' as api;
+import '../TimetableElements/class_text.dart';
 import '../class_end_overrides.dart';
 import '../colors.dart';
 import '../haptics.dart';
@@ -159,18 +160,31 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     });
   }
 
+  /// Set when this week could not be fetched and nothing saved stands in.
+  bool _weekFailed = false;
+
   Future<List<api.CalendarEntry>> _thisWeek() async {
+    var failed = false;
     try {
       final password = await DataCache.getPassword() ?? '';
       final raw = await api.CalendarRequest.makeCalendarRequest(
         api.CalendarRequest.getCalendarOneWeekJSON(
           DataCache.getUsername() ?? '', password, 1,
         ),
+        onFailure: () => failed = true,
       );
-      return api.CalendarRequest.getCalendarEntriesFromJSON(raw);
-    } catch (_) {
-      return [];
-    }
+      final week = api.CalendarRequest.getCalendarEntriesFromJSON(raw);
+      if (!failed || week.isNotEmpty) return week;
+    } catch (_) {}
+    // Offline or Neptun down: what was saved for this week, if anything.
+    final from = api.CalendarRequest.weekStartFor(1).millisecondsSinceEpoch;
+    final to = api.CalendarRequest.weekEndFor(1).millisecondsSinceEpoch;
+    final saved = [
+      for (final e in await TimetableSync.savedEntries())
+        if (e.startEpoch >= from && e.startEpoch <= to) e,
+    ];
+    _weekFailed = saved.isEmpty;
+    return saved;
   }
 
   @override
@@ -254,8 +268,11 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
             const SizedBox(height: 10),
             if (_classes.isEmpty)
               Text(
-                _t('Ezen a héten nincs órád ebből a tárgyból.',
-                    'No classes for this subject this week.'),
+                _weekFailed
+                    ? _t('A heti órákat nem sikerült betölteni.',
+                        'This week\'s classes could not be loaded.')
+                    : _t('Ezen a héten nincs órád ebből a tárgyból.',
+                        'No classes for this subject this week.'),
                 style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 13),
               )
             else
@@ -494,7 +511,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
 
   Widget _classRow(AppPalette theme, api.CalendarEntry e) {
     final start = DateTime.fromMillisecondsSinceEpoch(e.startEpoch);
-    final end = DateTime.fromMillisecondsSinceEpoch(e.endEpoch);
+    final end = DateTime.fromMillisecondsSinceEpoch(ClassEndOverrides.effectiveEndMs(e));
     String clock(DateTime d) =>
         '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -517,8 +534,11 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               child: Text('${clock(start)} - ${clock(end)}',
                   style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600, fontSize: 13)),
             ),
-            Text(e.location,
-                style: TextStyle(color: theme.secondary, fontWeight: FontWeight.w600, fontSize: 13)),
+            Flexible(
+              child: Text(displayRoom(e.location),
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: theme.secondary, fontWeight: FontWeight.w600, fontSize: 13)),
+            ),
           ],
         ),
       ),

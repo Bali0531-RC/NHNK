@@ -215,205 +215,209 @@ class _SubjectGraphPageState extends State<SubjectGraphPage> {
             final upstream = engine.upstreamPrerequisites(subject.code);
 
             return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: theme.textColor.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                subject.name,
-                                style: TextStyle(
-                                  color: theme.textColor,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 18,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${subject.code} · ${subject.credits} ${_t("kredit", "credits")} · ${_semesterLabel(subject.recommendedSemester)}'
-                                '${subject.grade > 0 ? " · ${_t("Jegy", "Grade")}: ${subject.grade}" : ""}'
-                                '${subject.requirementType.isNotEmpty ? " · ${subject.requirementType}" : ""}',
-                                style: TextStyle(
-                                  color: AppColors.mutedText(0.65),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.16),
+                            color: theme.textColor.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_statusIcon(status, isSimulated: isSimulated), size: 14, color: accent),
-                              const SizedBox(width: 5),
-                              Text(
-                                _statusLabel(status, isSimulated: isSimulated),
-                                style: TextStyle(
-                                  color: accent,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      _t('Előkövetelmények', 'Prerequisites'),
-                      style: TextStyle(
-                        color: theme.textColor,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (subject.prerequisites.isEmpty && subject.rawPrerequisiteText.isEmpty)
-                      Text(
-                        _t('Nincs előkövetelmény.', 'No prerequisites.'),
-                        style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 13),
-                      )
-                    else ...[
-                      if (subject.prerequisites.isNotEmpty)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: subject.prerequisites.map((edge) {
-                            final pre = engine.byCode(edge.prerequisiteCode);
-                            final preStatus = statuses[edge.prerequisiteCode];
-                            final met = edge.strength == PrerequisiteStrength.strong
-                                ? preStatus == SubjectStatus.completed
-                                : (preStatus == SubjectStatus.completed ||
-                                    preStatus == SubjectStatus.enrolled);
-                            final strengthTag = edge.strength == PrerequisiteStrength.weak
-                                ? _t('gyenge', 'weak')
-                                : _t('erős', 'strong');
-                            final orTag = edge.orGroup > 0 ? ' (${_t("VAGY", "OR")})' : '';
-                            final chipColor = met ? theme.currentClassGreen : theme.errorRed;
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: chipColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(AppRadius.small),
-                                border: Border.all(color: chipColor.withValues(alpha: 0.35)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    met ? Icons.check_rounded : Icons.close_rounded,
-                                    size: 14,
-                                    color: chipColor,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    '${pre?.name ?? edge.prerequisiteCode} · $strengthTag$orTag',
-                                    style: TextStyle(
-                                      color: theme.textColor,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      if (subject.hasUnparsedRules && subject.rawPrerequisiteText.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: theme.textColor.withValues(alpha: 0.05),
-                            borderRadius: BorderRadius.circular(AppRadius.small),
-                          ),
-                          child: Text(
-                            '${_t("További feltétel", "Additional rule")}: ${subject.rawPrerequisiteText}',
-                            style: TextStyle(color: AppColors.mutedText(0.75), fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(Icons.account_tree_outlined, size: 16, color: theme.secondary),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            _t(
-                              '${upstream.length} előfeltétel · ${downstream.length} későbbi tárgy épül rá',
-                              '${upstream.length} upstream · ${downstream.length} downstream courses depend on it',
-                            ),
-                            style: TextStyle(color: AppColors.mutedText(0.7), fontSize: 12.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (!isRealCompleted) ...[
                       const SizedBox(height: 14),
-                      Divider(color: theme.textColor.withValues(alpha: 0.08)),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        activeThumbColor: theme.secondary,
-                        title: Text(
-                          _t('Mi lenne, ha teljesíteném? (Szimuláció)', 'What-if: mark as planned/passed'),
-                          style: TextStyle(
-                            color: theme.textColor,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  subject.name,
+                                  style: TextStyle(
+                                    color: theme.textColor,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${subject.code} · ${subject.credits} ${_t("kredit", "credits")} · ${_semesterLabel(subject.recommendedSemester)}'
+                                  '${subject.grade > 0 ? " · ${_t("Jegy", "Grade")}: ${subject.grade}" : ""}'
+                                  '${subject.requirementType.isNotEmpty ? " · ${subject.requirementType}" : ""}',
+                                  style: TextStyle(
+                                    color: AppColors.mutedText(0.65),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        subtitle: Text(
-                          _t(
-                            'Ideiglenesen teljesítettként kezeli a tárgyat, hogy lásd, mik nyílnak meg.',
-                            'Temporarily marks this course passed to preview which future courses unlock.',
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(_statusIcon(status, isSimulated: isSimulated), size: 14, color: accent),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _statusLabel(status, isSimulated: isSimulated),
+                                  style: TextStyle(
+                                    color: accent,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 12),
-                        ),
-                        value: isSimulated,
-                        onChanged: (val) {
-                          AppHaptics.lightImpact();
-                          setState(() {
-                            if (val) {
-                              _simulatedPassed.add(subject.code);
-                            } else {
-                              _simulatedPassed.remove(subject.code);
-                            }
-                          });
-                          setSheetState(() {});
-                        },
+                        ],
                       ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _t('Előkövetelmények', 'Prerequisites'),
+                        style: TextStyle(
+                          color: theme.textColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (subject.prerequisites.isEmpty && subject.rawPrerequisiteText.isEmpty)
+                        Text(
+                          _t('Nincs előkövetelmény.', 'No prerequisites.'),
+                          style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 13),
+                        )
+                      else ...[
+                        if (subject.prerequisites.isNotEmpty)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: subject.prerequisites.map((edge) {
+                              final pre = engine.byCode(edge.prerequisiteCode);
+                              final preStatus = statuses[edge.prerequisiteCode];
+                              final met = edge.strength == PrerequisiteStrength.strong
+                                  ? preStatus == SubjectStatus.completed
+                                  : (preStatus == SubjectStatus.completed ||
+                                      preStatus == SubjectStatus.enrolled);
+                              final strengthTag = edge.strength == PrerequisiteStrength.weak
+                                  ? _t('gyenge', 'weak')
+                                  : _t('erős', 'strong');
+                              final orTag = edge.orGroup > 0 ? ' (${_t("VAGY", "OR")})' : '';
+                              final chipColor = met ? theme.currentClassGreen : theme.errorRed;
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: chipColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(AppRadius.small),
+                                  border: Border.all(color: chipColor.withValues(alpha: 0.35)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      met ? Icons.check_rounded : Icons.close_rounded,
+                                      size: 14,
+                                      color: chipColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        '${pre?.name ?? edge.prerequisiteCode} · $strengthTag$orTag',
+                                        style: TextStyle(
+                                          color: theme.textColor,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        if (subject.hasUnparsedRules && subject.rawPrerequisiteText.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: theme.textColor.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(AppRadius.small),
+                            ),
+                            child: Text(
+                              '${_t("További feltétel", "Additional rule")}: ${subject.rawPrerequisiteText}',
+                              style: TextStyle(color: AppColors.mutedText(0.75), fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Icon(Icons.account_tree_outlined, size: 16, color: theme.secondary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _t(
+                                '${upstream.length} előfeltétel · ${downstream.length} későbbi tárgy épül rá',
+                                '${upstream.length} upstream · ${downstream.length} downstream courses depend on it',
+                              ),
+                              style: TextStyle(color: AppColors.mutedText(0.7), fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (!isRealCompleted) ...[
+                        const SizedBox(height: 14),
+                        Divider(color: theme.textColor.withValues(alpha: 0.08)),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          activeThumbColor: theme.secondary,
+                          title: Text(
+                            _t('Mi lenne, ha teljesíteném? (Szimuláció)', 'What-if: mark as planned/passed'),
+                            style: TextStyle(
+                              color: theme.textColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          subtitle: Text(
+                            _t(
+                              'Ideiglenesen teljesítettként kezeli a tárgyat, hogy lásd, mik nyílnak meg.',
+                              'Temporarily marks this course passed to preview which future courses unlock.',
+                            ),
+                            style: TextStyle(color: AppColors.mutedText(0.65), fontSize: 12),
+                          ),
+                          value: isSimulated,
+                          onChanged: (val) {
+                            AppHaptics.lightImpact();
+                            setState(() {
+                              if (val) {
+                                _simulatedPassed.add(subject.code);
+                              } else {
+                                _simulatedPassed.remove(subject.code);
+                              }
+                            });
+                            setSheetState(() {});
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             );
