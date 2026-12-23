@@ -136,7 +136,8 @@ class MailsPageWidget extends StatelessWidget{
                             child: Column(
                                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                 mainAxisSize: MainAxisSize.max,
-                                children: homePage.mailList.isNotEmpty ? homePage.mailList : <Widget>[
+                                children: <Widget>[
+                                  ...(homePage.mailList.isNotEmpty ? homePage.mailList : <Widget>[
                                   Center(
                                     child: SizedBox(
                                       height: MediaQuery.of(context).size.width < MediaQuery.of(context).size.height ? MediaQuery.of(context).size.width * 0.10 : MediaQuery.of(context).size.height * 0.10,
@@ -156,6 +157,19 @@ class MailsPageWidget extends StatelessWidget{
                                         fontSize: 10
                                     ),
                                   )
+                                ]),
+                                  // A search or filter only sees what is loaded, and a short
+                                  // result cannot be scrolled to load more.
+                                  if (homePage.hasOlderMails &&
+                                      (homePage.mailSearchQuery.trim().isNotEmpty ||
+                                          homePage.mailReadFilter != 0 ||
+                                          homePage.mailDateDays != 0))
+                                    TextButton(
+                                      onPressed: homePage.loadOlderMails,
+                                      child: Text(AppStrings.getCurrentLangCode() == 'hu'
+                                          ? 'Régebbi üzenetek betöltése'
+                                          : 'Load older messages'),
+                                    ),
                                 ]
                             ),
                           ),

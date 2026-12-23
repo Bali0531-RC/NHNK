@@ -354,7 +354,7 @@ class NeptunExtrasApi {
       final key = entry.key.toString();
       final lower = key.toLowerCase();
       if (lower == 'id' ||
-          lower.endsWith('id') ||
+          (lower.endsWith('id') && labelForField(key) == null) ||
           lower.contains('guid') ||
           lower == 'image' ||
           lower == 'avatar') {
@@ -493,6 +493,15 @@ class NeptunExtrasApi {
     }
 
     final username = storage.DataCache.getUsername() ?? '';
+    // A request that failed keeps its part of the saved profile.
+    StudentProfile? old;
+    try {
+      final cached = await storage.DataCache.readSecure(_profileCacheKey);
+      if (cached != null && cached.isNotEmpty) {
+        final parsed = StudentProfile.fromJson(Map<String, dynamic>.from(jsonDecode(cached) as Map));
+        if (parsed.code == username) old = parsed;
+      }
+    } catch (_) {}
     final gMap = g is Map ? Map<String, dynamic>.from(g) : const <String, dynamic>{};
     final combined = [_str(gMap['lastName']), _str(gMap['firstName'])].where((e) => e.isNotEmpty).join(' ');
     final name = _str(gMap['name']).isNotEmpty
@@ -524,12 +533,12 @@ class NeptunExtrasApi {
     }
 
     final profile = StudentProfile(
-      name: name,
+      name: g == null ? old?.name ?? name : name,
       code: username,
-      avatarBase64: avatarBase64,
-      rows: _extractRows(gMap),
-      documents: docs,
-      bankAccount: bankAccount,
+      avatarBase64: avatarData == null ? old?.avatarBase64 : avatarBase64,
+      rows: g == null ? old?.rows ?? const [] : _extractRows(gMap),
+      documents: docsData == null ? old?.documents ?? const [] : docs,
+      bankAccount: bankData == null ? old?.bankAccount ?? '' : bankAccount,
     );
 
     // ID, tax and bank numbers: kept with the credentials, not in plain preferences.

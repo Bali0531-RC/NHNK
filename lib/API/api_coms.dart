@@ -2916,7 +2916,8 @@ class MailRequest{
             unread++;
           }
         }
-        return [unread, messages.length];
+        // A full window hides how many more there are; paging stops at an empty page.
+        return [unread, messages.length > _modernMailCountWindow ? 1 << 30 : messages.length];
       }
       return await _legacy.unreadAndTotal();
     }

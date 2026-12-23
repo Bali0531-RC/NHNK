@@ -295,38 +295,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     currentMailPageController = ScrollController();
     currentMailPageController.addListener(() {
       //debug.log(currentMailPageController.position.atEdge.toString() + " " + currentMailPageController.position.userScrollDirection.toString());
-      if(currentMailPageController.position.atEdge && currentMailPageController.position.userScrollDirection == ScrollDirection.reverse && allLoadedMailCount < totalMailCount){
-        if(currentMailLoadingDebounce){
-          return;
-        }
-        currentMailLoadingDebounce = true;
-        Future.delayed(Duration.zero, ()async{
-          setState((){
-            currentMailPage++;
-            mailList.add(Column(
-              children: [
-                CircularProgressIndicator(
-                  color: AppColors.getTheme().textColor,
-                ),
-                const Padding(padding: EdgeInsets.symmetric(vertical: 5)),
-                Text(
-                 api.Generic.randomLoadingCommentMini(storage.DataCache.getNeedFamilyFriendlyComments()!),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.getTheme().textColor.withValues(alpha: .4),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w300
-                  ),
-                ),
-                const Padding(padding: EdgeInsets.symmetric(vertical: 8)),
-              ],
-            ),);
-          });
-          await fetchMails(force: true);
-          setupMails(clear: true);
-        }).whenComplete((){
-          currentMailLoadingDebounce = false;
-        });
+      if(currentMailPageController.position.atEdge && currentMailPageController.position.userScrollDirection == ScrollDirection.reverse){
+        loadOlderMails();
       }
     });
 
@@ -1216,6 +1186,45 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     if(periodEntries.isNotEmpty){
       Future.delayed(Duration.zero, () => _setupPeriodsNotification(_periodsNotificationList));
     }
+  }
+
+  bool get hasOlderMails => allLoadedMailCount < totalMailCount;
+
+  void loadOlderMails(){
+        if(!hasOlderMails){
+          return;
+        }
+        if(currentMailLoadingDebounce){
+          return;
+        }
+        currentMailLoadingDebounce = true;
+        Future.delayed(Duration.zero, ()async{
+          setState((){
+            currentMailPage++;
+            mailList.add(Column(
+              children: [
+                CircularProgressIndicator(
+                  color: AppColors.getTheme().textColor,
+                ),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 5)),
+                Text(
+                 api.Generic.randomLoadingCommentMini(storage.DataCache.getNeedFamilyFriendlyComments()!),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.getTheme().textColor.withValues(alpha: .4),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w300
+                  ),
+                ),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 8)),
+              ],
+            ),);
+          });
+          await fetchMails(force: true);
+          setupMails(clear: true);
+        }).whenComplete((){
+          currentMailLoadingDebounce = false;
+        });
   }
 
   void _setupMails({bool clearLoader = false}){
