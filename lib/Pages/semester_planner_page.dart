@@ -147,7 +147,7 @@ class _SemesterPlannerPageState extends State<SemesterPlannerPage> {
       _courseProgress = null;
     });
     final selected = _selectedSubjects;
-    final missing = selected.where((s) => force || !_courses.containsKey(s.code)).toList();
+    final missing = selected.where((s) => force || (_courses[s.code]?.isEmpty ?? true)).toList();
     if (missing.isNotEmpty) {
       setState(() => _courseProgress = (done: 0, total: missing.length));
       final courses = await SemesterPlannerRepository.loadCourses(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import '../../API/api_coms.dart' as api;
@@ -49,11 +50,19 @@ class CalendarPageWidget extends StatelessWidget{
                         ),
                         onPressed: () {
                           AppHaptics.lightImpact();
+                          // An unloaded week would be shared as a completely free one.
+                          if (!homePage.canShareWeek) {
+                            Fluttertoast.showToast(
+                                msg: AppStrings.getCurrentLangCode() == 'hu'
+                                    ? 'Ez a hét még nincs betöltve.'
+                                    : 'This week is not loaded yet.');
+                            return;
+                          }
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => TimetableSharePage(
-                                entries: homePage.calendarEntries,
+                                entries: List.of(homePage.calendarEntries),
                                 weekStart: api.CalendarRequest.weekStartFor(homePage.currentWeekOffset),
                               ),
                             ),

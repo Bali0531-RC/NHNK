@@ -167,16 +167,27 @@ class TeachersDirectory {
     await prefs.setString(prefsKey, encoded);
   }
 
-  static Future<void> save(TeacherContact contact) => _serialized(() => _save(contact));
+  /// [adding] is the "new teacher" form: a name already listed gains what was
+  /// filled in, and keeps the rest.
+  static Future<void> save(TeacherContact contact, {bool adding = false}) =>
+      _serialized(() => _save(contact, adding));
 
-  static Future<void> _save(TeacherContact contact) async {
+  static Future<void> _save(TeacherContact contact, bool adding) async {
     await loadSaved();
     final key = normalizeKey(contact.name);
     final idx = _saved.indexWhere(
       (e) => e.id == contact.id || (key.isNotEmpty && normalizeKey(e.name) == key),
     );
     if (idx >= 0) {
-      _saved[idx] = contact;
+      final old = _saved[idx];
+      _saved[idx] = adding
+          ? old.copyWith(
+              email: contact.email,
+              phone: contact.phone,
+              office: contact.office,
+              notes: contact.notes.isEmpty ? null : contact.notes,
+            )
+          : contact;
     } else {
       _saved.add(contact);
     }

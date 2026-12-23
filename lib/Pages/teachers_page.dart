@@ -212,7 +212,7 @@ class _TeachersPageState extends State<TeachersPage> {
                         subjects: existing?.subjects ?? const [],
                         isCustom: existing?.isCustom ?? true,
                       );
-                      await TeachersDirectory.save(contact);
+                      await TeachersDirectory.save(contact, adding: existing == null);
                       if (ctx.mounted) Navigator.pop(ctx, true);
                     },
                     child: Text(

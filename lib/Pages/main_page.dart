@@ -1674,6 +1674,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   Timer? _calendarTimer;
 
   bool isLoadingCalendar = true;
+  bool get canShareWeek => !isLoadingCalendar && canDoCalendarPaging && !_weekLoadFailed;
 
   /// Tabs with a pull-to-refresh in flight; a second pull on the same tab waits it out.
   final Set<int> _refreshing = {};

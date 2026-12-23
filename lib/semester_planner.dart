@@ -1132,7 +1132,7 @@ class SemesterPlannerRepository {
     final cache = await loadCachedCourses(termId);
     if (isDemo) return cache;
     final todo = subjects
-        .where((s) => s.id.isNotEmpty && (force || !cache.containsKey(s.code)))
+        .where((s) => s.id.isNotEmpty && (force || (cache[s.code]?.isEmpty ?? true)))
         .toList();
     if (todo.isEmpty) return cache;
     final getData = fetcher ?? api.NeptunModernClient.getData;

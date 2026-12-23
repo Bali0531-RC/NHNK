@@ -173,6 +173,11 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       entries = await CalendarRequest.fetchFullTimetable();
     }
     catch(_){ }
+    // Old-API and demo accounts have no export link: hand out the weeks on hand.
+    if(entries == null && ((DataCache.getIsDemoAccount() ?? false) || !DataCache.getIsModernApi())){
+      final saved = await TimetableSync.savedEntries();
+      if(saved.isNotEmpty) entries = saved;
+    }
 
     final path = entries == null ? null : await IcsExportHelper.writeExport(entries);
     if(path == null){
@@ -1127,8 +1132,19 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             onTap: () async {
               AppHaptics.lightImpact();
               final nav = Navigator.of(context);
-              final entries = await TimetableSync.readCurrentWeek();
+              // Offline, the saved "current week" can be an older one.
+              final from = CalendarRequest.weekStartFor(1).millisecondsSinceEpoch;
+              final to = CalendarRequest.weekEndFor(1).millisecondsSinceEpoch;
+              final entries = [
+                for (final e in await TimetableSync.savedEntries())
+                  if (e.startEpoch >= from && e.startEpoch <= to) e,
+              ];
               if (!mounted) return;
+              if (entries.isEmpty) {
+                Fluttertoast.showToast(
+                    msg: _t('Nincs mentett óra erre a hétre.', 'No saved classes for this week.'));
+                return;
+              }
               nav.push(
                 MaterialPageRoute(
                   builder: (_) => TimetableSharePage(
