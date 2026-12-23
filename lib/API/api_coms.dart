@@ -394,6 +394,14 @@ Future<http.Response?> _tryGet(Uri url) async {
     static bool _isRefreshingToken = false;
     static DateTime? _lastRenewalFinishedAt;
 
+    /// False once another isolate has signed in as someone else.
+    static Future<bool> _stillSignedIn() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final stored = prefs.getString('Username');
+      return stored == null || stored == storage.DataCache.getUsername();
+    }
+
     static Future<bool> tryTokenRefresh() async {
       try {
         // GetNewTokens authenticates with the *access* token plus the session cookie;
@@ -421,13 +429,7 @@ Future<http.Response?> _tryGet(Uri url) async {
 
         // The account can be switched by the other isolate while this one renews;
         // its tokens must not be overwritten with the previous account's.
-        final prefs = await SharedPreferences.getInstance();
-        Future<bool> stillSignedIn() async {
-          await prefs.reload();
-          final stored = prefs.getString('Username');
-          return stored == null || stored == storage.DataCache.getUsername();
-        }
-        if (!await stillSignedIn()) return false;
+        if (!await _stillSignedIn()) return false;
 
         final refreshUrl = Uri.parse("$baseUrl/api/Account/GetNewTokens");
         final response = await postRequestRaw(refreshUrl, "{}", bearerToken: accessToken, cookie: cookieHeader);
@@ -436,7 +438,7 @@ Future<http.Response?> _tryGet(Uri url) async {
           final bodyJson = conv.jsonDecode(response.body);
           // The token sits at the root here, unlike Account/Authenticate which nests it under "data".
           final newAccessToken = bodyJson["accessToken"] ?? bodyJson["data"]?["accessToken"];
-          if (newAccessToken != null && await stillSignedIn()) {
+          if (newAccessToken != null && await _stillSignedIn()) {
             await storage.DataCache.setAccessToken(newAccessToken);
             CalendarRequest.invalidateTrainingId();
 
@@ -477,6 +479,9 @@ Future<http.Response?> _tryGet(Uri url) async {
           }
 
           if (!refreshSuccess) {
+            // Not a failure to repair when the account is gone: a full login here
+            // would write the previous account over the current one.
+            if (!await _stillSignedIn()) return;
             final username = storage.DataCache.getUsername();
             final password = await storage.DataCache.getPassword();
             final baseUrl = storage.DataCache.getInstituteUrl();

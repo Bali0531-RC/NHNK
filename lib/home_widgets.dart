@@ -180,6 +180,11 @@ class HomeWidgets {
     } catch (_) {}
   }
 
+  /// A placed Upcoming widget that has never been told whether exams are coming.
+  static Future<bool> needsExamLookup() async =>
+      await _placed(upcomingProvider) &&
+      await storage.getInt(api.CalendarRequest.upcomingCheckedKey) == null;
+
   static Future<void> publishUpcoming() async {
     try {
       if (!await _placed(upcomingProvider)) return;

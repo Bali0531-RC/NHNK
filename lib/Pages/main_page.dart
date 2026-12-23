@@ -1,3 +1,4 @@
+import 'package:nhnk/home_widgets.dart';
 import '../Popups/password_retry_dialog.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'dart:async';
@@ -354,14 +355,20 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       }).then((value) async {
         await HiddenClasses.load();
         await ClassEndOverrides.load();
-        if(storage.DataCache.getNeedExamNotifications()!){
-          Future.delayed(Duration.zero,() async{
-            if(!storage.DataCache.getHasNetwork()){
-              return;
-            }
+        Future.delayed(Duration.zero,() async{
+          if(!storage.DataCache.getHasNetwork()){
+            return;
+          }
+          final reminders = storage.DataCache.getNeedExamNotifications()!;
+          if(reminders){
             await _skimForExams();
-          });
-        }
+          }
+          // The widget needs one lookup even with reminders off, or a calendar file.
+          if((!reminders || (storage.DataCache.getHasICSFile() ?? false)) &&
+              await HomeWidgets.needsExamLookup()){
+            await api.CalendarRequest.fetchUpcoming();
+          }
+        });
         setupCalendar(true);
         StartupTrace.finish('timetable visible');
         _maybePromptPlayStoreReview();
