@@ -143,8 +143,12 @@ public class CalendarSyncManager {
                 String syncHash = cursor.isNull(2) ? "" : cursor.getString(2);
                 long dtStart = cursor.isNull(3) ? 0L : cursor.getLong(3);
 
-                if (syncKey == null || syncKey.isEmpty() || existingByKey.containsKey(syncKey)) {
-                    // Remove orphaned or duplicate rows sharing the same sync key immediately.
+                // Every event of ours carries a key. One without is something the
+                // user added to this calendar themselves: not ours to delete.
+                if (syncKey == null || syncKey.isEmpty()) continue;
+
+                if (existingByKey.containsKey(syncKey)) {
+                    // Remove duplicate rows sharing the same sync key immediately.
                     resolver.delete(asSyncAdapter(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)), null, null);
                     deleted++;
                 } else {

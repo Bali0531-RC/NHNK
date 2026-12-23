@@ -59,8 +59,13 @@ class TimetableSync {
     await publish(combined, writtenAt: now);
     await ClassSilence.sync(combined);
     await LiveClass.sync(combined);
-    await NativeCalendarSync.sync(combined);
+    await NativeCalendarSync.sync(combined, fetched: _weeks(1, 1));
   }
+
+  static ({DateTime from, DateTime to}) _weeks(int first, int last) => (
+        from: api.CalendarRequest.weekStartFor(first),
+        to: api.CalendarRequest.weekEndFor(last),
+      );
 
   static Future<void> publish(List<api.CalendarEntry> entries,
       {required DateTime writtenAt}) async {
@@ -163,7 +168,7 @@ class TimetableSync {
     await scheduleClasses(entries);
     await ClassSilence.sync(entries);
     await LiveClass.sync(entries);
-    await NativeCalendarSync.sync(entries);
+    await NativeCalendarSync.sync(entries, fetched: _weeks(1, 2));
     return true;
   }
 

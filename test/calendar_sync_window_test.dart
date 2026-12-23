@@ -15,4 +15,18 @@ void main() {
     expect(DateTime.fromMillisecondsSinceEpoch(w.start), DateTime(2026, 12, 14));
     expect(DateTime.fromMillisecondsSinceEpoch(w.end), DateTime(2026, 12, 28));
   });
+
+  test('a fetched week with no classes left is still inside the window', () {
+    final fetched = (from: DateTime(2026, 12, 14), to: DateTime(2026, 12, 27, 23, 59, 59));
+    final emptied = NativeCalendarSync.syncWindowFor([], fetched: fetched);
+    expect(DateTime.fromMillisecondsSinceEpoch(emptied.start), DateTime(2026, 12, 14));
+    expect(DateTime.fromMillisecondsSinceEpoch(emptied.end), DateTime(2026, 12, 28));
+  });
+
+  test("an event without the app's key is never deleted", () {
+    final plan = NativeCalendarSync.planReconcile(
+        [ExistingSyncEvent(id: '1', syncKey: '', contentHash: '', startEpoch: 5)],
+        [], 0, 10);
+    expect(plan.toDeleteIds, isEmpty);
+  });
 }

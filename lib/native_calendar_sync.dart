@@ -178,7 +178,9 @@ class NativeCalendarSync {
     final toDeleteIds = <String>[];
 
     for (final row in existing) {
-      if (row.syncKey.isEmpty || byKey.containsKey(row.syncKey)) {
+      // No key: added by the user, left alone.
+      if (row.syncKey.isEmpty) continue;
+      if (byKey.containsKey(row.syncKey)) {
         toDeleteIds.add(row.id);
       } else {
         byKey[row.syncKey] = row;
@@ -232,9 +234,13 @@ class NativeCalendarSync {
     }
   }
 
-  /// Monday 00:00 of the earliest entry's week to the end of the latest entry's Sunday.
-  static ({int start, int end}) syncWindowFor(List<api.CalendarEntry> entries) {
-    var first = entries.first.startEpoch, last = entries.first.endEpoch;
+  /// Monday 00:00 of the earliest week to the end of the latest one, over the
+  /// entries and the [fetched] range. A week whose classes were all cancelled has
+  /// no entry to show it was looked at. Needs at least one of the two.
+  static ({int start, int end}) syncWindowFor(List<api.CalendarEntry> entries,
+      {({DateTime from, DateTime to})? fetched}) {
+    var first = fetched?.from.millisecondsSinceEpoch ?? entries.first.startEpoch;
+    var last = fetched?.to.millisecondsSinceEpoch ?? entries.first.endEpoch;
     for (final e in entries) {
       if (e.startEpoch < first) first = e.startEpoch;
       if (e.endEpoch > last) last = e.endEpoch;
@@ -246,7 +252,10 @@ class NativeCalendarSync {
     return (start: monday.millisecondsSinceEpoch, end: nextMonday.millisecondsSinceEpoch);
   }
 
-  static Future<CalendarSyncStats?> sync(List<api.CalendarEntry> entries) async {
+  /// [fetched] is what was just loaded in full: events there that are not among
+  /// [entries] are gone.
+  static Future<CalendarSyncStats?> sync(List<api.CalendarEntry> entries,
+      {({DateTime from, DateTime to})? fetched}) async {
     if (!isSupported || !storage.DataCache.getNativeCalendarSyncEnabled()) {
       return null;
     }
@@ -262,21 +271,13 @@ class NativeCalendarSync {
     await HiddenClasses.load();
     await ClassEndOverrides.load();
     final desired = buildDesiredEvents(entries);
-    if (desired.isEmpty && entries.isEmpty) return const CalendarSyncStats();
+    if (entries.isEmpty && fetched == null) return const CalendarSyncStats();
 
-    int windowStartMs;
-    int windowEndMs;
-    if (entries.isNotEmpty) {
-      // Whole weeks around what was fetched, not just first-to-last event: a
-      // cancelled first or last class otherwise fell outside the window and its
-      // event stayed in the device calendar forever.
-      final window = syncWindowFor(entries);
-      windowStartMs = window.start;
-      windowEndMs = window.end;
-    } else {
-      windowStartMs = api.CalendarRequest.weekStartFor(0).millisecondsSinceEpoch;
-      windowEndMs = api.CalendarRequest.weekEndFor(2).millisecondsSinceEpoch;
-    }
+    // Whole weeks, not just first-to-last event: a cancelled first or last class
+    // otherwise fell outside the window and its event stayed forever.
+    final window = syncWindowFor(entries, fetched: fetched);
+    final windowStartMs = window.start;
+    final windowEndMs = window.end;
 
     final displayName = AppStrings.getCurrentLangCode() == 'hu' ? 'NHNK Órarend' : 'NHNK Timetable';
     final request = <String, Object>{
