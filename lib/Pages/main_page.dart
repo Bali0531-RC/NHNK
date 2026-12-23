@@ -1306,7 +1306,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       calendarEntries.clear();
       calendarEntries = ICSCalendar.getCalendarInterval(epochStart, epochEnd);
       if(currentWeekOffset == 1){
-        await TimetableSync.writeCurrentWeek(calendarEntries);
+        await TimetableSync.writeCurrentWeek(calendarEntries,
+            later: ICSCalendar.getCalendarInterval(
+                api.CalendarRequest.weekStartFor(2).millisecondsSinceEpoch,
+                api.CalendarRequest.weekEndFor(5).millisecondsSinceEpoch));
         await _setupClassesNotifications(calendarEntries);
       }
       await TeachersDirectory.syncFromEntries(calendarEntries);

@@ -82,7 +82,11 @@ public class UpcomingWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(DATE[shown], String.format(Locale.US, "%02d.%02d.",
                         c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)));
                 views.setTextViewText(TITLE[shown], time + item.optString("title"));
-                views.setTextViewText(COUNT[shown], countdown(when, now, hu));
+                // Minutes left would go stale between redraws; the time is in the title.
+                Calendar today = Calendar.getInstance();
+                boolean sameDay = c.get(Calendar.YEAR) == today.get(Calendar.YEAR)
+                        && c.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR);
+                views.setTextViewText(COUNT[shown], sameDay ? (hu ? "ma" : "today") : countdown(when, now, hu));
                 views.setViewVisibility(ROW[shown], View.VISIBLE);
                 shown++;
             }

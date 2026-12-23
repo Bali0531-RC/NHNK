@@ -145,7 +145,10 @@ public final class LiveClassManager {
     /** Re-reads the payload and brings the notification, alarms and tile in line with it. */
     public static void refresh(Context context) {
         State state = readState(context);
-        setTileEnabled(context, state.tile);
+        // From the setting, not the payload: an account switch empties the payload for a
+        // moment, and a disabled tile drops out of the Quick Settings panel.
+        setTileEnabled(context, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(PREFIX + "SETTING_NextClassTile", 0) != 0);
         if (state.tile) {
             try {
                 TileService.requestListeningState(context, tileComponent(context));

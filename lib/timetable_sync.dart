@@ -33,13 +33,16 @@ class TimetableSync {
     ];
   }
 
-  static Future<void> writeCurrentWeek(List<api.CalendarEntry> entries) async {
+  /// [later] replaces the saved weeks after this one. A calendar file has them
+  /// all locally, and nothing else would ever add them.
+  static Future<void> writeCurrentWeek(List<api.CalendarEntry> entries,
+      {List<api.CalendarEntry>? later}) async {
     final now = DateTime.now();
     final nextWeek = api.CalendarRequest.weekStartFor(2).millisecondsSinceEpoch;
     final saved = await _savedEntries();
     final combined = [
       ...entries,
-      ...saved.where((entry) => entry.startEpoch >= nextWeek),
+      ...later ?? saved.where((entry) => entry.startEpoch >= nextWeek),
     ]..sort((first, second) => first.startEpoch.compareTo(second.startEpoch));
 
     for (var index = 0; index < entries.length; index++) {

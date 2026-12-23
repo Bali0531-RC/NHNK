@@ -21,6 +21,8 @@ import org.json.JSONObject;
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent;
 import es.antonborri.home_widget.HomeWidgetPlugin;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -168,7 +170,11 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         long writtenAt = data == null ? prefs.getLong(PREFIX + "CalendarCacheWrittenAt", 0)
             : data.optLong("writtenAt", 0);
         String cacheTime = data == null ? prefs.getString(PREFIX + "CalendarCacheTime", null) : null;
-        boolean stale = isStale(writtenAt, cacheTime);
+        // A calendar file is saved weeks ahead and nothing refreshes it in the background.
+        boolean fromFile = prefs.getLong(PREFIX + "ICS_HasIcsUpload", 0) != 0;
+        boolean stale = fromFile && writtenAt > 0
+                ? System.currentTimeMillis() - writtenAt >= 28L * 24L * 60L * 60L * 1000L
+                : isStale(writtenAt, cacheTime);
         views.setViewVisibility(R.id.widget_next, View.GONE);
         views.setViewVisibility(R.id.widget_countdown, View.GONE);
         views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false);
@@ -196,7 +202,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_body,
                 hungarian ? "Mára vége az óráknak." : "No more classes today.");
         } else {
-            showCountdown(views, upcoming, hungarian);
+            showCountdown(context, views, upcoming, hungarian);
             views.setViewVisibility(R.id.widget_body, View.GONE);
 
             int fit = rowsThatFit(context, options);
@@ -304,7 +310,10 @@ public class TodayWidgetProvider extends AppWidgetProvider {
      * "Now" beats "next": during a class the useful answer is when it ends, and after the
      * last one there is nothing worth a headline at all.
      */
-    private void showCountdown(RemoteViews views, List<String[]> today, boolean hungarian) {
+    private void showCountdown(Context context, RemoteViews views, List<String[]> today, boolean hungarian) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        boolean exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || (alarms != null && alarms.canScheduleExactAlarms());
         long now = System.currentTimeMillis();
 
         for (String[] row : today) {
@@ -324,6 +333,16 @@ public class TodayWidgetProvider extends AppWidgetProvider {
                     (active ? (hungarian ? "Most: " : "Now: ") : (hungarian ? "Következő: " : "Next: ")) + row[1]);
             views.setViewVisibility(R.id.widget_next, View.VISIBLE);
             views.setViewVisibility(R.id.widget_countdown, View.VISIBLE);
+            // Without exact alarms the redraw at the boundary comes late, and a
+            // running countdown would go negative meanwhile.
+            if (!exact) {
+                String at = new SimpleDateFormat("HH:mm", Locale.US).format(new Date(boundary));
+                views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false);
+                views.setTextViewText(R.id.widget_countdown, active
+                        ? (hungarian ? "Vége: " : "Until ") + at
+                        : (hungarian ? "Kezdés: " : "Starts ") + at);
+                return;
+            }
             views.setChronometerCountDown(R.id.widget_countdown, true);
             views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + boundary - now,
                     active ? (hungarian ? "Hátralévő: %s" : "%s left")
