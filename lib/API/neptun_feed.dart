@@ -1,3 +1,4 @@
+import '../Misc/html_message_view.dart';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -167,13 +168,8 @@ class NeptunFeed {
   static String stripHtml(String html) {
     var s = html
         .replaceAll(RegExp(r'<\s*(br|/p|/div|/li|/h\d)\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&amp;', '&');
+        .replaceAll(RegExp(r'<[^>]*>'), '');
+    s = HtmlMessageView.decodeEntities(s);
     s = s.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n{3,}'), '\n\n');
     return s.trim();
   }

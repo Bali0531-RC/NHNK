@@ -19,6 +19,7 @@ import 'package:nhnk/Misc/clickable_text_span.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/language.dart';
 import '../neptun_outage_watch.dart';
+import '../Misc/html_message_view.dart';
 import '../storage.dart' as storage;
 import '../startup_trace.dart';
 import 'dart:developer' as debug;
@@ -3051,12 +3052,11 @@ class MailRequest{
           .map((post) => (post['htmlText'] as String? ?? '').trim())
           .where((h) => h.isNotEmpty)
           .join('<hr>');
-      final text = posts.map((post) => (post['htmlText'] as String? ?? '')
+      final text = posts.map((post) => HtmlMessageView.decodeEntities((post['htmlText'] as String? ?? '')
           .replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), '')
           .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
           .replaceAll(RegExp(r'</p>'), '\n\n')
-          .replaceAll(RegExp(r'<[^>]*>'), '')
-          .replaceAll('&nbsp;', ' ').trim()).join('\n\n');
+          .replaceAll(RegExp(r'<[^>]*>'), '')).trim()).join('\n\n');
       var markedRead = false;
       try{
         markedRead = await _markPostsRead(messageId, posts);
