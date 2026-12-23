@@ -197,7 +197,9 @@ class _ManualExamPageState extends State<ManualExamPage> {
 
   Future<void> _delete() async {
     final existing = widget.existing;
-    if (existing == null) return;
+    // A second tap would close the page underneath as well.
+    if (existing == null || _saving) return;
+    setState(() => _saving = true);
     AppHaptics.lightImpact();
     await ManualExams.delete(existing.id);
     if (!mounted) return;

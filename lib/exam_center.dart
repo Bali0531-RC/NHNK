@@ -292,6 +292,10 @@ class ExamCenterData {
   /// True when this came from the stored copy because Neptun could not be reached.
   final bool fromCache;
 
+  /// Set when that half could not be loaded and nothing stored stands in for it,
+  /// so an empty list must not read as "none".
+  final bool offeredFailed, registeredFailed;
+
   const ExamCenterData({
     required this.terms,
     required this.termId,
@@ -300,6 +304,8 @@ class ExamCenterData {
     this.overview,
     required this.fetchedAt,
     this.fromCache = false,
+    this.offeredFailed = false,
+    this.registeredFailed = false,
   });
 
   String get termName =>
@@ -548,6 +554,8 @@ class ExamCenterApi {
       }
 
       final data = ExamCenterData(
+        offeredFailed: offered == null,
+        registeredFailed: registered == null,
         terms: terms,
         termId: term.id,
         subjects: ExamCenterParser.markRegistered(offered ?? const [], registered ?? const []),

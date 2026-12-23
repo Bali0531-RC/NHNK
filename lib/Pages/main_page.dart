@@ -759,7 +759,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   static void setupExamNotifications(){
     Future.delayed(Duration.zero, ()async{
       final page = _live;
-      if (page != null) await page._setupExamNotifications(page._examNotificationList);
+      // Fetches: the list is empty if reminders were off at startup.
+      if (page != null) await page._skimForExams();
     });
   }
 
@@ -830,7 +831,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   static void setupClassesNotifications(){
     Future.delayed(Duration.zero, ()async{
       final page = _live;
-      if (page != null) await page._setupClassesNotifications(page._classesNotificationList);
+      // The whole saved fortnight: today's classes alone would cancel the rest.
+      if (page != null) await page._setupClassesNotifications(await TimetableSync.savedEntries());
     });
   }
 
@@ -1098,6 +1100,17 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
                   fontSize: 10
                 ),
               )
+            ] : _weekLoadFailed ? <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  AppStrings.getCurrentLangCode() == 'hu'
+                      ? 'Ezt a hetet nem sikerült betölteni. Húzd le a frissítéshez.'
+                      : 'This week could not be loaded. Pull down to retry.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.mutedText(0.65)),
+                ),
+              ),
             ] : <Widget>[const t_table.FreedayElementWidget()],
           ),
         ),
@@ -1261,7 +1274,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     return list;
   }
 
+  /// Set when the shown week could not be loaded, so it does not read as free.
+  bool _weekLoadFailed = false;
+
   Future<void> fetchCalendar({bool force = false}) async{
+    _weekLoadFailed = false;
     if(storage.DataCache.getHasICSFile() ?? false){
       final epochStart = api.CalendarRequest.weekStartFor(currentWeekOffset).millisecondsSinceEpoch;
       final epochEnd = api.CalendarRequest.weekEndFor(currentWeekOffset).millisecondsSinceEpoch;
@@ -1284,7 +1301,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       return;
     }
     // if we had a save, and the cached value is not older than a day, we can load that up
-    if(!force && currentWeekOffset == 1 && hasCachedCalendar && cacheTime != null && (DateTime.now().millisecondsSinceEpoch - DateTime.parse(cacheTime).millisecondsSinceEpoch) < const Duration(hours: 24).inMilliseconds && !storage.DataCache.getIsDemoAccount()!) {
+    if(!force && currentWeekOffset == 1 && hasCachedCalendar && cacheTime != null && !DateTime.parse(cacheTime).isBefore(api.CalendarRequest.weekStartFor(1)) && (DateTime.now().millisecondsSinceEpoch - DateTime.parse(cacheTime).millisecondsSinceEpoch) < const Duration(hours: 24).inMilliseconds && !storage.DataCache.getIsDemoAccount()!) {
       calendarEntries.clear();
       final len = await storage.getInt('CachedCalendarLength');
       for(int i = 0; i < len!; i++){
@@ -1320,9 +1337,16 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     }
     catch(_){
       if(week == 1 && currentWeekOffset == 1){
-        calendarEntries = await TimetableSync.readCurrentWeek();
-        await _setupClassesNotifications(calendarEntries);
+        // Only rows dated this week: the last saved week may be an older one.
+        final from = api.CalendarRequest.weekStartFor(1).millisecondsSinceEpoch;
+        final to = api.CalendarRequest.weekEndFor(1).millisecondsSinceEpoch;
+        calendarEntries = [
+          for(final e in await TimetableSync.savedEntries())
+            if(e.startEpoch >= from && e.startEpoch <= to) e,
+        ];
+        await _setupClassesNotifications(await TimetableSync.savedEntries());
       }
+      if(currentWeekOffset == week) _weekLoadFailed = calendarEntries.isEmpty;
       return;
     }
     if(_accountChanged) return;

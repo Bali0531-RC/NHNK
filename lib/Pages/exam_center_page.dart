@@ -245,7 +245,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
         _buildHeader(theme, data),
         _sectionTitle(_t('Vizsgáim', 'My exams'), Icons.event_available_rounded),
         if (registered.isEmpty)
-          _emptyHint(_t('Még nem jelentkeztél vizsgára ebben a félévben.', 'You have not signed up for any exam this term yet.'))
+          _emptyHint(data.registeredFailed ? _t('A jelentkezéseket most nem sikerült betölteni.', 'Your sign-ups could not be loaded.') : _t('Még nem jelentkeztél vizsgára ebben a félévben.', 'You have not signed up for any exam this term yet.'))
         else
           for (var i = 0; i < registered.length; i++) ...[
             if (gaps[i] != null) _gapChip(theme, gaps[i]!),
@@ -253,7 +253,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
           ],
         _sectionTitle(_t('Meghirdetett vizsgák', 'Offered exam dates'), Icons.list_alt_rounded),
         if (subjects.isEmpty)
-          _emptyHint(_t('Nincs meghirdetett vizsga.', 'No exam dates offered.'))
+          _emptyHint(data.offeredFailed ? _t('A vizsgaidőpontokat most nem sikerült betölteni.', 'Exam dates could not be loaded.') : _t('Nincs meghirdetett vizsga.', 'No exam dates offered.'))
         else
           ...subjects.map((s) => _subjectCard(theme, data.termId, s, now)),
         if (!_isDemo) ...[
