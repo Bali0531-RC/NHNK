@@ -83,12 +83,14 @@ class HtmlMessageView extends StatelessWidget {
 
   static String decodeEntities(String input) {
     if (!input.contains('&')) return input;
-    final first = _decodeOnce(input);
-    if (first != input && first.contains('&')) {
-      return _decodeOnce(first);
-    }
-    return first;
+    var out = _decodeOnce(input);
+    if (out != input && out.contains('&')) out = _decodeOnce(out);
+    // "&#55357;&#56832;" is one emoji in two halves; half of one cannot be drawn.
+    return out.replaceAll(_loneSurrogateRe, '\uFFFD');
   }
+
+  static final RegExp _loneSurrogateRe =
+      RegExp(r'[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]');
 
   /// Only web and mail links are followed. Message HTML is written by other people, and
   /// `launchUrl` would otherwise hand `intent:`, `tel:`, `sms:`, `market:` and similar

@@ -120,8 +120,13 @@ class Totp {
     if (trimmed.isEmpty) return null;
 
     if (trimmed.toLowerCase().startsWith('otpauth://')) {
-      final uri = Uri.tryParse(trimmed);
-      final secret = uri?.queryParameters['secret'];
+      String? secret;
+      try {
+        secret = Uri.tryParse(trimmed)?.queryParameters['secret'];
+      } catch (_) {
+        // A broken percent escape: not a link we can read.
+        return null;
+      }
       if (secret == null) return null;
       return isValidSecret(secret) ? secret.replaceAll(RegExp(r'[\s-]'), '').toUpperCase() : null;
     }
