@@ -449,8 +449,15 @@ class NeptunExtrasApi {
     if (storage.DataCache.getIsDemoAccount() ?? false) {
       return _demoProfile(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
     }
-    // Earlier versions cached the profile here.
-    await (await SharedPreferences.getInstance()).remove(_profileCacheKey);
+    // Earlier versions cached the profile here: move it, so it is still there offline.
+    final prefs = await SharedPreferences.getInstance();
+    final plain = prefs.getString(_profileCacheKey);
+    if (plain != null) {
+      if ((await storage.DataCache.readSecure(_profileCacheKey) ?? '').isEmpty) {
+        await storage.DataCache.writeSecure(_profileCacheKey, plain);
+      }
+      await prefs.remove(_profileCacheKey);
+    }
     if (!force && !storage.DataCache.getHasNetwork()) {
       final cached = await storage.DataCache.readSecure(_profileCacheKey);
       if (cached != null && cached.isNotEmpty) {

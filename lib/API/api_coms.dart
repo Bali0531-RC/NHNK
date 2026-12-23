@@ -2351,8 +2351,13 @@ class MarkbookRequest{
   static const int _termCacheTtlMs = 30 * 24 * 60 * 60 * 1000;
 
   static Future<SemesterResult?> _readCachedTerm(String termName, String termId) async{
-    final raw = await storage.getString('TermCache_$termName');
-    if(raw == null) return null;
+    var raw = await storage.getString('TermCache_$termName');
+    if(raw == null){
+      // Earlier versions saved it under the term's id.
+      raw = await storage.getString('TermCache_$termId');
+      if(raw == null) return null;
+      await storage.saveString('TermCache_$termName', raw);
+    }
 
     final stampedAt = await storage.getInt('TermCacheTime_$termName');
     final now = DateTime.now().millisecondsSinceEpoch;
