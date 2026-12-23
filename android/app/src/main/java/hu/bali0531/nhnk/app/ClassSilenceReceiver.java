@@ -40,6 +40,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
     private static final String KEY_SILENCED_WINDOW = "silenced_window_start";
     /** The mode that class was silenced with: switching vibrate/DND mid-class applies. */
     private static final String KEY_SILENCED_MODE = "silenced_window_mode";
+    /** Set while silenced from the Quick Settings tile rather than for a class. */
+    private static final String KEY_MANUAL = "manual";
     private static final int REQUEST_CODE_BASE = 71000;
     private static final int MAX_WINDOWS = 40;
 
@@ -146,6 +148,12 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         }
     }
 
+    static void silenceByHand(Context context, String mode) {
+        applySilence(context, mode);
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_MANUAL, true).apply();
+    }
+
     public static void restorePrevious(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_ACTIVE, false)) return;
@@ -169,7 +177,7 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             }
         }
 
-        prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+        prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_MANUAL).apply();
     }
 
     private static void restoreFilter(NotificationManager nm, SharedPreferences prefs) {
@@ -266,7 +274,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
                 applySilence(context, mode);
                 markSilenced(context, activeStart, mode);
             }
-        } else {
+        } else if (!context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_MANUAL, false)) {
+            // Not for a phone silenced by hand: every re-sync would unmute it.
             restorePrevious(context);
         }
     }

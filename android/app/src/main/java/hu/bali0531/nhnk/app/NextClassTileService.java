@@ -40,7 +40,7 @@ public class NextClassTileService extends TileService {
                 ClassSilenceReceiver.restorePrevious(app);
             } else {
                 String mode = prefs.getString(PREFIX + "SETTING_ClassSilenceMode", "vibrate");
-                ClassSilenceReceiver.applySilence(app, mode != null ? mode : "vibrate");
+                ClassSilenceReceiver.silenceByHand(app, mode != null ? mode : "vibrate");
             }
             render();
             return;
