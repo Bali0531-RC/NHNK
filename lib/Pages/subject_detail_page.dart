@@ -91,7 +91,9 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     final a = _normalise(widget.subject.name);
     final b = _normalise(e.title);
     if (a.isEmpty || b.isEmpty) return false;
-    return a == b || a.contains(b) || b.contains(a);
+    // Containment would file "Analízis II" under "Analízis I". Bracketed course
+    // codes are already stripped, so the names have to be the same.
+    return a == b;
   }
 
   Future<void> _loadDetails() async {
