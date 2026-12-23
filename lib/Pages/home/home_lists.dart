@@ -150,7 +150,8 @@ PeriodsList buildPeriodsList(List<api.PeriodEntry> entries, DateTime now) {
   String day(DateTime d) => api.Generic.formatDay(d);
   Widget tile(api.PeriodEntry p, {required bool expired}) {
     final start = DateTime.fromMillisecondsSinceEpoch(p.startEpoch);
-    final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch);
+    // endEpoch is the midnight after the last day.
+    final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch - 1);
     return PeriodsElementWidget(
       displayName: api.Generic.capitalizePeriodText(p.name),
       formattedStartTime: day(start),
