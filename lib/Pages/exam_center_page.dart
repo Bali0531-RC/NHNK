@@ -66,7 +66,6 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
       final data = results[0] as ExamCenterData?;
       if (data != null) {
         _data = data;
-        _termId = data.termId;
       }
       _manual = results[1] as List<ManualExam>;
       _watches = watches;
