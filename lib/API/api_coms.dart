@@ -2170,7 +2170,7 @@ class MarkbookRequest{
 
   /// What was last stored for this term, however old, keyed by subject id.
   static Future<Map<String, Subject>> _previousSubjects(String termId) async{
-    final known = <Subject>[...await _readCachedMarkbookSubjects()];
+    final known = <Subject>[];
     final raw = await storage.getString('TermCache_$termId');
     if(raw != null){
       try{
@@ -2178,6 +2178,8 @@ class MarkbookRequest{
       }
       catch(_){ }
     }
+    // Last wins below, and the markbook is refreshed far more often than the term.
+    known.addAll(await _readCachedMarkbookSubjects());
     return {
       for(final s in known)
         if(s.subjectId != null && s.termId == termId) s.subjectId!: s,
