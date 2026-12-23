@@ -120,9 +120,13 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 ed.putInt(KEY_PREV_FILTER, nm.getCurrentInterruptionFilter());
             }
-            ed.putString(KEY_MODE, mode);
             ed.apply();
+        } else if (!"dnd".equals(mode) && "dnd".equals(prefs.getString(KEY_MODE, null))) {
+            // Switched from DND to vibrate mid-class: give the filter back first.
+            restoreFilter(nm, prefs);
         }
+        // What restorePrevious has to undo, also after a mid-class switch.
+        prefs.edit().putString(KEY_MODE, mode).apply();
 
         if ("dnd".equals(mode)) {
             if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm.isNotificationPolicyAccessGranted()) {
@@ -150,13 +154,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         String mode = prefs.getString(KEY_MODE, "vibrate");
 
-        if ("dnd".equals(mode) && nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && nm.isNotificationPolicyAccessGranted()) {
-            int prevFilter = prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL);
-            try {
-                nm.setInterruptionFilter(prevFilter);
-            } catch (SecurityException ignored) {
-            }
+        if ("dnd".equals(mode)) {
+            restoreFilter(nm, prefs);
         }
 
         if (audio != null && prefs.contains(KEY_PREV_RINGER)) {
@@ -171,6 +170,22 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         }
 
         prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+    }
+
+    private static void restoreFilter(NotificationManager nm, SharedPreferences prefs) {
+        if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !nm.isNotificationPolicyAccessGranted()) {
+            return;
+        }
+        int filter = prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL);
+        // From Android 15 the call drives a rule owned by this app, not the phone's
+        // DND: "restoring" PRIORITY would leave our own rule on. ALL releases it.
+        if (Build.VERSION.SDK_INT >= 35) {
+            filter = NotificationManager.INTERRUPTION_FILTER_ALL;
+        }
+        try {
+            nm.setInterruptionFilter(filter);
+        } catch (SecurityException ignored) {
+        }
     }
 
     public static void cancelAll(Context context, boolean restoreIfActive) {
