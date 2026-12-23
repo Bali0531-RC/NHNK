@@ -748,7 +748,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     if(storage.DataCache.getHasICSFile() ?? false) return;
     var failed = false;
     // Weeks ahead: an exam after the winter break has to be known before it.
-    final upcoming = await api.CalendarRequest.fetchUpcoming(onIncomplete: () => failed = true);
+    // Fresh, not the few hours old list: exams get booked and dropped on the web.
+    final upcoming =
+        await api.CalendarRequest.fetchUpcoming(force: true, onIncomplete: () => failed = true);
     // Rescheduling starts by cancelling; with a week missing that would drop
     // reminders which are already set.
     // Switched off while the weeks were loading.
@@ -1357,10 +1359,13 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // this week.)
     final week = currentWeekOffset;
     String request;
+    // A week the server listed as empty throws too, but is free, not failed.
+    var failed = false;
     try{
       request = await api.CalendarRequest.makeCalendarRequest(
         api.CalendarRequest.getCalendarOneWeekJSON(storage.DataCache.getUsername()!, calendarPassword, week),
         requireSuccess: true,
+        onFailure: () => failed = true,
       );
     }
     catch(_){
@@ -1374,7 +1379,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         ];
         await _setupClassesNotifications(await TimetableSync.savedEntries());
       }
-      if(currentWeekOffset == week) _weekLoadFailed = calendarEntries.isEmpty;
+      if(currentWeekOffset == week) _weekLoadFailed = failed && calendarEntries.isEmpty;
       return;
     }
     if(_accountChanged) return;

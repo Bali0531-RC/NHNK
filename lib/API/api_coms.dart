@@ -1582,11 +1582,12 @@ class CalendarRequest {
       var answered = false;
       Future<String> fromIcsOnly() async {
         final fallback = await _fetchIcsFallback(cacheTtlMs: requireSuccess ? 60000 : 6 * 60 * 60 * 1000);
+        // Timeouts and error replies do not throw, so say it here.
+        if(fallback == null && !answered) onFailure?.call();
+        // Still thrown for an empty week, so that it does not replace saved ones.
         if(fallback == null && requireSuccess){
           throw StateError('Calendar refresh unavailable');
         }
-        // Timeouts and error replies do not throw, so say it here.
-        if(fallback == null && !answered) onFailure?.call();
         final List<Map<String, dynamic>> list = [];
         if (fallback != null) {
           for (var e in fallback) {
@@ -1718,7 +1719,7 @@ class CalendarRequest {
 
       } catch (e) {
         debug.log("Naptár lekérési hiba: $e");
-        onFailure?.call();
+        if(!answered) onFailure?.call();
         try {
           return await fromIcsOnly();
         } catch (_) {
