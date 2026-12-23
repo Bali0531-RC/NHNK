@@ -777,10 +777,14 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // throw on the missing password at every start.
     if(storage.DataCache.getHasICSFile() ?? false) return;
     _examNotificationList.clear();
+    var failed = false;
     for(int i = 0; i < 3; i++){
-      final result = await fetchCalendarToList(i);
+      final result = await fetchCalendarToList(i, onFailure: () => failed = true);
       _examNotificationList.addAll(result);
     }
+    // Rescheduling starts by cancelling; with a week missing that would drop
+    // reminders which are already set.
+    if(failed) return;
 
     _setupExamNotifications(_examNotificationList);
   }
@@ -1245,10 +1249,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   bool get canStepCalendarBack => currentWeekOffset > minWeekOffset;
   bool get canStepCalendarForward => currentWeekOffset < maxWeekOffset;
 
-  Future<List<api.CalendarEntry>> fetchCalendarToList(int offset) async{
+  Future<List<api.CalendarEntry>> fetchCalendarToList(int offset, {void Function()? onFailure}) async{
     //final userOffset = storage.DataCache.getUserWeekOffset()!;
     final password = (await storage.DataCache.getPassword())!;
-    final request = await api.CalendarRequest.makeCalendarRequest(api.CalendarRequest.getCalendarOneWeekJSON(storage.DataCache.getUsername()!, password, currentWeekOffset + offset));
+    final request = await api.CalendarRequest.makeCalendarRequest(api.CalendarRequest.getCalendarOneWeekJSON(storage.DataCache.getUsername()!, password, currentWeekOffset + offset),
+        onFailure: onFailure);
     final list = api.CalendarRequest.getCalendarEntriesFromJSON(request);
     //return list2;
     return list;
