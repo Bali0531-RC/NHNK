@@ -63,7 +63,23 @@ class HomePage extends StatefulWidget{
   State<HomePage> createState() => HomePageState();
 }
 
-class HomePageState extends State<HomePage> with TickerProviderStateMixin{
+class HomePageState extends State<HomePage> with TickerProviderStateMixin, WidgetsBindingObserver{
+  DateTime _shownDay = DateUtils.dateOnly(DateTime.now());
+
+  /// Left in the background over midnight, the page still shows the old day or week.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state != AppLifecycleState.resumed || !mounted) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    if(today == _shownDay) return;
+    _shownDay = today;
+    setupCalendarGreetText();
+    setState(() => weeksSinceStart = calcPassedWeeks());
+    if(!storage.DataCache.getHasNetwork() && !(storage.DataCache.getHasICSFile() ?? false)) return;
+    currentWeekOffset = 1;
+    onCalendarRefresh(false);
+  }
+
 
 
 
@@ -170,6 +186,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _registered = this;
 
     StartupTrace.mark('HomePage initState');
@@ -1327,9 +1344,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
       final epochStart = api.CalendarRequest.weekStartFor(currentWeekOffset).millisecondsSinceEpoch;
       final epochEnd = api.CalendarRequest.weekEndFor(currentWeekOffset).millisecondsSinceEpoch;
 
+      await ICSCalendar.ready();
       calendarEntries.clear();
       calendarEntries = ICSCalendar.getCalendarInterval(epochStart, epochEnd);
-      if(currentWeekOffset == 1){
+      // A file that could not be read is not a free term.
+      if(ICSCalendar.isEmpty) _weekLoadFailed = true;
+      if(currentWeekOffset == 1 && !ICSCalendar.isEmpty){
         await TimetableSync.writeCurrentWeek(calendarEntries,
             later: ICSCalendar.getCalendarInterval(
                 api.CalendarRequest.weekStartFor(2).millisecondsSinceEpoch,
@@ -1847,6 +1867,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     // After a training switch the new page has registered before this one goes.
     final wasLive = identical(_registered, this);
     if (wasLive) _registered = null;
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
     if(HiddenClasses.onChanged == _reapplyHiddenClasses) HiddenClasses.onChanged = null;
     if (wasLive) {

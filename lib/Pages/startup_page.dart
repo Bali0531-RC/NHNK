@@ -47,7 +47,8 @@ class _SplitterState extends State<Splitter>{
           DataCache.setFirstWeekEpoch(firstWeekOfSemester);
         });
       }
-      else if(flag != null && !flag){
+      // Offline must not replace the date Neptun gave earlier with "unknown".
+      else if(flag != null && !flag && (DataCache.getFirstWeekEpoch() ?? 0) <= 0){
         DataCache.setFirstWeekEpoch(-1);
       }
 

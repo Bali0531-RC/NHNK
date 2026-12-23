@@ -4,29 +4,30 @@ import 'package:nhnk/API/api_coms.dart';
 import '../local_file_actions.dart';
 
 class ICSCalendar{
-  static bool _hasInit = false;
-  static void initialize(){
+  static Future<void>? _loading;
+
+  /// Reads the imported file into the shared list; [ready] completes with it.
+  static Future<void> initialize() => _loading = _load();
+
+  /// The timetable must not be built from a file that is still being read.
+  static Future<void> ready() => _loading ?? initialize();
+
+  static Future<void> _load() async{
     ICSStreamConverter.calendarEntries.clear();
-    IcsImportHelper.streamIcsFileContent(ICSCalendar.icsStream).then((status){
-      if(!status){
-        return;
-      }
-      _hasInit = status;
-    });
-  }
-
-  static bool isReady(){
-    return _hasInit && !_streamingIcs;
-  }
-
-  static bool _streamingIcs = false;
-  static void icsStream(Stream<List<int>> stream){
-    _streamingIcs = true;
+    final done = Completer<void>();
     final converter = ICSStreamConverter();
-    stream.transform(utf8.decoder).transform(new LineSplitter()).listen(cancelOnError: false, onError: (_){}, onDone: (){
-      _streamingIcs = false;
-    }, converter.takeLine);
+    try{
+      final opened = await IcsImportHelper.streamIcsFileContent((stream){
+        stream.transform(utf8.decoder).transform(const LineSplitter()).listen(
+            converter.takeLine, onError: (_){}, onDone: done.complete, cancelOnError: false);
+      });
+      if(opened) await done.future;
+    } catch(_){
+      // Unreadable: the list stays empty and the caller keeps what it had saved.
+    }
   }
+
+  static bool get isEmpty => ICSStreamConverter.calendarEntries.isEmpty;
 
   static int _cachedFirstMs = 0;
   /// Reads the file into a list of its own: the shared one may be on screen, or
