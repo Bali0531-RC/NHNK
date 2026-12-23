@@ -275,7 +275,13 @@ class _ManualExamPageState extends State<ManualExamPage> {
                       children: [
                         Icon(Icons.calendar_today_rounded, size: 18, color: theme.secondary),
                         const SizedBox(width: 10),
-                        Text(dateStr, style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700)),
+                        // Shrinks rather than overflows with a large system font.
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(dateStr, maxLines: 1, style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700)),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -296,7 +302,13 @@ class _ManualExamPageState extends State<ManualExamPage> {
                       children: [
                         Icon(Icons.schedule_rounded, size: 18, color: theme.secondary),
                         const SizedBox(width: 10),
-                        Text(timeStr, style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700)),
+                        // Shrinks rather than overflows with a large system font.
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(timeStr, maxLines: 1, style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700)),
+                          ),
+                        ),
                       ],
                     ),
                   ),
