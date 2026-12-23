@@ -423,13 +423,15 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         children: [
           Icon(icon, color: AppColors.getTheme().secondary, size: 20),
           const SizedBox(width: 10),
-          Text(
-            title.toUpperCase(),
-            style: TextStyle(
-                color: AppColors.getTheme().secondary,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                letterSpacing: 1.2
+          Expanded(
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                  color: AppColors.getTheme().secondary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  letterSpacing: 1.2
+              ),
             ),
           ),
         ],
