@@ -315,6 +315,10 @@ class TrainingSwitcher {
       'UpcomingChecked',
       'UpcomingCacheEntries',
       'ExamCenterCache_v1',
+      // Fees and scholarships on the money timeline.
+      'CachedScholarshipsJson',
+      'CachedItemsToPayJson',
+      'TimelineSourcesCacheTime',
       'OfferedGrades_cache',
       'HasCachedCalendar',
       'HasCachedMarkbook',
