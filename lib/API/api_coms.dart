@@ -820,7 +820,15 @@ Future<http.Response?> _tryGet(Uri url) async {
       await storage.DataCache.setInstituteFallbackUrls(
         institute.Fallbacks.isEmpty ? [] : [institute.URL, ...institute.Fallbacks],
       );
-      return validateLoginCredentialsUrl(institute.URL, username, password);
+      var result = await validateLoginCredentialsUrl(institute.URL, username, password);
+      // At a first sign-in nothing is stored yet, so the failover that serves a
+      // signed-in user cannot run. Only a host that did not answer is skipped:
+      // after a refusal or a throttle the password is not sent anywhere else.
+      for (final fallback in institute.Fallbacks) {
+        if (result != 0 || !lastLoginWasNetworkFailure || lastLoginRejected || lastLoginThrottled) break;
+        result = await validateLoginCredentialsUrl(fallback, username, password);
+      }
+      return result;
     }
     //
 // --- 2FA
