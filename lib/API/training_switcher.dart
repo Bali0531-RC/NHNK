@@ -315,6 +315,10 @@ class TrainingSwitcher {
       'HasCachedMarkbook',
       'HasCachedPayments',
       'HasCachedPeriods',
+      // Read without looking at the flags, so the rows have to go with them.
+      'CachedMarkbookLength',
+      'CachedPaymentsLength',
+      'CachedPeriodsLength',
       'TermHistoryIds',
       'TermHistoryNames',
       // Subject graph: curriculum and prerequisites belong to the training.

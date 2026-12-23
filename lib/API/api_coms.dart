@@ -1402,7 +1402,7 @@ class CalendarRequest {
       }
 
       final icsSw = Stopwatch()..start();
-      final resp = await http.get(Uri.parse(icsUrl));
+      final resp = await http.get(Uri.parse(icsUrl)).timeout(neptunRequestTimeout);
       // This link authenticates on its own, so it is a credential in URL form and
       // never goes in the log, not even its host.
       NetTrace.record(Uri.parse(icsUrl), icsSw.elapsedMilliseconds,
@@ -1410,7 +1410,10 @@ class CalendarRequest {
           redactUrl: true);
       if (resp.statusCode != 200) {
         // A regenerated link invalidates the old one; drop it so the next call re-fetches.
-        await storage.DataCache.setIcsExportUrl(null);
+        // An outage says nothing about the link, and a new one needs a live session.
+        if (const [401, 403, 404, 410].contains(resp.statusCode)) {
+          await storage.DataCache.setIcsExportUrl(null);
+        }
         return null;
       }
 
@@ -1991,6 +1994,7 @@ class MarkbookRequest{
   /// dozens of calls. Past terms cannot change once they are closed, which is why
   /// [getSemesterHistory] caches them individually and only refetches the newest.
   static Future<List<SemesterResult>> getSemesterHistory({bool force = false}) async{
+    final generation = storage.DataCache.accountGeneration;
     if(storage.DataCache.getIsDemoAccount()!){
       final isSecond = await TrainingSwitcher.isDemoSecondTraining();
       return _demoHistory(isSecondTraining: isSecond);
@@ -2069,9 +2073,11 @@ class MarkbookRequest{
               subjects = fallbackTerm.subjects;
             }
             else if(t == lastIndex){
-              subjects = await _readCachedMarkbookSubjects();
+              subjects = await _markbookOfTerm(termId);
             }
           }
+          // Signed out or switched while loading: not ours to keep.
+          if(generation != storage.DataCache.accountGeneration) return const [];
           final result = SemesterResult(termId, termName, subjects);
           results[t] = result;
           if(subjects.isNotEmpty && fetched[i].complete) await _writeCachedTerm(result);
@@ -2105,6 +2111,13 @@ class MarkbookRequest{
     return out;
   }
 
+  /// The cached markbook rows that can belong to [termId]: it keeps the previous
+  /// term's subjects while a new one has none yet.
+  static Future<List<Subject>> _markbookOfTerm(String termId) async => [
+    for(final s in await _readCachedMarkbookSubjects())
+      if((s.termId ?? '').isEmpty || s.termId == termId) s,
+  ];
+
   static Future<List<SemesterResult>> _fallbackSemesterHistory() async{
     final ids = await storage.getStringList('TermHistoryIds') ?? const <String>[];
     final names = await storage.getStringList('TermHistoryNames') ?? const <String>[];
@@ -2115,7 +2128,7 @@ class MarkbookRequest{
         out.add(cached);
       }
       else if(i == ids.length - 1){
-        final markbook = await _readCachedMarkbookSubjects();
+        final markbook = await _markbookOfTerm(ids[i]);
         if(markbook.isNotEmpty){
           final name = i < names.length ? names[i] : ids[i];
           out.add(SemesterResult(ids[i], name, markbook));
