@@ -18,6 +18,16 @@ typedef Callback = Future<void> Function();
 
 String _tt(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
 
+/// Course details are stored with Hungarian placeholders that other code matches
+/// on, so they are translated only where shown.
+String _detail(String? value) => switch (value) {
+      null => '',
+      'Nincs tanár' || 'Nem támogatott' || 'Nem támogatott (Régi API)' => _tt(value, '—'),
+      'Nincs internet' || 'Offline mód' => _tt(value, 'Offline'),
+      'Hiba a betöltésnél' => _tt(value, 'Could not load'),
+      _ => value,
+    };
+
 class TimetableElementWidget extends StatelessWidget {
 
   late final String title;
@@ -212,9 +222,9 @@ class TimetableElementWidget extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_tt('Terem: ', 'Room: ') + (snapshot.data!['room'] ?? ''), style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 16)),
+                        Text(_tt('Terem: ', 'Room: ') + _detail(snapshot.data!['room']), style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 16)),
                         const SizedBox(height: 10),
-                        Text(_tt('Tanár: ', 'Teacher: ') + (snapshot.data!['teacher'] ?? ''), style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 16)),
+                        Text(_tt('Tanár: ', 'Teacher: ') + _detail(snapshot.data!['teacher']), style: TextStyle(color: AppColors.getTheme().textColor, fontSize: 16)),
                       ],
                     );
                   }
@@ -420,9 +430,10 @@ class WeekoffseterElementWidget extends StatelessWidget{
     // Taken from the week window rather than the events, so a week with no classes still shows its dates.
     if(startMonth == "_"){
       final range = weekStart.month == weekEnd.month
-          ? '${api.Generic.monthToText(weekStart.month)} ${weekStart.day}-${weekEnd.day}.'
-          : '${api.Generic.monthToText(weekStart.month)} ${weekStart.day}. - ${api.Generic.monthToText(weekEnd.month)} ${weekEnd.day}.';
-      displayString2 = '${AppStrings.getLanguagePack().calendarPage_weekNav_ClassesThisWeekEmpty}  \u00b7  ${weekStart.year}. $range';
+          ? '${api.Generic.monthToText(weekStart.month)} ${weekStart.day}-${weekEnd.day}${_tt('.', '')}'
+          : '${api.Generic.monthToText(weekStart.month)} ${weekStart.day}${_tt('.', '')} - ${api.Generic.monthToText(weekEnd.month)} ${weekEnd.day}${_tt('.', '')}';
+      displayString2 = _tt('${AppStrings.getLanguagePack().calendarPage_weekNav_ClassesThisWeekEmpty}  \u00b7  ${weekStart.year}. $range',
+          '${AppStrings.getLanguagePack().calendarPage_weekNav_ClassesThisWeekEmpty}  \u00b7  $range, ${weekStart.year}');
       return;
     }
     if("$startMonth $startDay" == "$endMonth $endDay"){

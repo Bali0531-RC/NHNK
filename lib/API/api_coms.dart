@@ -1823,9 +1823,9 @@ class CalendarRequest {
             final decoded = conv.json.decode(responseRaw);
 
             if (decoded['data'] != null) {
-              final subject = decoded['data']['subjectName'] ?? "Ismeretlen tárgy";
-              final type = decoded['data']['midtermTaskType'] ?? "Feladat";
-              final result = decoded['data']['midtermResult'] ?? "Nincs eredmény";
+              final subject = decoded['data']['subjectName'] ?? (AppStrings.getCurrentLangCode() == 'hu' ? 'Ismeretlen tárgy' : 'Unknown subject');
+              final type = decoded['data']['midtermTaskType'] ?? (AppStrings.getCurrentLangCode() == 'hu' ? 'Feladat' : 'Task');
+              final result = decoded['data']['midtermResult'] ?? (AppStrings.getCurrentLangCode() == 'hu' ? 'Nincs eredmény' : 'No result');
 
               entry.location = subject;
               didUpdateUI = true;
@@ -3085,9 +3085,9 @@ class MailRequest{
         if (decoded['data'] != null && decoded['data']['receivedMessages'] != null) {
           for (var item in decoded['data']['receivedMessages']) {
             modernMails.add(MailEntry(
-              item['subject'] ?? "Nincs tárgy",
-              "A szöveg letöltéséhez kattints ide...",
-              item['senderName'] ?? "Ismeretlen",
+              item['subject'] ?? (AppStrings.getCurrentLangCode() == 'hu' ? 'Nincs tárgy' : 'No subject'),
+              (AppStrings.getCurrentLangCode() == 'hu' ? 'A szöveg letöltéséhez kattints ide...' : 'Tap to load the message...'),
+              item['senderName'] ?? (AppStrings.getCurrentLangCode() == 'hu' ? 'Ismeretlen' : 'Unknown'),
               DateTime.parse(item['lastPostDate']).millisecondsSinceEpoch,
               item['unreadedPostCount'] == 0,
               item['messageId'].toString(),

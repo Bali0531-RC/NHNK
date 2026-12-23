@@ -95,7 +95,9 @@ class AppStrings{
     for(int i = 0; i < params.length; i++){
       result = result.replaceAll('%$i', '${params[i].toString()}');
     }
-    return result;
+    // The English templates are written for many; Hungarian needs no plural.
+    return result.replaceAllMapped(
+        RegExp(r'\b1 (day|unread message)s\b'), (m) => '1 ${m[1]}');
   }
 
   static String getStringPrural(String one, String multiple, int determiner){

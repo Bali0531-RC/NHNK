@@ -15,6 +15,8 @@ import 'storage.dart' as storage;
 const String markMailReadAction = 'nhnk_mark_mail_read';
 
 /// Compiled in rather than taken from a downloadable pack, like the other warnings.
+String _say(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
+
 String _markAsReadLabel() => AppStrings.getCurrentLangCode() == 'hu'
     ? 'Megjelölés olvasottként'
     : 'Mark as read';
@@ -169,12 +171,12 @@ class AppNotifications {
     }
 
     final details = NotificationDetails(
-      android: AndroidNotificationDetails('0', 'NHNK Időzített',
+      android: AndroidNotificationDetails('0', _say('NHNK Időzített', 'NHNK scheduled'),
           channelDescription:
-              'Olyan értesítések csatornája, amelyeket időzítetten, azaz a nap folyamán valamikor akar az applikáció megjeleníteni neked.',
+              _say('Olyan értesítések csatornája, amelyeket időzítetten, azaz a nap folyamán valamikor akar az applikáció megjeleníteni neked.', 'Reminders the app shows at a set time.'),
           importance: Importance.high,
           priority: Priority.high,
-          ticker: 'NHNK Időzített Értesítés',
+          ticker: _say('NHNK Időzített Értesítés', 'NHNK scheduled notification'),
           styleInformation:
               BigTextStyleInformation(content, contentTitle: title)),
       linux: const LinuxNotificationDetails(
@@ -226,12 +228,12 @@ class AppNotifications {
           ];
 
     final details = NotificationDetails(
-      android: AndroidNotificationDetails('1', 'NHNK Azonnali',
+      android: AndroidNotificationDetails('1', _say('NHNK Azonnali', 'NHNK instant'),
           channelDescription:
-              'Olyan értesítések csatornája, amelyeket azonnal akar az applikáció megjeleníteni neked.',
+              _say('Olyan értesítések csatornája, amelyeket azonnal akar az applikáció megjeleníteni neked.', 'Alerts the app shows right away.'),
           importance: Importance.high,
           priority: Priority.high,
-          ticker: 'NHNK Azonnali Értesítés',
+          ticker: _say('NHNK Azonnali Értesítés', 'NHNK instant notification'),
           actions: actions,
           onlyAlertOnce: true,
           styleInformation: BigTextStyleInformation(desc, contentTitle: title)),
@@ -253,12 +255,12 @@ class AppNotifications {
     if (AppPlatform.isWeb) return;
     await initializeHeadless();
     final details = NotificationDetails(
-      android: AndroidNotificationDetails('1', 'NHNK Azonnali',
+      android: AndroidNotificationDetails('1', _say('NHNK Azonnali', 'NHNK instant'),
           channelDescription:
-              'Olyan értesítések csatornája, amelyeket azonnal akar az applikáció megjeleníteni neked.',
+              _say('Olyan értesítések csatornája, amelyeket azonnal akar az applikáció megjeleníteni neked.', 'Alerts the app shows right away.'),
           importance: Importance.high,
           priority: Priority.high,
-          ticker: 'NHNK Azonnali Értesítés',
+          ticker: _say('NHNK Azonnali Értesítés', 'NHNK instant notification'),
           styleInformation: BigTextStyleInformation(desc, contentTitle: title)),
       linux: const LinuxNotificationDetails(
         defaultActionName: 'Dismiss',

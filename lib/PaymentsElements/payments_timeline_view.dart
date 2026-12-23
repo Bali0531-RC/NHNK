@@ -92,7 +92,9 @@ class PaymentsTimelineView extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
           child: Text(
-            '${m.year}. ${Generic.monthToText(m.month)}',
+            AppStrings.getCurrentLangCode() == 'hu'
+                ? '${m.year}. ${Generic.monthToText(m.month)}'
+                : '${Generic.monthToText(m.month)} ${m.year}',
             style: TextStyle(
                 color: theme.textColor.withValues(alpha: .6),
                 fontWeight: FontWeight.w700,
