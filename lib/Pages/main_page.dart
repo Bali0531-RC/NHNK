@@ -1324,6 +1324,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final cacheTime = await storage.getString('CalendarCacheTime');
 
     if(!hasCachedCalendar && !storage.DataCache.getHasNetwork()){
+      // Nothing to show is not the same as a free week.
+      _weekLoadFailed = true;
       return;
     }
     // if we had a save, and the cached value is not older than a day, we can load that up
