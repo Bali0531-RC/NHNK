@@ -83,6 +83,7 @@ class _PasswordRetryDialogState extends State<PasswordRetryDialog> {
     final theme = AppColors.getTheme();
     final hu = _hu;
     return AlertDialog(
+        scrollable: true,
       backgroundColor: theme.rootBackground,
       title: Text(hu ? 'Jelentkezz be újra' : 'Sign in again',
           style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w800, fontSize: 18)),

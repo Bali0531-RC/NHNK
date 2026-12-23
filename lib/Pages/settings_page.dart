@@ -202,6 +202,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         builder: (ctx, setDialogState) {
           final preview = parsed == null ? null : Totp.generate(parsed!);
           return AlertDialog(
+        scrollable: true,
             backgroundColor: AppColors.getTheme().rootBackground,
             title: Text(_t("2FA titkos kulcs", "Two-factor secret key"), style: TextStyle(color: AppColors.getTheme().textColor, fontWeight: FontWeight.bold)),
             content: Column(
