@@ -534,7 +534,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               child: Text('${clock(start)} - ${clock(end)}',
                   style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w600, fontSize: 13)),
             ),
-            Flexible(
+            Expanded(
               child: Text(displayRoom(e.location),
                   textAlign: TextAlign.end,
                   style: TextStyle(color: theme.secondary, fontWeight: FontWeight.w600, fontSize: 13)),

@@ -306,6 +306,38 @@ void main() {
     expect(columns.keys.toList(), [1, 4, GraphSubject.electiveSemester]);
   });
 
+  test('a sync without the curriculum keeps future subjects and takes the new grades', () async {
+    SharedPreferences.setMockInitialValues({});
+    await storage.DataCache.setIsDemoAccount(0);
+    await SubjectGraphRepository.clearCache();
+    GraphSubject subject(String code, SubjectStatus status) => GraphSubject(
+        code: code, name: code, credits: 5, recommendedSemester: 1, baseStatus: status);
+    await SubjectGraphRepository.saveCache([
+      subject('NOW', SubjectStatus.enrolled),
+      subject('DROPPED', SubjectStatus.enrolled),
+      subject('LATER', SubjectStatus.locked),
+    ]);
+
+    final result = await SubjectGraphRepository.loadOrSync(
+      force: true,
+      throttleDelay: Duration.zero,
+      fetcher: (path) async {
+        if (path == 'TakenSubjects/Terms') return [{'value': 'term-1', 'text': '2026/27/1'}];
+        if (path.startsWith('TakenSubjects?')) {
+          return [{'subjectCode': 'NOW', 'subjectName': 'NOW', 'subjectCredit': 5, 'grade': 5}];
+        }
+        return null;
+      },
+    );
+
+    final status = {for (final s in result.subjects) s.code: s.baseStatus};
+    expect(status, {
+      'NOW': SubjectStatus.completed,
+      'DROPPED': SubjectStatus.available,
+      'LATER': SubjectStatus.locked,
+    });
+  });
+
   test('a subject finished this term is completed from the cached markbook', () async {
     // completed, credit, id, name, grade, failState, subjectId, termId, requirementType, code
     SharedPreferences.setMockInitialValues({

@@ -1028,19 +1028,36 @@ class SubjectGraphRepository {
       } catch (_) {}
     }
 
-    // Offline, or Neptun down: the markbook alone has no prerequisites or future
-    // subjects, so the graph saved earlier is the better answer.
-    // Without the curriculum (offline, or that one request failed) the future and
-    // locked subjects are missing. A saved graph that holds more is the better
-    // answer. Legacy accounts never get network rows, so for them "more" means
-    // more than the markbook can rebuild.
+    // The curriculum request failed (or nothing answered): the future and locked
+    // subjects are only in the graph saved earlier.
     if (!fromCurriculum) {
       final saved = await loadCached();
-      if (saved != null) {
+      if (saved != null && fromNetwork) {
+        // Lay this sync's grades and statuses over it, so it never freezes.
+        for (final old in saved.subjects) {
+          final fresh = byCode[old.code];
+          if (fresh == null) {
+            // No longer among the taken subjects: dropped, if it was in progress.
+            byCode[old.code] = old.baseStatus == SubjectStatus.enrolled
+                ? old.copyWith(baseStatus: SubjectStatus.available)
+                : old;
+            continue;
+          }
+          byCode[old.code] = old.copyWith(
+            baseStatus: old.baseStatus == SubjectStatus.completed ? SubjectStatus.completed : fresh.baseStatus,
+            grade: fresh.grade > 0 ? fresh.grade : old.grade,
+            credits: fresh.credits > 0 ? fresh.credits : old.credits,
+            subjectId: fresh.subjectId ?? old.subjectId,
+            termId: fresh.termId ?? old.termId,
+          );
+        }
+        curriculumName ??= saved.curriculumName;
+      } else if (saved != null) {
+        // Legacy accounts never get network rows, so the saved graph only wins
+        // when it holds more than the markbook can rebuild.
         final markbook = await SubjectGraphLoader.loadCachedMarkbookSubjects();
-        final rebuilt = byCode.length > markbook.length ? byCode.length : markbook.length;
-        if (saved.subjects.length > rebuilt ||
-            (!fromNetwork && saved.subjects.any((s) => s.prerequisites.isNotEmpty))) {
+        if (saved.subjects.length > markbook.length ||
+            saved.subjects.any((s) => s.prerequisites.isNotEmpty)) {
           return saved;
         }
       }
