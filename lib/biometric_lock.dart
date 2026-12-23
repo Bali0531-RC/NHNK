@@ -83,6 +83,16 @@ class BiometricLock {
   }
 }
 
+/// Android Back must not reach the pages hidden under the lock. Observers are
+/// asked in the order they registered, so this is added in main(), ahead of the
+/// app's navigator.
+class LockBackBlocker with WidgetsBindingObserver {
+  static int locks = 0;
+
+  @override
+  Future<bool> didPopRoute() async => locks > 0;
+}
+
 /// Wraps [main_page.HomePage] when biometric lock is active and the session has not
 /// been unlocked yet.
 class BiometricLockGate extends StatefulWidget {
@@ -101,6 +111,22 @@ class _BiometricLockGateState extends State<BiometricLockGate> {
   bool _unlocked = false;
   bool _authenticating = false;
 
+  /// Gates currently showing their own lock screen.
+  static int showing = 0;
+  bool _counted = false;
+
+  void _count(bool locked) {
+    if (locked == _counted) return;
+    _counted = locked;
+    showing += locked ? 1 : -1;
+  }
+
+  @override
+  void dispose() {
+    _count(false);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +134,7 @@ class _BiometricLockGateState extends State<BiometricLockGate> {
     if (!BiometricLock.shouldRequireLock() || BiometricLock.isSessionUnlocked) {
       _unlocked = true;
     } else {
+      _count(true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _unlock();
       });
@@ -123,6 +150,7 @@ class _BiometricLockGateState extends State<BiometricLockGate> {
       _authenticating = false;
       _unlocked = ok;
     });
+    _count(!ok);
   }
 
   @override
@@ -162,8 +190,15 @@ class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
   }
 
+  void _setLocked(bool locked) {
+    if (locked == _locked) return;
+    _locked = locked;
+    LockBackBlocker.locks += locked ? 1 : -1;
+  }
+
   @override
   void dispose() {
+    _setLocked(false);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -177,10 +212,12 @@ class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingOb
       _pausedAt = null;
       if (pausedAt != null &&
           DateTime.now().difference(pausedAt) >= widget.after &&
+          // The launch gate is already asking; a second lock would mean two prompts.
+          _BiometricLockGateState.showing == 0 &&
           BiometricLock.shouldRequireLock()) {
         BiometricLock.resetSession();
         FocusManager.instance.primaryFocus?.unfocus();
-        setState(() => _locked = true);
+        setState(() => _setLocked(true));
         _unlock();
       }
     }
@@ -193,7 +230,7 @@ class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingOb
     if (!mounted) return;
     setState(() {
       _authenticating = false;
-      _locked = !ok;
+      _setLocked(!ok);
     });
   }
 
@@ -203,7 +240,7 @@ class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingOb
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: _locked, child: widget.child),
+        Offstage(offstage: _locked, child: ExcludeFocus(excluding: _locked, child: widget.child)),
         if (_locked) _LockScreen(authenticating: _authenticating, onUnlock: _unlock),
       ],
     );

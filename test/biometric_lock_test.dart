@@ -115,6 +115,10 @@ void main() {
     authResult = false;
     authCalls = 0;
 
+    final blocker = LockBackBlocker();
+    tester.binding.addObserver(blocker);
+    addTearDown(() => tester.binding.removeObserver(blocker));
+
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => BiometricRelock(after: Duration.zero, child: child!),
@@ -128,11 +132,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(authCalls, 1);
     expect(find.text('PUSHED_PAGE'), findsNothing);
+    expect(await blocker.didPopRoute(), isTrue);
 
     authResult = true;
     await tester.tap(find.byIcon(Icons.lock_open_rounded));
     await tester.pumpAndSettle();
     expect(find.text('PUSHED_PAGE'), findsOneWidget);
+    expect(await blocker.didPopRoute(), isFalse);
   });
 
   test('stays locked when the lock plugin is unreachable', () async {

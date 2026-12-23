@@ -24,6 +24,7 @@ void main() {
   // through the story it is meant to tell.
   DevLog.install();
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  widgetsBinding.addObserver(LockBackBlocker());
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString('assets/OFL-NotoColorEmoji.txt');
     yield LicenseEntryWithLineBreaks(['Noto Color Emoji'], license);
