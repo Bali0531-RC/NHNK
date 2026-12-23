@@ -51,13 +51,14 @@ class TopNavigatorWidget extends StatelessWidget{
           }
           homePage.bottomNavSwitchValue -= e.delta.dx;
         },
-        child: SingleChildScrollView(
+        // Sized by the room there is: a side cutout makes it less than the screen.
+        child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
           physics: const BouncingScrollPhysics(
               decelerationRate: ScrollDecelerationRate.fast
           ),
           scrollDirection: Axis.horizontal,
           child: SizedBox(
-            width: MediaQuery.of(context).size.width,
+            width: constraints.maxWidth,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               mainAxisSize: MainAxisSize.max,
@@ -125,7 +126,7 @@ class TopNavigatorWidget extends StatelessWidget{
               ],
             ),
           ),
-        ),
+        )),
       ),
     );
   }
