@@ -94,6 +94,9 @@ Future<http.Response?> _tryGet(Uri url) async {
   /// so a stalled request is the signal to move to another host.
   class InstituteFailover{
     static bool _switching = false;
+    /// Set when a node wanted a code nobody could supply: the next failing request
+    /// would only send the password again.
+    static ({String username, DateTime until})? _needsCode;
     static Future<bool>? _inFlight;
 
     static String? originOf(String? url){
@@ -190,6 +193,8 @@ Future<http.Response?> _tryGet(Uri url) async {
       if(storage.DataCache.getCredentialsRejected()) return false;
       if(storage.DataCache.loginBackoffActive()) return false;
       if(_sessionsPaused) return false;
+      final held = _needsCode;
+      if(held != null && held.username == username && DateTime.now().isBefore(held.until)) return false;
 
       final currentOrigin = originOf(current);
       var pool = storage.DataCache.getInstituteFallbackUrls();
@@ -237,6 +242,14 @@ Future<http.Response?> _tryGet(Uri url) async {
           // The nodes share one account database: a refusal here is a refusal everywhere.
           if(result == 0 && InstitutesRequest.lastLoginRejected){
             await storage.DataCache.setCredentialsRejected(true);
+            break;
+          }
+          if(result == 0 && InstitutesRequest.lastLoginThrottled){
+            await storage.DataCache.startLoginBackoff(const Duration(minutes: 45));
+            break;
+          }
+          if(result == 2){
+            _needsCode = (username: username, until: DateTime.now().add(const Duration(minutes: 10)));
             break;
           }
         }
