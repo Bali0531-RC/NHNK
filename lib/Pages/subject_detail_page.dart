@@ -13,6 +13,7 @@ import '../haptics.dart';
 import '../hidden_classes.dart';
 import '../language.dart';
 import '../storage.dart';
+import '../subject_match.dart';
 
 /// Neptun names the assessment form in Hungarian only, so English users get a translation.
 String subjectRequirementLabel(String requirement) {
@@ -90,12 +91,45 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   }
 
   bool _matches(api.CalendarEntry e) {
-    final a = _normalise(widget.subject.name);
     final b = _normalise(e.title);
-    if (a.isEmpty || b.isEmpty) return false;
+    if (b.isEmpty) return false;
+    if (SubjectSlots.holds(_slots, e)) return true;
     // Containment would file "Analízis II" under "Analízis I". Bracketed course
     // codes are already stripped, so the names have to be the same.
-    return a == b;
+    return b == _normalise(widget.subject.name) || b == _normalise(_title);
+  }
+
+  /// The signed-up courses' weekly slots, for when the names do not match.
+  Set<String> _slots = {};
+
+  /// What the timetable calls this subject: hidden classes and end times are
+  /// stored under that, not under the translated name.
+  late String _title = widget.subject.name;
+
+  Future<void> _findTimetableName() async {
+    try {
+      if (DataCache.getIsDemoAccount() ?? false) return;
+      if (!DataCache.getIsModernApi()) return;
+      final s = await api.SubjectDetailsRequest.withIds(widget.subject);
+      if (s.subjectId == null || s.termId == null) return;
+      final slots = SubjectSlots.signed(await api.NeptunModernClient.getData(
+          'SubjectApplication/GetSubjectsCourses?subjectId=${s.subjectId}&termId=${s.termId}'));
+      if (slots.isEmpty) return;
+      _slots = slots;
+      // The whole term, so exams still find their name in a week without classes.
+      final all = [
+        ...await TimetableSync.savedEntries(),
+        ...?await api.CalendarRequest.fetchFullTimetable(),
+      ];
+      for (final e in all) {
+        if (SubjectSlots.holds(slots, e)) {
+          _title = e.title;
+          return;
+        }
+      }
+    } catch (_) {
+      // The name match still works without this.
+    }
   }
 
   /// Cards, widget, reminders and class silence all hold the old end time.
@@ -149,10 +183,11 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     await ClassEndOverrides.load();
     final week = await _thisWeek();
     final upcoming = await api.CalendarRequest.fetchUpcoming();
+    await _findTimetableName();
     if (!mounted) return;
     setState(() {
-      _classesHidden = HiddenClasses.isTitleHidden(widget.subject.name);
-      _endMinuteOverride = ClassEndOverrides.getExactMinute(widget.subject.name, _selectedCourseKind);
+      _classesHidden = HiddenClasses.isTitleHidden(_title);
+      _endMinuteOverride = ClassEndOverrides.getExactMinute(_title, _selectedCourseKind);
       _classes = week.where((e) => _matches(e) && !e.isExam && !e.isTask).toList()
         ..sort((a, b) => a.startEpoch.compareTo(b.startEpoch));
       _dated = upcoming.where(_matches).toList();
@@ -246,11 +281,11 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
             onChanged: (value) async {
               AppHaptics.lightImpact();
               setState(() => _classesHidden = value);
-              value ? await HiddenClasses.hide([s.name]) : await HiddenClasses.unhide(s.name);
+              value ? await HiddenClasses.hide([_title]) : await HiddenClasses.unhide(_title);
             },
           ),
           const SizedBox(height: 10),
-          _buildClassEndCard(theme, s.name),
+          _buildClassEndCard(theme, _title),
           const SizedBox(height: 14),
           if (_loading)
             Padding(
