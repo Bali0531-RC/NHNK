@@ -11,4 +11,13 @@
     <string name="widget_today_sample_1">08:00–09:30  Programming · E-101</string>
     <string name="widget_today_sample_2">12:00–13:30  Technical English · N-12</string>
     <string name="widget_today_sample_3">15:00–16:30  Calculus I · F-205</string>
+    <string name="widget_upcoming_sample_date_1">12.23.</string>
+    <string name="widget_upcoming_sample_title_1">Assignment: Programming</string>
+    <string name="widget_upcoming_sample_count_1">today</string>
+    <string name="widget_upcoming_sample_date_2">12.25.</string>
+    <string name="widget_upcoming_sample_title_2">Calculus I exam</string>
+    <string name="widget_upcoming_sample_count_2">2 days</string>
+    <string name="widget_upcoming_sample_date_3">12.29.</string>
+    <string name="widget_upcoming_sample_title_3">Midterm paper</string>
+    <string name="widget_upcoming_sample_count_3">6 days</string>
 </resources>

@@ -11,4 +11,4 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_upcoming_description"
-    android:previewLayout="@layout/widget_upcoming" />
+    android:previewLayout="@layout/widget_upcoming_preview" />
