@@ -994,6 +994,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     return;
                   }
                   await DataCache.setNativeCalendarSyncEnabled(true);
+                  await BackgroundWorker.sync();
                   final entries = await TimetableSync.savedEntries();
                   final stats = await NativeCalendarSync.sync(entries);
                   if (stats != null) {
@@ -1007,6 +1008,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 } else {
                   await DataCache.setNativeCalendarSyncEnabled(false);
                   await NativeCalendarSync.clear();
+                  await BackgroundWorker.sync();
                 }
                 if (mounted) setState(() {});
               },
@@ -1134,6 +1136,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 await DataCache.setClassSilenceEnabled(b);
                 await _ensureExactAlarms(b);
                 await ClassSilence.sync(await TimetableSync.savedEntries());
+                await BackgroundWorker.sync();
                 if (mounted) setState(() {});
               },
             ),
@@ -1215,6 +1218,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 await _ensureExactAlarms(b);
                 if (b) AppNotifications.requestPermission();
                 await LiveClass.sync(await TimetableSync.savedEntries());
+                await BackgroundWorker.sync();
                 if (mounted) setState(() {});
               },
             ),
@@ -1236,6 +1240,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 AppHaptics.lightImpact();
                 await DataCache.setNextClassTileEnabled(b);
                 await LiveClass.sync(await TimetableSync.savedEntries());
+                await BackgroundWorker.sync();
                 if (mounted) setState(() {});
               },
             ),

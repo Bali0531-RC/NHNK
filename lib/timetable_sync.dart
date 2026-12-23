@@ -122,6 +122,16 @@ class TimetableSync {
     return api.CalendarRequest.getCalendarEntriesFromJSON(raw);
   }
 
+  /// Whether anything switched on depends on the timetable staying current while
+  /// the app is closed.
+  static Future<bool> wantedInBackground() async =>
+      (storage.DataCache.getNeedClassNotifications() ?? true) ||
+      storage.DataCache.getClassSilenceEnabled() ||
+      storage.DataCache.getLiveClassNotificationEnabled() ||
+      storage.DataCache.getNextClassTileEnabled() ||
+      storage.DataCache.getNativeCalendarSyncEnabled() ||
+      await hasWidgets();
+
   static Future<bool> refresh({
     Future<List<api.CalendarEntry>?> Function(int week)? fetchWeek,
   }) async {

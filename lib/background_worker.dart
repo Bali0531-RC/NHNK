@@ -74,8 +74,7 @@ void backgroundCallbackDispatcher() {
       if (storage.DataCache.getCredentialsRejected()) return true;
 
       if (task == _timetableTask) {
-        if (!(storage.DataCache.getNeedClassNotifications() ?? true) &&
-            !await TimetableSync.hasWidgets()) return true;
+        if (!await TimetableSync.wantedInBackground()) return true;
         await TimetableSync.refresh();
         await HomeWidgets.publishAll();
         // Not a retry on failure: the periodic task runs again anyway, and a
@@ -205,9 +204,7 @@ class BackgroundWorker {
     final signedIn = (storage.DataCache.getHasLogin() ?? false) &&
         !(storage.DataCache.getIsDemoAccount() ?? false) &&
         !(storage.DataCache.getHasICSFile() ?? false);
-    if (signedIn &&
-        ((storage.DataCache.getNeedClassNotifications() ?? true) ||
-            await TimetableSync.hasWidgets())) {
+    if (signedIn && await TimetableSync.wantedInBackground()) {
       await Workmanager().registerPeriodicTask(
         _timetableUniqueName,
         _timetableTask,
