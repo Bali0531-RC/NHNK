@@ -151,7 +151,21 @@ class TimetableSync {
     final load = fetchWeek ?? _fetchWeek;
     final current = await load(1);
     if (current == null) return false;
-    final next = await load(2);
+    // Next week throws when it failed, and also when it is empty and nothing can
+    // confirm that. Either way its saved classes stay, and this week still updates:
+    // a holiday week ahead used to stop all background updates.
+    List<api.CalendarEntry>? next;
+    var nextKept = false;
+    try {
+      next = await load(2);
+    } on StateError {
+      nextKept = true;
+      final from = api.CalendarRequest.weekStartFor(2).millisecondsSinceEpoch;
+      next = [
+        for (final entry in await _savedEntries())
+          if (entry.startEpoch >= from) entry
+      ];
+    }
     if (next == null) return false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
@@ -168,7 +182,8 @@ class TimetableSync {
     await scheduleClasses(entries);
     await ClassSilence.sync(entries);
     await LiveClass.sync(entries);
-    await NativeCalendarSync.sync(entries, fetched: _weeks(1, 2));
+    await NativeCalendarSync.sync(entries,
+        fetched: _weeks(1, nextKept ? 1 : 2));
     return true;
   }
 

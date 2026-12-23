@@ -137,6 +137,17 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('an unconfirmed next week does not stop this week from updating',
+      () async {
+    final entry = lesson(DateTime.now().add(const Duration(hours: 2)));
+    expect(
+        await TimetableSync.refresh(
+            fetchWeek: (week) async =>
+                week == 1 ? [entry] : throw StateError('empty')),
+        isTrue);
+    expect(await storage.getInt('CachedCalendarLength'), 1);
+  });
+
   test(
       'signing out during a refresh prevents old account data from being published',
       () async {
