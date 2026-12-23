@@ -238,24 +238,28 @@ class _UpcomingPageState extends State<UpcomingPage> {
           ),
           if (_newsExpanded)
             for (final n in _news)
-              ListTile(
-                dense: true,
-                onTap: () => _openNews(n),
-                leading: _seenNews.contains(n.id)
-                    ? const SizedBox(width: 10)
-                    : Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: theme.secondary, shape: BoxShape.circle)),
-                title: Text(n.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: theme.textColor,
-                        fontWeight: _seenNews.contains(n.id) ? FontWeight.w500 : FontWeight.w700)),
-                subtitle: n.date == null
-                    ? null
-                    : Text(_dateLabel(n.date!), style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
+              // Its own Material, or the card's colour hides the tap ripple.
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  dense: true,
+                  onTap: () => _openNews(n),
+                  leading: _seenNews.contains(n.id)
+                      ? const SizedBox(width: 10)
+                      : Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(color: theme.secondary, shape: BoxShape.circle)),
+                  title: Text(n.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: theme.textColor,
+                          fontWeight: _seenNews.contains(n.id) ? FontWeight.w500 : FontWeight.w700)),
+                  subtitle: n.date == null
+                      ? null
+                      : Text(_dateLabel(n.date!), style: TextStyle(color: AppColors.mutedText(0.5), fontSize: 12)),
+                ),
               ),
         ],
       ),
