@@ -449,9 +449,10 @@ class NeptunExtrasApi {
     if (storage.DataCache.getIsDemoAccount() ?? false) {
       return _demoProfile(isSecondTraining: await TrainingSwitcher.isDemoSecondTraining());
     }
-    final prefs = await SharedPreferences.getInstance();
+    // Earlier versions cached the profile here.
+    await (await SharedPreferences.getInstance()).remove(_profileCacheKey);
     if (!force && !storage.DataCache.getHasNetwork()) {
-      final cached = prefs.getString(_profileCacheKey);
+      final cached = await storage.DataCache.readSecure(_profileCacheKey);
       if (cached != null && cached.isNotEmpty) {
         try {
           return StudentProfile.fromJson(Map<String, dynamic>.from(jsonDecode(cached) as Map));
@@ -460,7 +461,7 @@ class NeptunExtrasApi {
     }
 
     if (!storage.DataCache.getIsModernApi() || !storage.DataCache.getHasNetwork()) {
-      final cached = prefs.getString(_profileCacheKey);
+      final cached = await storage.DataCache.readSecure(_profileCacheKey);
       if (cached != null && cached.isNotEmpty) {
         try {
           return StudentProfile.fromJson(Map<String, dynamic>.from(jsonDecode(cached) as Map));
@@ -482,7 +483,7 @@ class NeptunExtrasApi {
     final bankData = results[3];
 
     if (g == null && avatarData == null && docsData == null && bankData == null) {
-      final cached = prefs.getString(_profileCacheKey);
+      final cached = await storage.DataCache.readSecure(_profileCacheKey);
       if (cached != null && cached.isNotEmpty) {
         try {
           return StudentProfile.fromJson(Map<String, dynamic>.from(jsonDecode(cached) as Map));
@@ -531,7 +532,8 @@ class NeptunExtrasApi {
       bankAccount: bankAccount,
     );
 
-    await prefs.setString(_profileCacheKey, jsonEncode(profile.toJson()));
+    // ID, tax and bank numbers: kept with the credentials, not in plain preferences.
+    await storage.DataCache.writeSecure(_profileCacheKey, jsonEncode(profile.toJson()));
     return profile;
   }
 
