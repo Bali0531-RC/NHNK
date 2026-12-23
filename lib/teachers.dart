@@ -175,9 +175,27 @@ class TeachersDirectory {
   static Future<void> _save(TeacherContact contact, bool adding) async {
     await loadSaved();
     final key = normalizeKey(contact.name);
-    final idx = _saved.indexWhere(
-      (e) => e.id == contact.id || (key.isNotEmpty && normalizeKey(e.name) == key),
-    );
+    bool sameName(TeacherContact e) => key.isNotEmpty && normalizeKey(e.name) == key;
+    // The entry being edited first: renaming it to a listed name must not
+    // overwrite that other one.
+    var idx = _saved.indexWhere((e) => e.id == contact.id);
+    if (idx < 0) idx = _saved.indexWhere(sameName);
+    if (idx >= 0 && !adding) {
+      // The two are now one: keep what only the other one had.
+      final twin = _saved.where((e) => e.id != _saved[idx].id && sameName(e)).firstOrNull;
+      if (twin != null) {
+        String? or(String? a, String? b) => (a == null || a.isEmpty) ? b : a;
+        contact = contact.copyWith(
+          email: or(contact.email, twin.email),
+          phone: or(contact.phone, twin.phone),
+          office: or(contact.office, twin.office),
+          notes: or(contact.notes, twin.notes),
+        );
+        final keptId = _saved[idx].id;
+        _saved.removeWhere((e) => e.id == twin.id);
+        idx = _saved.indexWhere((e) => e.id == keptId);
+      }
+    }
     if (idx >= 0) {
       final old = _saved[idx];
       _saved[idx] = adding

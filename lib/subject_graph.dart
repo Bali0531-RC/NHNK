@@ -894,6 +894,19 @@ class SubjectGraphRepository {
     await prefs.remove(_cacheCurriculumNameKey);
   }
 
+  static int _trainingGeneration = 0;
+
+  /// Called on a training switch: a fetch still running belongs to the old one.
+  static void trainingChanged() => _trainingGeneration++;
+
+  /// Changes with the signed-in account and the chosen training.
+  static (int, int) get dataGeneration =>
+      (storage.DataCache.accountGeneration, _trainingGeneration);
+
+  static Future<SubjectGraphResult>? _running;
+  static (int, int)? _runningFor;
+  static final _listeners = <void Function(SubjectGraphSyncProgress)>[];
+
   /// Loads cached graph immediately unless [force] is true; otherwise fetches from
   /// real Neptun API endpoints (`SubjectApplication/Curriculum`, `TakenSubjects`,
   /// and rate-limited `SubjectCourse/GetSubjectDetails`), parses prerequisites,
@@ -920,13 +933,43 @@ class SubjectGraphRepository {
       }
     }
 
+    // One sync at a time: a page reopened while it runs waits for the same one
+    // instead of asking Neptun for everything again.
+    final generation = dataGeneration;
+    if (onProgress != null) _listeners.add(onProgress);
+    final running = _running;
+    if (running != null && _runningFor == generation) return running;
+    final sync = _sync(generation, fetcher, throttleDelay);
+    _running = sync;
+    _runningFor = generation;
+    try {
+      return await sync;
+    } finally {
+      if (identical(_running, sync)) {
+        _running = null;
+        _listeners.clear();
+      }
+    }
+  }
+
+  static Future<SubjectGraphResult> _sync(
+    (int, int) generation,
+    NeptunDataFetcher? fetcher,
+    Duration? throttleDelay,
+  ) async {
+    void onProgress(SubjectGraphSyncProgress progress) {
+      for (final listener in [..._listeners]) {
+        listener(progress);
+      }
+    }
+
     final getData = fetcher ?? api.NeptunModernClient.getData;
     final delay = throttleDelay ?? batchDelay;
     final byCode = <String, GraphSubject>{};
     String? curriculumName;
 
     // 1. Fetch curriculum metadata & full curriculum subject list (recommended semesters + future courses).
-    onProgress?.call(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'curriculum'));
+    onProgress(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'curriculum'));
     String? curriculumTemplateId;
     try {
       final templates = await getData('Advancement/GetStudentCurriculumTemplates');
@@ -960,7 +1003,7 @@ class SubjectGraphRepository {
     } catch (_) {}
 
     // 2. Fetch real TakenSubjects across all terms to overlay authoritative grades, status, and IDs.
-    onProgress?.call(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'taken'));
+    onProgress(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'taken'));
     var takenComplete = true;
     try {
       final termsPayload = await getData('TakenSubjects/Terms');
@@ -1097,13 +1140,15 @@ class SubjectGraphRepository {
 
     if (needsDetails.isNotEmpty) {
       var done = 0;
-      onProgress?.call(SubjectGraphSyncProgress(
+      onProgress(SubjectGraphSyncProgress(
         completed: 0,
         total: needsDetails.length,
         stage: 'details',
       ));
 
       for (int i = 0; i < needsDetails.length; i += maxConcurrentDetailRequests) {
+        // Another account's or training's token must not answer the rest.
+        if (dataGeneration != generation) break;
         final chunk = needsDetails.sublist(
           i,
           (i + maxConcurrentDetailRequests).clamp(0, needsDetails.length),
@@ -1136,7 +1181,15 @@ class SubjectGraphRepository {
             final detailData = await getData(
               'SubjectCourse/GetSubjectDetails?subjectId=${subject.subjectId}&termId=${subject.termId}',
             );
-            if (detailData is Map) {
+            if (detailData is! Map) {
+              final old = saved?.subjects.where((s) => s.code == subject.code).firstOrNull;
+              if (old != null) {
+                byCode[subject.code] = byCode[subject.code]!.copyWith(
+                  rawPrerequisiteText: old.rawPrerequisiteText,
+                  requirementType: old.requirementType,
+                );
+              }
+            } else {
               final details = api.SubjectDetails.fromJson(Map<String, dynamic>.from(detailData));
               if (details.preRequirement.isNotEmpty || details.requirementType.isNotEmpty) {
                 byCode[subject.code] = byCode[subject.code]!.copyWith(
@@ -1152,7 +1205,7 @@ class SubjectGraphRepository {
           } catch (_) {
           } finally {
             done++;
-            onProgress?.call(SubjectGraphSyncProgress(
+            onProgress(SubjectGraphSyncProgress(
               completed: done,
               total: needsDetails.length,
               stage: 'details',
@@ -1187,7 +1240,7 @@ class SubjectGraphRepository {
 
     if (resolvedSubjects.isNotEmpty) {
       // A modern account that got nothing back must not store the bare stub.
-      if (fromNetwork || !(storage.DataCache.getIsModernApi())) await saveCache(resolvedSubjects, curriculumName: curriculumName);
+      if (dataGeneration == generation && (fromNetwork || !(storage.DataCache.getIsModernApi()))) await saveCache(resolvedSubjects, curriculumName: curriculumName);
       return SubjectGraphResult(
         subjects: resolvedSubjects,
         syncedAt: DateTime.now(),

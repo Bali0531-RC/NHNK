@@ -1086,6 +1086,7 @@ class SemesterPlannerRepository {
     }
     final getData = fetcher ?? api.NeptunModernClient.getData;
     List<PlannerSubject> fresh = const [];
+    final generation = SubjectGraphRepository.dataGeneration;
     try {
       final templateId = await _templateId(getData);
       final rows = await SubjectGraphRepository.fetchCurriculumSubjects(
@@ -1095,6 +1096,7 @@ class SemesterPlannerRepository {
       );
       fresh = PlannerSubject.parseRows(rows);
     } catch (_) {}
+    if (SubjectGraphRepository.dataGeneration != generation) return const PlannerLoad([]);
     if (fresh.isNotEmpty) {
       await prefs.setString(_subjectsKey(termId), jsonEncode(fresh.map((s) => s.toJson()).toList()));
       return PlannerLoad(fresh);
@@ -1139,8 +1141,10 @@ class SemesterPlannerRepository {
     final getData = fetcher ?? api.NeptunModernClient.getData;
     final pause = delay ?? courseDelay;
     var done = 0;
+    final generation = SubjectGraphRepository.dataGeneration;
     onProgress?.call(0, todo.length);
     for (var i = 0; i < todo.length; i += maxConcurrentCourseRequests) {
+      if (SubjectGraphRepository.dataGeneration != generation) return {};
       final chunk = todo.sublist(i, (i + maxConcurrentCourseRequests).clamp(0, todo.length));
       await Future.wait(chunk.map((s) async {
         final payload = await _safe(getData, s.coursesPath);
@@ -1155,6 +1159,7 @@ class SemesterPlannerRepository {
         await Future<void>.delayed(pause);
       }
     }
+    if (SubjectGraphRepository.dataGeneration != generation) return {};
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _coursesKey(termId),

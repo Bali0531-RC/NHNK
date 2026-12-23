@@ -1,3 +1,4 @@
+import 'package:nhnk/subject_graph.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../language.dart';
@@ -296,6 +297,7 @@ class TrainingSwitcher {
   /// credentials, preferences, themes, manual exams, and hidden classes intact.
   static Future<void> clearTrainingCaches() async {
     CalendarRequest.invalidateUpcomingCache();
+    SubjectGraphRepository.trainingChanged();
 
     await storage.DataCache.setHasCachedCalendar(0);
     await storage.DataCache.setHasCachedMarkbook(0);
@@ -333,7 +335,10 @@ class TrainingSwitcher {
     }
     for (final k in prefs.getKeys().toList()) {
       // The planner's terms, subjects and courses belong to the training too.
-      if (k.startsWith('TermCache_') || k.startsWith('SemesterPlanner_')) {
+      // Documents, requests and questionnaires too; the profile is the person's.
+      if (k.startsWith('TermCache_') ||
+          k.startsWith('SemesterPlanner_') ||
+          (k.startsWith('ExtrasCache_') && k != 'ExtrasCache_profile')) {
         await prefs.remove(k);
       }
     }
