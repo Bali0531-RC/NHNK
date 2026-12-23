@@ -82,12 +82,20 @@ class _TimetableSharePageState extends State<TimetableSharePage>
       if (byteData == null) return;
       final bytes = byteData.buffer.asUint8List();
 
-      final savedUri = await FilePicker.saveFile(
-        dialogTitle: _t('Órarend mentése képként', 'Save timetable as PNG'),
-        fileName: 'NHNK-orarend.png',
-        mimeType: 'image/png',
-        bytes: bytes,
-      );
+      // Opening the image is only for phones without a save dialog; cancelling
+      // the dialog means the user wants nothing to happen.
+      var noPicker = false;
+      Object? savedUri;
+      try {
+        savedUri = await FilePicker.saveFile(
+          dialogTitle: _t('Órarend mentése képként', 'Save timetable as PNG'),
+          fileName: 'NHNK-orarend.png',
+          mimeType: 'image/png',
+          bytes: bytes,
+        );
+      } catch (_) {
+        noPicker = true;
+      }
 
       if (savedUri != null) {
         Fluttertoast.showToast(
@@ -102,6 +110,8 @@ class _TimetableSharePageState extends State<TimetableSharePage>
         );
         return;
       }
+
+      if (!noPicker) return;
 
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/NHNK-orarend.png');
@@ -769,7 +779,7 @@ class _TimetablePosterCard extends StatelessWidget {
                           final b = item.block;
                           final colIdx = grid.visibleWeekdays.indexOf(b.weekday);
                           if (colIdx < 0) return const SizedBox.shrink();
-                          final startOffsetMin = (b.startMinute - grid.minHour * 60).clamp(0, totalHours * 60);
+                          final startOffsetMin = (b.startMinute - grid.minHour * 60).clamp(0, totalHours * 60 - 15);
                           final endOffsetMin = (b.endMinute - grid.minHour * 60).clamp(startOffsetMin + 15, totalHours * 60);
                           final top = (startOffsetMin / 60.0) * rowHeight + 1.5;
                           final height = (((endOffsetMin - startOffsetMin) / 60.0) * rowHeight - 3.0)
