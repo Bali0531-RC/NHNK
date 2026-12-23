@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhnk/API/api_coms.dart' as api;
+import 'package:nhnk/Misc/whole_words.dart';
 import 'package:nhnk/Pages/exam_center_page.dart';
 import 'package:nhnk/colors.dart';
 import 'package:nhnk/exam_center.dart';
@@ -401,7 +402,7 @@ void main() {
     final hu = AppStrings.getCurrentLangCode() == 'hu';
     expect(find.text(hu ? 'Vizsgáim' : 'My exams'), findsOneWidget);
     // Registered card plus the subject card.
-    expect(find.text('Analízis I.'), findsNWidgets(2));
+    expect(find.byWidgetPredicate((w) => w is WholeWords && w.text == 'Analízis I.'), findsNWidgets(2));
     expect(find.text(hu ? 'Betelt' : 'Full'), findsWidgets);
     // Demo never offers the Neptun link.
     expect(find.text(hu ? 'Megnyitás a Neptunban' : 'Open in Neptun'), findsNothing);

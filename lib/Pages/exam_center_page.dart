@@ -1,3 +1,4 @@
+import '../Misc/whole_words.dart';
 import '../TimetableElements/class_text.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -456,9 +457,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(exam.subjectName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      WholeWords(exam.subjectName,
                           style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700, fontSize: 15)),
                       const SizedBox(height: 3),
                       Text('${_dateLabel(exam.from)} ${_timeRange(exam.from, exam.to)}',
@@ -533,7 +532,7 @@ class _ExamCenterPageState extends State<ExamCenterPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(subject.subjectName,
+                    WholeWords(subject.subjectName,
                         style: TextStyle(color: theme.textColor, fontWeight: FontWeight.w700, fontSize: 15)),
                     const SizedBox(height: 2),
                     Text(

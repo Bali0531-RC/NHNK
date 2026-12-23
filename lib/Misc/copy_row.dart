@@ -1,3 +1,4 @@
+import 'whole_words.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -76,7 +77,7 @@ class _CopyRowState extends State<CopyRow> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    WholeWords(
                       widget.label,
                       style: TextStyle(
                         color: AppColors.mutedText(0.55),
