@@ -2353,7 +2353,9 @@ class MarkbookRequest{
   }
 
   static int parseTextToGrade(String gradeTxt){
-    RegExp regex = RegExp(r'(elégtelen|elégséges|közepes|jó|jeles|megfelelt)');
+    // Whole words only: "Jóváhagyva" (credit recognition) is not a 4. Dart's \b
+    // treats accented letters as boundaries, hence the lookarounds.
+    final regex = RegExp(r'(?<!\p{L})(elégtelen|elégséges|közepes|jó|jeles|megfelelt)(?!\p{L})', unicode: true);
     final matches = regex.allMatches(gradeTxt.toLowerCase());
     if(matches.isEmpty) return 0;
 
