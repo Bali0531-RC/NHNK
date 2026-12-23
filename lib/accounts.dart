@@ -370,8 +370,11 @@ class AccountStore {
     if (!isSupported) return;
     try {
       final docs = await getApplicationDocumentsDirectory();
-      final dir = Directory('${docs.path}/accounts');
-      if (await dir.exists()) await dir.delete(recursive: true);
+      // Parked accounts, and the photos attached to manual exams.
+      for (final name in const ['accounts', 'exams']) {
+        final dir = Directory('${docs.path}/$name');
+        if (await dir.exists()) await dir.delete(recursive: true);
+      }
     } catch (_) {}
   }
 }
