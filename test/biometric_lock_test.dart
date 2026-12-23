@@ -108,6 +108,33 @@ void main() {
     expect(find.text('UNLOCKED_HOME'), findsOneWidget);
   });
 
+  testWidgets('BiometricRelock covers pushed pages after a stay in the background', (tester) async {
+    await DataCache.setHasLogin(1);
+    await DataCache.setIsDemoAccount(0);
+    await DataCache.setBiometricLockEnabled(true);
+    authResult = false;
+    authCalls = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => BiometricRelock(after: Duration.zero, child: child!),
+        home: const Scaffold(body: Text('PUSHED_PAGE')),
+      ),
+    );
+    expect(find.text('PUSHED_PAGE'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(authCalls, 1);
+    expect(find.text('PUSHED_PAGE'), findsNothing);
+
+    authResult = true;
+    await tester.tap(find.byIcon(Icons.lock_open_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('PUSHED_PAGE'), findsOneWidget);
+  });
+
   test('stays locked when the lock plugin is unreachable', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(BiometricLock.channel, null);

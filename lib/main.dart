@@ -1,3 +1,4 @@
+import 'biometric_lock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -165,7 +166,7 @@ class NhnkApp extends StatelessWidget with WidgetsBindingObserver {
       // the site, so it stands in for the status bar the layout expects.
       builder: (context, child) {
         // Lets glass surfaces rebuild when the Liquid Glass switch is flipped.
-        final scoped = LiquidGlassScope(child: child!);
+        final scoped = LiquidGlassScope(child: BiometricRelock(child: child!));
         if (!AppPlatform.isWeb) return scoped;
         final media = MediaQuery.of(context);
         return MediaQuery(

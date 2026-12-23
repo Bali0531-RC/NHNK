@@ -97,18 +97,13 @@ class BiometricLockGate extends StatefulWidget {
   State<BiometricLockGate> createState() => _BiometricLockGateState();
 }
 
-class _BiometricLockGateState extends State<BiometricLockGate> with WidgetsBindingObserver {
-  static const Duration _relockAfter = Duration(minutes: 15);
+class _BiometricLockGateState extends State<BiometricLockGate> {
   bool _unlocked = false;
   bool _authenticating = false;
-  DateTime? _pausedAt;
-
-  String _t(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     FlutterNativeSplash.remove();
     if (!BiometricLock.shouldRequireLock() || BiometricLock.isSessionUnlocked) {
       _unlocked = true;
@@ -116,31 +111,6 @@ class _BiometricLockGateState extends State<BiometricLockGate> with WidgetsBindi
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _unlock();
       });
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) {
-      _pausedAt = DateTime.now();
-    } else if (state == AppLifecycleState.resumed) {
-      final pausedAt = _pausedAt;
-      _pausedAt = null;
-      if (pausedAt != null &&
-          DateTime.now().difference(pausedAt) >= _relockAfter &&
-          BiometricLock.shouldRequireLock()) {
-        BiometricLock.resetSession();
-        if (mounted) {
-          setState(() => _unlocked = false);
-          _unlock();
-        }
-      }
     }
   }
 
@@ -160,7 +130,96 @@ class _BiometricLockGateState extends State<BiometricLockGate> with WidgetsBindi
     if (_unlocked) {
       return widget.child;
     }
+    return _LockScreen(authenticating: _authenticating, onUnlock: _unlock);
+  }
+}
 
+/// Locks again after a long stay in the background. It sits above the navigator
+/// (MaterialApp.builder), so it also covers pushed pages and dialogs, and survives
+/// navigation that replaces the [BiometricLockGate] route.
+class BiometricRelock extends StatefulWidget {
+  final Widget child;
+  final Duration after;
+
+  const BiometricRelock({
+    super.key,
+    required this.child,
+    this.after = const Duration(minutes: 15),
+  });
+
+  @override
+  State<BiometricRelock> createState() => _BiometricRelockState();
+}
+
+class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingObserver {
+  bool _locked = false;
+  bool _authenticating = false;
+  DateTime? _pausedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt != null &&
+          DateTime.now().difference(pausedAt) >= widget.after &&
+          BiometricLock.shouldRequireLock()) {
+        BiometricLock.resetSession();
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _locked = true);
+        _unlock();
+      }
+    }
+  }
+
+  Future<void> _unlock() async {
+    if (_authenticating || !_locked) return;
+    setState(() => _authenticating = true);
+    final ok = await BiometricLock.authenticate();
+    if (!mounted) return;
+    setState(() {
+      _authenticating = false;
+      _locked = !ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The child stays mounted (offstage) so nothing is lost by locking.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(offstage: _locked, child: widget.child),
+        if (_locked) _LockScreen(authenticating: _authenticating, onUnlock: _unlock),
+      ],
+    );
+  }
+}
+
+class _LockScreen extends StatelessWidget {
+  final bool authenticating;
+  final VoidCallback onUnlock;
+
+  const _LockScreen({required this.authenticating, required this.onUnlock});
+
+  String _t(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = AppColors.getTheme();
     return Scaffold(
       backgroundColor: theme.rootBackground,
@@ -212,11 +271,11 @@ class _BiometricLockGateState extends State<BiometricLockGate> with WidgetsBindi
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton.icon(
-                    onPressed: _authenticating
+                    onPressed: authenticating
                         ? null
                         : () {
                             AppHaptics.lightImpact();
-                            _unlock();
+                            onUnlock();
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.secondary,
