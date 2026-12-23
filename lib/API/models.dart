@@ -4,6 +4,7 @@
 import 'dart:convert' as conv;
 
 
+import '../Misc/html_message_view.dart';
 import '../language.dart';
 import 'api_coms.dart' show Generic;
 
@@ -154,18 +155,18 @@ String _demoText(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu
       required this.thematicsAvailable,
     });
 
-    /// The description is stored as HTML, which a Text widget would show as raw tags.
+    /// The description is stored as HTML, which a Text widget would show as raw tags
+    /// or raw HTML entities (e.g. &aacute;, &#337;) if not stripped and decoded.
     static String plainText(String html){
-      return html
+      final stripped = html
+          .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
+          .replaceAll(RegExp(r'<(script|style)\b[\s\S]*?</\1>', caseSensitive: false), '')
           .replaceAll(RegExp(r'<\s*br\s*/?>', caseSensitive: false), '\n')
-          .replaceAll(RegExp(r'</\s*(p|li|div|h[1-6])\s*>', caseSensitive: false), '\n')
-          .replaceAll(RegExp(r'<[^>]*>'), '')
-          .replaceAll('&nbsp;', ' ')
-          .replaceAll('&amp;', '&')
-          .replaceAll('&lt;', '<')
-          .replaceAll('&gt;', '>')
-          .replaceAll('&quot;', '"')
-          .replaceAll('&#39;', "'")
+          .replaceAll(RegExp(r'</\s*(p|li|div|tr|h[1-6]|blockquote)\s*>', caseSensitive: false), '\n')
+          .replaceAll(RegExp(r'<[^>]*>'), '');
+      return HtmlMessageView.decodeEntities(stripped)
+          .replaceAll(RegExp(r'\r\n?'), '\n')
+          .replaceAll(RegExp(r'[ \t]+\n'), '\n')
           .replaceAll(RegExp(r'\n{3,}'), '\n\n')
           .trim();
     }
