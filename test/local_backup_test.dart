@@ -9,6 +9,13 @@ import 'package:nhnk/manual_exams.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('exam watches and planner picks travel with the account, junk does not', () {
+    expect(LocalBackupService.isAccountPreference('SemesterPlanner_Selection_t1'), isTrue);
+    expect(LocalBackupService.sanitizePreference('ExamWatches_v1', '[{"examId":"a"}]'), isNotNull);
+    expect(LocalBackupService.sanitizePreference('ExamWatches_v1', '{"not":"a list"}'), isNull);
+    expect(LocalBackupService.sanitizePreference('SemesterPlanner_Selection_t1', 'junk'), isNull);
+  });
+
   setUp(() {
     ManualExams.resetForTest();
     ClassEndOverrides.resetForTest();

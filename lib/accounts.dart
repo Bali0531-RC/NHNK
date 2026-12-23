@@ -224,13 +224,9 @@ class AccountStore {
         downloadedThemes: from.downloadedThemes,
         preferences: {
           for (final e in from.preferences.entries)
-            if (!_accountPreferences.contains(e.key)) e.key: e.value,
+            if (!LocalBackupService.isAccountPreference(e.key)) e.key: e.value,
         },
       );
-
-  /// Preferences in the backup that describe the student, not the phone: they
-  /// follow the account instead of being shared by all of them.
-  static const Set<String> _accountPreferences = {'DegreeCreditTarget'};
 
   /// What logout stops, so nothing of the old account keeps running or showing.
   static Future<void> _stopAccountServices() async {
@@ -298,8 +294,8 @@ class AccountStore {
             downloadedThemes: settings.downloadedThemes,
             preferences: {
               ...settings.preferences,
-              for (final key in _accountPreferences)
-                if (parsed.preferences.containsKey(key)) key: parsed.preferences[key],
+              for (final e in parsed.preferences.entries)
+                if (LocalBackupService.isAccountPreference(e.key)) e.key: e.value,
             },
           );
         }

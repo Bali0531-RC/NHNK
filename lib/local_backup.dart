@@ -100,8 +100,33 @@ class LocalBackupService {
 
   /// Returns [value] when it is an acceptable value for the restorable setting [key],
   /// or null when the key is not restorable or the value is out of shape or range.
+  /// Preferences that describe the student rather than the phone: parked with the
+  /// account on a switch, and carried in a backup.
+  static bool isAccountPreference(String key) =>
+      key == 'DegreeCreditTarget' ||
+      key == 'ExamWatches_v1' ||
+      key.startsWith(_plannerSelectionPrefix);
+
+  static const String _plannerSelectionPrefix = 'SemesterPlanner_Selection_';
+  static const int _maxStoredJson = 64 * 1024;
+
+  static bool _isJson(Object? value, bool Function(Object?) shape) {
+    if (value is! String || value.length > _maxStoredJson) return false;
+    try {
+      return shape(jsonDecode(value));
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Object? sanitizePreference(String key, Object? value) {
     if (_forbiddenCredentialKeys.contains(key)) return null;
+    if (key == 'ExamWatches_v1') {
+      return _isJson(value, (v) => v is List && v.every((e) => e is Map)) ? value : null;
+    }
+    if (key.startsWith(_plannerSelectionPrefix)) {
+      return _isJson(value, (v) => v is Map) ? value : null;
+    }
 
     if (_toggleKeys.contains(key)) {
       if (value is bool) return value ? 1 : 0;
@@ -240,7 +265,7 @@ class LocalBackupService {
       'SETTING_LiveClassNotification',
       'SETTING_NextClassTile',
     ];
-    for (final key in safeKeys) {
+    for (final key in [...safeKeys, ...prefs.getKeys().where(isAccountPreference)]) {
       putIfPresent(key);
     }
 
