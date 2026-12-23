@@ -1053,7 +1053,10 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         excludeSemantics: true,
         child: Opacity(
           opacity: isEmptyDay ? .45 : 1,
-          child: Column(
+          // Large system fonts must not push the date out of the fixed-height tab.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
@@ -1072,6 +1075,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
