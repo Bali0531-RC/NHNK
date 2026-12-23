@@ -857,7 +857,11 @@ Future<http.Response?> _tryGet(Uri url) async {
 
       if (containsAspx) {
 
-        bool success = await _legacy.tryLogin(baseUrl, username, password);
+        lastLoginMessage = null;
+        lastLoginRejected = false;
+        lastLoginThrottled = false;
+        lastLoginWasNetworkFailure = true;
+        bool success = await _tryLegacyLogin(baseUrl, username, password);
         return success ? 1 : 0;
       } else {
         final result = await _tryModernLogin(baseUrl, username, password);
@@ -865,11 +869,22 @@ Future<http.Response?> _tryGet(Uri url) async {
         // legacy login is stored). Never retried after a refusal or throttle.
         if (result == 0 && !lastLoginRejected && !lastLoginThrottled &&
             url.toLowerCase().endsWith('/mobileservice.svc') &&
-            await _legacy.tryLogin(baseUrl, username, password)) {
+            await _tryLegacyLogin(baseUrl, username, password)) {
           return 1;
         }
         return result;
       }
+    }
+
+    /// An old-API answer of "no" counts like the modern one: it gets the cooldown
+    /// and stops automatic retries. Silence leaves the flags as they were.
+    static Future<bool> _tryLegacyLogin(String baseUrl, String username, String password) {
+      return _legacy.tryLogin(baseUrl, username, password, onRefused: (message) {
+        lastLoginWasNetworkFailure = false;
+        lastLoginMessage = message;
+        lastLoginThrottled = looksLikeThrottle(message);
+        lastLoginRejected = looksLikeRefusal(200, message);
+      });
     }
 
     static Future<void> _persistElteSuccess(

@@ -48,8 +48,10 @@ class LegacyNeptunClient {
   }
 
   /// Whether [baseUrl] answers the old API for these credentials. On success
-  /// the institute is stored as a legacy one.
-  Future<bool> tryLogin(String baseUrl, String username, String password) async {
+  /// the institute is stored as a legacy one. [onRefused] gets the server's own
+  /// message when it answered and said no, as opposed to not being reached.
+  Future<bool> tryLogin(String baseUrl, String username, String password,
+      {void Function(String message)? onRefused}) async {
     try {
       final serviceUrl = '$baseUrl/MobileService.svc';
       final body = await post(Uri.parse(serviceUrl + trainingsPath), conv.json.encode(credentials(username, password)));
@@ -59,6 +61,11 @@ class LegacyNeptunClient {
           await storage.DataCache.setIsModernApi(false);
           await storage.DataCache.setInstituteUrl(serviceUrl);
           return true;
+        }
+        final message = decoded['ErrorMessage'].toString();
+        // The transport reports its own failures in the same field.
+        if (!message.startsWith('Hálózati hiba:') && !message.startsWith('Hibás URL vagy')) {
+          onRefused?.call(message);
         }
       }
     } catch (_) {}

@@ -82,7 +82,9 @@ void main() {
       post: (url, body) async => jsonEncode({'ErrorMessage': 'Hibás jelszó'}),
       postRaw: (url, body) async => http.Response('{}', 200),
     );
-    expect(await client.tryLogin('https://refused.example', 'ABC123', 'bad'), isFalse);
+    String? said;
+    expect(await client.tryLogin('https://refused.example', 'ABC123', 'bad', onRefused: (m) => said = m), isFalse);
+    expect(said, isNotNull);
     expect(DataCache.getInstituteUrl(), isNot(contains('refused.example')));
   });
 }
