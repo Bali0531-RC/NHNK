@@ -338,6 +338,42 @@ void main() {
     });
   });
 
+  for (final (name, newestTerm) in [
+    ('the newest term request fails', null),
+    ('next term is already listed', <dynamic>[]),
+  ]) {
+    test('a subject stays in progress when $name', () async {
+      SharedPreferences.setMockInitialValues({});
+      await storage.DataCache.setIsDemoAccount(0);
+      await SubjectGraphRepository.clearCache();
+      await SubjectGraphRepository.saveCache([
+        GraphSubject(
+            code: 'NOW', name: 'NOW', credits: 5, recommendedSemester: 1, baseStatus: SubjectStatus.enrolled),
+      ]);
+
+      final result = await SubjectGraphRepository.loadOrSync(
+        force: true,
+        throttleDelay: Duration.zero,
+        fetcher: (path) async {
+          if (path == 'TakenSubjects/Terms') {
+            return [
+              {'value': 'term-1', 'text': '2026/27/1'},
+              {'value': 'term-2', 'text': '2026/27/2'},
+            ];
+          }
+          // This term's row carries no result yet; an older one is there either way.
+          if (path.startsWith('TakenSubjects?request.termId=term-1')) {
+            return [{'subjectCode': 'NOW', 'subjectName': 'NOW', 'subjectCredit': 5}];
+          }
+          if (path.startsWith('TakenSubjects?')) return newestTerm;
+          return null;
+        },
+      );
+
+      expect(result.subjects.single.baseStatus, SubjectStatus.enrolled);
+    });
+  }
+
   test('a subject finished this term is completed from the cached markbook', () async {
     // completed, credit, id, name, grade, failState, subjectId, termId, requirementType, code
     SharedPreferences.setMockInitialValues({

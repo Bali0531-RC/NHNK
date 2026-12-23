@@ -740,6 +740,8 @@ class SubjectGraphRepository {
         '&request.subjectType=1&request.curriculumTemplateId=$templateId'
         '&sortAndPage.firstRow=$first&sortAndPage.lastRow=${first + _curriculumPageSize}',
       );
+      // A failed later page is not the end of the list: half a curriculum is none.
+      if (payload == null && page > 0) return const [];
       final batch = extractSubjectMaps(payload);
       rows.addAll(batch);
       if (batch.length < _curriculumPageSize) break;
@@ -959,8 +961,10 @@ class SubjectGraphRepository {
 
     // 2. Fetch real TakenSubjects across all terms to overlay authoritative grades, status, and IDs.
     onProgress?.call(const SubjectGraphSyncProgress(completed: 0, total: 0, stage: 'taken'));
+    var takenComplete = true;
     try {
       final termsPayload = await getData('TakenSubjects/Terms');
+      if (termsPayload is! List) takenComplete = false;
       final rawTerms = termsPayload is List ? termsPayload : const [];
       final sortedTerms = api.NeptunTermOrder.sortOldestFirst(rawTerms);
       for (int i = 0; i < sortedTerms.length; i++) {
@@ -971,6 +975,7 @@ class SubjectGraphRepository {
         final takenPayload = await getData(
           'TakenSubjects?request.termId=$termId&sortAndPage.firstRow=0&sortAndPage.lastRow=100',
         );
+        if (takenPayload == null) takenComplete = false;
         final takenList = parseTakenSubjectsResponse(
           takenPayload,
           termId: termId,
@@ -1010,7 +1015,44 @@ class SubjectGraphRepository {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      takenComplete = false;
+    }
+
+    final saved = await loadCached();
+
+    // Part of this sync failed: what it could not see comes from the graph saved
+    // earlier, with whatever did arrive laid over it, so it never freezes.
+    if (saved != null && fromNetwork && !(fromCurriculum && takenComplete)) {
+      for (final old in saved.subjects) {
+        final fresh = byCode[old.code];
+        if (fresh == null) {
+          // Missing from a complete list means dropped, if it was in progress.
+          byCode[old.code] = takenComplete && old.baseStatus == SubjectStatus.enrolled
+              ? old.copyWith(baseStatus: SubjectStatus.available)
+              : old;
+          continue;
+        }
+        // Keep "in progress" when the term that would say so is missing, or once
+        // a newer term is listed. A fail in a complete list does end it.
+        final keepEnrolled = old.baseStatus == SubjectStatus.enrolled &&
+            fresh.baseStatus != SubjectStatus.completed &&
+            (!takenComplete || fresh.grade != 1);
+        final status = old.baseStatus == SubjectStatus.completed
+            ? SubjectStatus.completed
+            : (keepEnrolled ? SubjectStatus.enrolled : fresh.baseStatus);
+        // A fresh curriculum row is current; otherwise the saved one knows more.
+        final base = fromCurriculum ? fresh : old;
+        byCode[old.code] = base.copyWith(
+          baseStatus: status,
+          grade: fresh.grade > 0 ? fresh.grade : old.grade,
+          credits: fresh.credits > 0 ? fresh.credits : old.credits,
+          subjectId: fresh.subjectId ?? old.subjectId,
+          termId: fresh.termId ?? old.termId,
+        );
+      }
+      curriculumName ??= saved.curriculumName;
+    }
 
     // 2b. Neither the curriculum nor TakenSubjects carries this term's results
     // (isCompleted stays false, no grade field), so a subject finished this term would
@@ -1028,38 +1070,13 @@ class SubjectGraphRepository {
       } catch (_) {}
     }
 
-    // The curriculum request failed (or nothing answered): the future and locked
-    // subjects are only in the graph saved earlier.
-    if (!fromCurriculum) {
-      final saved = await loadCached();
-      if (saved != null && fromNetwork) {
-        // Lay this sync's grades and statuses over it, so it never freezes.
-        for (final old in saved.subjects) {
-          final fresh = byCode[old.code];
-          if (fresh == null) {
-            // No longer among the taken subjects: dropped, if it was in progress.
-            byCode[old.code] = old.baseStatus == SubjectStatus.enrolled
-                ? old.copyWith(baseStatus: SubjectStatus.available)
-                : old;
-            continue;
-          }
-          byCode[old.code] = old.copyWith(
-            baseStatus: old.baseStatus == SubjectStatus.completed ? SubjectStatus.completed : fresh.baseStatus,
-            grade: fresh.grade > 0 ? fresh.grade : old.grade,
-            credits: fresh.credits > 0 ? fresh.credits : old.credits,
-            subjectId: fresh.subjectId ?? old.subjectId,
-            termId: fresh.termId ?? old.termId,
-          );
-        }
-        curriculumName ??= saved.curriculumName;
-      } else if (saved != null) {
-        // Legacy accounts never get network rows, so the saved graph only wins
-        // when it holds more than the markbook can rebuild.
-        final markbook = await SubjectGraphLoader.loadCachedMarkbookSubjects();
-        if (saved.subjects.length > markbook.length ||
-            saved.subjects.any((s) => s.prerequisites.isNotEmpty)) {
-          return saved;
-        }
+    // Nothing answered. Legacy accounts never get network rows, so the saved
+    // graph only wins when it holds more than the markbook can rebuild.
+    if (saved != null && !fromNetwork) {
+      final markbook = await SubjectGraphLoader.loadCachedMarkbookSubjects();
+      if (saved.subjects.length > markbook.length ||
+          saved.subjects.any((s) => s.prerequisites.isNotEmpty)) {
+        return saved;
       }
     }
 
@@ -1102,6 +1119,14 @@ class SubjectGraphRepository {
                 'SubjectCourse/GetGeneralRequirements?subjectId=${subject.subjectId}'
                 '&curriculumTemplateId=${line.templateId}&curriculumTemplateLineId=${line.lineId}',
               );
+              if (reqs == null) {
+                final old = saved?.subjects.where((s) => s.code == subject.code).firstOrNull;
+                if (old != null) {
+                  byCode[subject.code] =
+                      byCode[subject.code]!.copyWith(rawPrerequisiteText: old.rawPrerequisiteText);
+                }
+                return;
+              }
               final text = NeptunRequirementExpression.prerequisiteTextFrom(reqs);
               if (text.isNotEmpty) {
                 byCode[subject.code] = byCode[subject.code]!.copyWith(rawPrerequisiteText: text);
