@@ -253,6 +253,7 @@ class DataCache{
       await secureValues();
       final token = await _secureStorage.read(key: 'neptun_jwt_token');
       if(token == null || token.isEmpty || token == _instance._accessToken) return false;
+      if(await _secureStorage.read(key: 'neptun_session_owner') != _sessionOwner) return false;
       _instance._sessionCookie = await _secureStorage.read(key: 'neptun_session_cookie');
       _instance._refreshToken = await _secureStorage.read(key: 'neptun_refresh_token');
       _instance._accessToken = token;
@@ -432,7 +433,12 @@ class DataCache{
     await secureValues();
     _instance._accessToken = token; // Frissítjük a memóriában
     await _safeWriteSecure('neptun_jwt_token', token);
+    await _safeWriteSecure('neptun_session_owner', token == null ? null : _sessionOwner);
   }
+
+  /// Whose session this isolate is writing, from its own copy of the login: a
+  /// background task may still be on the account that was switched away from.
+  static String get _sessionOwner => '${_instance._instituteUrl}|${_instance._username}';
 
   static Future<String?> getAccessToken() async {
     await secureValues();
