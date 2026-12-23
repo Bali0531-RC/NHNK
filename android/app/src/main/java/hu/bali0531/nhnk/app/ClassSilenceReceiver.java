@@ -132,6 +132,9 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         prefs.edit().putString(KEY_MODE, mode).apply();
 
         if ("dnd".equals(mode)) {
+            // Already on DND by the user or a schedule: nothing to add, and
+            // PRIORITY could even be louder than what they chose.
+            if (hadOwnDnd(prefs)) return;
             if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm.isNotificationPolicyAccessGranted()) {
                 try {
                     nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
@@ -164,11 +167,17 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         String mode = prefs.getString(KEY_MODE, "vibrate");
 
-        if ("dnd".equals(mode)) {
+        boolean dnd = "dnd".equals(mode);
+        if (dnd) {
             restoreFilter(nm, prefs);
         }
 
-        if (audio != null && prefs.contains(KEY_PREV_RINGER)) {
+        // What was never changed is not put back: the user may have unmuted a
+        // silent phone, or their own DND may have ended during the class.
+        boolean untouched = dnd ? hadOwnDnd(prefs)
+                : prefs.getInt(KEY_PREV_RINGER, AudioManager.RINGER_MODE_NORMAL) == AudioManager.RINGER_MODE_SILENT;
+
+        if (!untouched && audio != null && prefs.contains(KEY_PREV_RINGER)) {
             int prevRinger = prefs.getInt(KEY_PREV_RINGER, AudioManager.RINGER_MODE_NORMAL);
             try {
                 // Changing interruption filter might be blocked without DND policy access when returning from silent.
@@ -182,8 +191,20 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
         prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_MANUAL).apply();
     }
 
+    /**
+     * Whether DND was already on before the class. Never from Android 15, where the
+     * call drives a rule of this app's own, independent of the user's.
+     */
+    private static boolean hadOwnDnd(SharedPreferences prefs) {
+        if (Build.VERSION.SDK_INT >= 35) return false;
+        int before = prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL);
+        return before != NotificationManager.INTERRUPTION_FILTER_ALL
+                && before != NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+    }
+
     private static void restoreFilter(NotificationManager nm, SharedPreferences prefs) {
-        if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !nm.isNotificationPolicyAccessGranted()) {
+        if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !nm.isNotificationPolicyAccessGranted()
+                || hadOwnDnd(prefs)) {
             return;
         }
         int filter = prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL);
