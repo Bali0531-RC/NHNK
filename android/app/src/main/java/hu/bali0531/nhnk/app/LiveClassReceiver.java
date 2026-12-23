@@ -16,6 +16,10 @@ public class LiveClassReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         String action = intent.getAction();
+        if (LiveClassManager.ACTION_DISMISSED.equals(action)) {
+            LiveClassManager.rememberDismissed(context, intent.getStringExtra(LiveClassManager.EXTRA_PHASE));
+            return;
+        }
         if (LiveClassManager.ACTION_REFRESH.equals(action)
                 || AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(action)
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)

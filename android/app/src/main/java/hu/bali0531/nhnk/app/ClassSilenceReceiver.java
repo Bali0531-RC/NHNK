@@ -141,7 +141,8 @@ public class ClassSilenceReceiver extends BroadcastReceiver {
             }
         }
 
-        if (audio != null) {
+        // A phone already on silent must not start vibrating for class.
+        if (audio != null && audio.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
             try {
                 audio.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
             } catch (SecurityException ignored) {

@@ -34,6 +34,8 @@ Future<void> onWidgetRefresh(Uri? uri) async {
   await installBundledIntermediateCerts();
   // Widget labels need the language; without it publishing fails silently.
   AppStrings.initialize();
+  // The engine is reused between refreshes and would otherwise keep old values.
+  await (await SharedPreferences.getInstance()).reload();
   await storage.DataCache.loadData();
   await BackgroundWorker.sync();
   await BackgroundWorker.refreshTimetable();

@@ -95,7 +95,7 @@ public class CalendarSyncManager {
         return ContentUris.parseId(inserted);
     }
 
-    public static Map<String, Integer> syncEvents(
+    public static synchronized Map<String, Integer> syncEvents(
             Context context,
             String displayName,
             long windowStartMs,
@@ -217,7 +217,7 @@ public class CalendarSyncManager {
         return stats;
     }
 
-    public static boolean clearCalendar(Context context) {
+    public static synchronized boolean clearCalendar(Context context) {
         if (!hasPermission(context)) return false;
         ContentResolver resolver = context.getContentResolver();
         Long calendarId = findCalendarId(resolver);

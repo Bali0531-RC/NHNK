@@ -43,6 +43,11 @@ public final class LiveClassManager {
     private static final int NOTIFICATION_ID = 73010;
     private static final int REQUEST_BOUNDARY = 73011;
     private static final int REQUEST_TICK = 73012;
+    private static final int REQUEST_DISMISS = 73013;
+    static final String ACTION_DISMISSED = "hu.bali0531.nhnk.app.LIVE_CLASS_DISMISSED";
+    static final String EXTRA_PHASE = "phase";
+    /** Native-only file: Dart never reads it. */
+    private static final String DISMISS_PREFS = "nhnk_live_class_state";
     private static final long MINUTE = 60_000L;
     private static final long TICK_MS = 15 * MINUTE;
     /** Not yet public in the API 36 SDK; the same key NotificationCompat writes. */
@@ -164,6 +169,11 @@ public final class LiveClassManager {
         scheduleAlarms(context, state, shown, now);
     }
 
+    static void rememberDismissed(Context context, String phase) {
+        context.getSharedPreferences(DISMISS_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(EXTRA_PHASE, phase).apply();
+    }
+
     public static void cancel(Context context) {
         cancelNotification(context);
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
@@ -279,6 +289,13 @@ public final class LiveClassManager {
         ensureChannel(context, nm, hu);
 
         boolean running = slot.start <= now;
+        // Swiped away (allowed from Android 14): stay away until the class starts,
+        // and after that until the next one.
+        String phase = slot.start + (running ? ":running" : ":before");
+        if (phase.equals(context.getSharedPreferences(DISMISS_PREFS, Context.MODE_PRIVATE)
+                .getString(EXTRA_PHASE, null))) {
+            return;
+        }
         // The live countdown is the chronometer; the text only carries times that never go stale.
         String when = running
                 ? (hu ? clock(slot.end) + "-ig" : "until " + clock(slot.end))
@@ -316,6 +333,12 @@ public final class LiveClassManager {
             b.setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, launch,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
+
+        Intent dismissed = new Intent(context, LiveClassReceiver.class)
+                .setAction(ACTION_DISMISSED)
+                .putExtra(EXTRA_PHASE, phase);
+        b.setDeleteIntent(PendingIntent.getBroadcast(context, REQUEST_DISMISS, dismissed,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         int total = (int) Math.max(1, (slot.end - slot.start) / MINUTE);
         int done = running ? (int) Math.min(total, Math.max(0, (now - slot.start) / MINUTE)) : 0;

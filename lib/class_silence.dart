@@ -47,7 +47,9 @@ class ClassSilence {
     for (final entry in entries) {
       if (entry.isTask || hiddenFn(entry)) continue;
       final endEpoch = endFn(entry);
-      if (endEpoch <= nowMs || endEpoch <= entry.startEpoch) continue;
+      // Ended classes take part in the merge: a running block has to keep its
+      // start, or the receiver takes it for a new one and silences again.
+      if (endEpoch <= entry.startEpoch) continue;
       if (entry.startEpoch > horizonMs) continue;
       raw.add(ClassSilenceWindow(entry.startEpoch, endEpoch));
     }
@@ -65,10 +67,9 @@ class ClassSilence {
       } else {
         merged.add(current);
       }
-      if (merged.length >= _maxWindows) break;
     }
 
-    return merged;
+    return merged.where((w) => w.endEpoch > nowMs).take(_maxWindows).toList();
   }
 
   static Future<bool> hasPolicyAccess() async {

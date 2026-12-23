@@ -220,19 +220,36 @@ public class MainActivity extends FlutterActivity {
                             List<Map<String, Object>> events = call.argument("events");
                             long startMs = startObj != null ? startObj.longValue() : 0L;
                             long endMs = endObj != null ? endObj.longValue() : 0L;
-                            Map<String, Integer> stats = CalendarSyncManager.syncEvents(
-                                    getApplicationContext(),
-                                    displayName != null ? displayName : "NHNK",
-                                    startMs,
-                                    endMs,
-                                    events
-                            );
-                            result.success(stats);
+                            // Off the UI thread: the provider is written one event at a time.
+                            Context app = getApplicationContext();
+                            new Thread(() -> {
+                                try {
+                                    Map<String, Integer> stats = CalendarSyncManager.syncEvents(
+                                            app,
+                                            displayName != null ? displayName : "NHNK",
+                                            startMs,
+                                            endMs,
+                                            events
+                                    );
+                                    runOnUiThread(() -> result.success(stats));
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> result.error("calendar", e.getMessage(), null));
+                                }
+                            }).start();
                             break;
                         }
-                        case "clearCalendar":
-                            result.success(CalendarSyncManager.clearCalendar(getApplicationContext()));
+                        case "clearCalendar": {
+                            Context app = getApplicationContext();
+                            new Thread(() -> {
+                                try {
+                                    Object cleared = CalendarSyncManager.clearCalendar(app);
+                                    runOnUiThread(() -> result.success(cleared));
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> result.error("calendar", e.getMessage(), null));
+                                }
+                            }).start();
                             break;
+                        }
                         default:
                             result.notImplemented();
                     }
