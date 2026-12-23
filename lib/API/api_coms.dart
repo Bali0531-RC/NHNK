@@ -445,6 +445,9 @@ Future<http.Response?> _tryGet(Uri url) async {
 
           bool refreshSuccess = false;
           if (storage.DataCache.getIsModernApi()) {
+            // Renewing with a token the background task has already replaced
+            // would fail and end in a full login.
+            await storage.DataCache.adoptStoredSession();
             refreshSuccess = await tryTokenRefresh();
           }
 

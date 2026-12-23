@@ -245,6 +245,24 @@ class DataCache{
     return values;
   }
 
+  /// The background isolate renews the session on its own and writes it to secure
+  /// storage, which this isolate read only once. True when a newer session was
+  /// found there and taken over.
+  static Future<bool> adoptStoredSession() async{
+    try{
+      await secureValues();
+      final token = await _secureStorage.read(key: 'neptun_jwt_token');
+      if(token == null || token.isEmpty || token == _instance._accessToken) return false;
+      _instance._sessionCookie = await _secureStorage.read(key: 'neptun_session_cookie');
+      _instance._refreshToken = await _secureStorage.read(key: 'neptun_refresh_token');
+      _instance._accessToken = token;
+      return true;
+    }
+    catch(_){
+      return false;
+    }
+  }
+
   static const MethodChannel _legacySecureChannel =
       MethodChannel('hu.bali0531.nhnk/biometrics');
 
