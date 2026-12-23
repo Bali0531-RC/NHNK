@@ -66,11 +66,15 @@ void main() {
         'Offered grade: 4 – Diszkrét matematika (accept by Jan 10)');
   });
 
-  test('first run seeds silently, later runs report only new ids', () {
-    final a = OfferedGrades.parse([{'id': 1, 'grade': 4}]);
-    final b = OfferedGrades.parse([{'id': 1, 'grade': 4}, {'id': 2, 'grade': 5}]);
+  test('first run seeds silently, later runs report only new grades, not new ids', () {
+    final a = OfferedGrades.parse([{'id': 1, 'subjectCode': 'A', 'grade': 4}]);
+    // The next sign-in: the same offer under another id, and one more.
+    final b = OfferedGrades.parse([
+      {'id': 7, 'subjectCode': 'A', 'grade': 4},
+      {'id': 8, 'subjectCode': 'B', 'grade': 5},
+    ]);
     expect(OfferedGrades.findNew(null, b), isEmpty);
-    expect(OfferedGrades.findNew(a.map((e) => e.id).toSet(), b).single.id, '2');
+    expect(OfferedGrades.findNew(a.map(OfferedGrades.seenKey).toSet(), b).single.subjectCode, 'B');
   });
 
   test('json round trip for the cache', () {

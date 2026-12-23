@@ -14,8 +14,10 @@ import 'storage.dart' as storage;
 class GradeAlerts{
   static Future<void> _notificationQueue = Future<void>.value();
 
-  /// The modern API reports every subject with id 0, so the name has to be part of the key.
-  static String _identity(api.Subject subject) => '${subject.id}|${subject.name}';
+  /// The modern API reports every subject with id 0. The code, not the name, which
+  /// follows the language of the session that fetched it.
+  static String _identity(api.Subject subject) =>
+      '${subject.id}|${subject.code.isEmpty ? subject.name.trim() : subject.code}';
 
   static String _ledgerKey(){
     final account = '${storage.DataCache.getInstituteUrl()}|${storage.DataCache.getUsername()}';

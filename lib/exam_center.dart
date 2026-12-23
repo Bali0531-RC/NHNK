@@ -119,6 +119,11 @@ class OfferedExam {
 
   /// Neptun's own payload and the cache share this parser, so `registered` is kept
   /// as an explicit field in the cached form.
+  /// Identifies a date across sign-ins, unlike [examId].
+  String get watchKey => from == null
+      ? examId
+      : '${from!.millisecondsSinceEpoch}|$courseCode|$type';
+
   factory OfferedExam.fromJson(Map<String, dynamic> json) => OfferedExam(
         examId: _str(json['examId']),
         courseExamId: _str(json['courseExamId']),
@@ -165,8 +170,8 @@ class ExamSubject {
     required this.exams,
   });
 
-  /// Stable key for watches: the GUID when present, the code otherwise.
-  String get key => subjectId.isNotEmpty ? subjectId : subjectCode;
+  /// Stable key for watches. Neptun's GUIDs change with every sign-in, so the code.
+  String get key => subjectCode.isNotEmpty ? subjectCode : subjectId;
 
   factory ExamSubject.fromJson(Map<String, dynamic> json) {
     final exams = _maps(json['examList'])
@@ -693,7 +698,7 @@ class ExamWatch {
     this.knownExamIds = const [],
   });
 
-  String get id => kind == ExamWatchKind.seat ? 'seat|$examId' : 'new|$subjectKey';
+  String get id => kind == ExamWatchKind.seat ? 'seat|$subjectKey|$examId' : 'new|$subjectKey';
 
   ExamWatch copyWith({bool? lastFull, List<String>? knownExamIds}) => ExamWatch(
         kind: kind,
@@ -757,7 +762,12 @@ class ExamWatches {
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
-      return _maps(decoded).map(ExamWatch.fromJson).toList();
+      // Watches saved under a Neptun GUID can never match again.
+      final guid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-', caseSensitive: false);
+      return _maps(decoded)
+          .map(ExamWatch.fromJson)
+          .where((w) => !guid.hasMatch(w.subjectKey) && !guid.hasMatch(w.examId))
+          .toList();
     } catch (_) {
       return [];
     }
@@ -792,7 +802,7 @@ class ExamWatches {
         termId: termId,
         subjectKey: subject.key,
         subjectName: subject.subjectName,
-        examId: exam.examId,
+        examId: exam.watchKey,
         examFrom: exam.from,
         lastFull: exam.isFull,
       );
@@ -802,7 +812,7 @@ class ExamWatches {
         termId: termId,
         subjectKey: subject.key,
         subjectName: subject.subjectName,
-        knownExamIds: subject.exams.map((e) => e.examId).where((id) => id.isNotEmpty).toList(),
+        knownExamIds: subject.exams.map((e) => e.watchKey).where((id) => id.isNotEmpty).toList(),
       );
 
   /// Compares [watches] against a fresh offered list and returns the updated
@@ -820,17 +830,14 @@ class ExamWatches {
     final byExam = <String, OfferedExam>{
       for (final s in subjects)
         for (final e in s.exams)
-          if (e.examId.isNotEmpty) e.examId: e,
+          if (e.watchKey.isNotEmpty) '${s.key}|${e.watchKey}': e,
     };
 
     for (final watch in watches) {
       if (watch.kind == ExamWatchKind.seat) {
         if (watch.examFrom != null && watch.examFrom!.isBefore(now)) continue;
-        if (watch.termId != termId) {
-          updated.add(watch);
-          continue;
-        }
-        final exam = byExam[watch.examId];
+        // Not by term: its id changes with every sign-in, and code and time are enough.
+        final exam = byExam['${watch.subjectKey}|${watch.examId}'];
         if (exam == null) {
           // Missing from one answer is not proof it was cancelled; keep it until its date.
           updated.add(watch);
@@ -842,24 +849,24 @@ class ExamWatches {
         }
         updated.add(watch.copyWith(lastFull: exam.isFull));
       } else {
-        if (watch.termId != termId) {
-          updated.add(watch);
-          continue;
-        }
         final subject = bySubject[watch.subjectKey];
-        if (subject == null) {
+        // Another term's list shares no date with the known ones: not news.
+        if (subject == null ||
+            (watch.termId != termId &&
+                watch.knownExamIds.isNotEmpty &&
+                !subject.exams.any((e) => watch.knownExamIds.contains(e.watchKey)))) {
           updated.add(watch);
           continue;
         }
         final known = watch.knownExamIds.toSet();
         final fresh = subject.exams
-            .where((e) => e.examId.isNotEmpty && !known.contains(e.examId) && !e.isPast(now))
+            .where((e) => e.watchKey.isNotEmpty && !known.contains(e.watchKey) && !e.isPast(now))
             .toList();
         if (fresh.isNotEmpty) {
           events.add(ExamWatchEvent(watch, fresh.first, count: fresh.length));
         }
         updated.add(watch.copyWith(
-          knownExamIds: {...known, ...subject.exams.map((e) => e.examId).where((id) => id.isNotEmpty)}.toList(),
+          knownExamIds: {...known, ...subject.exams.map((e) => e.watchKey).where((id) => id.isNotEmpty)}.toList(),
         ));
       }
     }

@@ -91,6 +91,19 @@ Future<http.Response?> _tryGet(Uri url) async {
     }
   }
 
+  /// Names the current sign-in, "" when unknown. Neptun's GUIDs are only good
+  /// within one, and it survives token renewal.
+  Future<String> sessionStamp() async{
+    try{
+      final token = await storage.DataCache.getAccessToken() ?? '';
+      final payload = token.split('.')[1];
+      final claims = conv.jsonDecode(conv.utf8.decode(conv.base64Url.decode(conv.base64Url.normalize(payload))));
+      return (claims['SessionId'] ?? '').toString();
+    } catch(_){
+      return '';
+    }
+  }
+
   /// Some institutes run several interchangeable Neptun nodes -- Pannon answers on
   /// neptun-ws01 and neptun-ws03, and a dead node tends to hang rather than refuse,
   /// so a stalled request is the signal to move to another host.
@@ -3337,7 +3350,7 @@ class MailRequest{
     /// Cached subjects from before the ids were stored carry none, so they are looked
     /// up again by name, newest term first.
     static Future<Subject> withIds(Subject subject) async{
-      if(subject.subjectId != null && subject.termId != null) return subject;
+      // Saved ids are not reused: they end with the sign-in that issued them.
       if(!storage.DataCache.getIsModernApi() || (storage.DataCache.getIsDemoAccount() ?? false)) return subject;
       final terms = await _getJson('TakenSubjects/Terms');
       final list = NeptunTermOrder.sortOldestFirst((terms?['data'] as List?) ?? const []);
@@ -3346,7 +3359,10 @@ class MailRequest{
         final termId = term['value'].toString();
         final taken = await _getJson('TakenSubjects?request.termId=$termId&sortAndPage.firstRow=0&sortAndPage.lastRow=50');
         for(final item in (taken?['data'] as List?) ?? const []){
-          if(_normalise((item['subjectName'] ?? '').toString()) == wanted){
+          final code = (item['subjectCode'] ?? '').toString();
+          if(subject.code.isNotEmpty
+              ? code == subject.code
+              : _normalise((item['subjectName'] ?? '').toString()) == wanted){
             subject.subjectId = item['subjectId']?.toString();
             subject.termId = termId;
             subject.requirementType = (item['requirementType'] ?? '').toString();

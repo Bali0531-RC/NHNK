@@ -48,7 +48,9 @@ class OfferedGrades {
   static const String path =
       'OfferedGrades/GetOfferedGrades?sortAndPage.firstRow=0&sortAndPage.lastRow=50';
   static const String _cacheKey = 'OfferedGrades_cache';
-  static const String _seenKey = 'OfferedGrades_seen';
+  /// v2: the first version stored Neptun ids, which change with every sign-in. Under
+  /// a new key the first run records what is there without announcing it again.
+  static const String _seenKey = 'OfferedGrades_seen_v2';
 
   static const _nameKeys = ['subjectName', 'title', 'name'];
   static const _codeKeys = ['subjectCode', 'code'];
@@ -208,9 +210,12 @@ class OfferedGrades {
 
   /// Items not yet announced. `seen == null` means the first run: nothing is
   /// reported so enabling the feature cannot flood the user.
+  static String seenKey(OfferedGrade g) =>
+      '${g.subjectCode.isEmpty ? g.subjectName.trim() : g.subjectCode}|${g.grade}';
+
   static List<OfferedGrade> findNew(Set<String>? seen, List<OfferedGrade> fresh) {
     if (seen == null) return const [];
-    return fresh.where((g) => !seen.contains(g.id)).toList();
+    return fresh.where((g) => !seen.contains(seenKey(g))).toList();
   }
 
   /// Called from the periodic background job.
@@ -232,7 +237,7 @@ class OfferedGrades {
       );
     }
     await prefs.setStringList(
-        _seenKey, {...?stored, ...fresh.map((e) => e.id)}.toList());
+        _seenKey, {...?stored, ...fresh.map(seenKey)}.toList());
   }
 
   /// Turning the alerts back on re-seeds silently on the next run.

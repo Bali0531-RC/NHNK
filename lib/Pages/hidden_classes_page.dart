@@ -5,6 +5,7 @@ import '../colors.dart';
 import '../haptics.dart';
 import '../hidden_classes.dart';
 import '../language.dart';
+import '../subject_match.dart';
 import '../storage.dart' as storage;
 
 /// Lists what the user hid and lets them bring it back.
@@ -18,6 +19,7 @@ class HiddenClassesPage extends StatefulWidget {
 class _HiddenClassesPageState extends State<HiddenClassesPage> {
   List<String> _hidden = [];
   List<String> _completedToHide = [];
+  List<api.Subject> _completedSubjects = [];
   bool _loading = true;
 
   String _t(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu' ? hu : en;
@@ -31,6 +33,7 @@ class _HiddenClassesPageState extends State<HiddenClassesPage> {
   Future<void> _load() async {
     await HiddenClasses.load();
     final completed = <String>[];
+    final subjects = <api.Subject>[];
     final len = await storage.getInt('CachedMarkbookLength') ?? 0;
     for (var i = 0; i < len; i++) {
       final raw = await storage.getString('CachedMarkbook_$i');
@@ -38,12 +41,14 @@ class _HiddenClassesPageState extends State<HiddenClassesPage> {
       final subject = api.Subject(false, 0, 'NULL', 0, 0, 0).fillWithExisting(raw);
       if (subject.name != 'ERROR' && subject.completed && !HiddenClasses.isTitleHidden(subject.name)) {
         completed.add(subject.name);
+        subjects.add(subject);
       }
     }
     if (!mounted) return;
     setState(() {
       _hidden = HiddenClasses.titles;
       _completedToHide = completed;
+      _completedSubjects = subjects;
       _loading = false;
     });
   }
@@ -110,8 +115,14 @@ class _HiddenClassesPageState extends State<HiddenClassesPage> {
                         'Hide their classes (${_completedToHide.length})')),
                     onPressed: () async {
                       AppHaptics.lightImpact();
+                      // The timetable may name them in another language.
+                      final subjects = _completedSubjects;
                       await HiddenClasses.hide(_completedToHide);
                       await _load();
+                      final titles = await SubjectSlots.timetableTitles(subjects);
+                      if (titles.isEmpty) return;
+                      await HiddenClasses.hide(titles);
+                      if (mounted) await _load();
                     },
                   ),
                 ],

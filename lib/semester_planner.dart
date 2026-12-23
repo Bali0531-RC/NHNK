@@ -262,6 +262,26 @@ class PlannerCourse {
     this.slots = const [],
   });
 
+  PlannerCourse withId(String newId) => PlannerCourse(
+        id: newId,
+        code: code,
+        type: type,
+        subjectId: subjectId,
+        tutor: tutor,
+        language: language,
+        maxLimit: maxLimit,
+        registered: registered,
+        waiting: waiting,
+        isFullFlag: isFullFlag,
+        isOnline: isOnline,
+        slots: slots,
+      );
+
+  /// Pins and exclusions are stored by id, and Neptun's change with every sign-in.
+  static List<PlannerCourse> keyedByCode(String subjectCode, List<PlannerCourse> courses) => [
+        for (final c in courses) c.code.isEmpty ? c : c.withId('$subjectCode/${c.code}'),
+      ];
+
   /// An exam-only course has no classes and never goes into a timetable.
   bool get isExamOnly {
     final t = type.toLowerCase();
@@ -1080,7 +1100,10 @@ class SemesterPlannerRepository {
       }
     }
 
-    if (!force) {
+    // The cached rows carry ids that only work in the sign-in that fetched them.
+    final session = await api.sessionStamp();
+    final sessionKey = '${_subjectsKey(termId)}_session';
+    if (!force && (prefs.getString(sessionKey) ?? '') == session) {
       final c = cached();
       if (c.isNotEmpty) return PlannerLoad(c, fromCache: true);
     }
@@ -1099,6 +1122,7 @@ class SemesterPlannerRepository {
     if (SubjectGraphRepository.dataGeneration != generation) return const PlannerLoad([]);
     if (fresh.isNotEmpty) {
       await prefs.setString(_subjectsKey(termId), jsonEncode(fresh.map((s) => s.toJson()).toList()));
+      await prefs.setString(sessionKey, session);
       return PlannerLoad(fresh);
     }
     return PlannerLoad(cached(), fromCache: true);
@@ -1112,7 +1136,9 @@ class SemesterPlannerRepository {
       if (decoded is! Map) return {};
       return {
         for (final e in decoded.entries)
-          if (e.value is List) e.key.toString(): PlannerCourse.parseList(e.value),
+          if (e.value is List)
+            e.key.toString():
+                PlannerCourse.keyedByCode(e.key.toString(), PlannerCourse.parseList(e.value)),
       };
     } catch (_) {
       return {};
@@ -1149,7 +1175,7 @@ class SemesterPlannerRepository {
       await Future.wait(chunk.map((s) async {
         final payload = await _safe(getData, s.coursesPath);
         if (payload != null) {
-          cache[s.code] = PlannerCourse.parseList(payload);
+          cache[s.code] = PlannerCourse.keyedByCode(s.code, PlannerCourse.parseList(payload));
           onFetched?.call(s.code);
         }
         done++;

@@ -105,6 +105,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   /// What the timetable calls this subject: hidden classes and end times are
   /// stored under that, not under the translated name.
   late String _title = widget.subject.name;
+  bool _onlyAllKinds = false;
 
   Future<void> _findTimetableName() async {
     try {
@@ -124,6 +125,10 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
       for (final e in all) {
         if (SubjectSlots.holds(slots, e)) {
           _title = e.title;
+          // Calendar-file entries do not say lecture or practice, so a time set
+          // for one of those would never apply.
+          _onlyAllKinds = (e.classInstanceId ?? '').isEmpty &&
+              ClassEndOverrides.classify(e.title) == CourseKind.all;
           return;
         }
       }
@@ -353,6 +358,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
             runSpacing: 6,
             children: [
               for (final (kind, label) in kinds)
+                if (!_onlyAllKinds || kind == CourseKind.all)
                 ChoiceChip(
                   label: Text(label),
                   selected: _selectedCourseKind == kind,
