@@ -97,7 +97,8 @@ class _UpcomingPageState extends State<UpcomingPage> {
 
     final periods = await api.PeriodsRequest.getPeriods() ?? [];
     for (final p in periods) {
-      final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch);
+      // endEpoch is the midnight after the last day; it closes at 23:59 of it.
+      final end = DateTime.fromMillisecondsSinceEpoch(p.endEpoch - 1);
       final start = DateTime.fromMillisecondsSinceEpoch(p.startEpoch);
       if (end.isBefore(now)) continue;
       // An open period matters for when it closes; one not yet open, for when it opens.
