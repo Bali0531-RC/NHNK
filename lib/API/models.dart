@@ -57,7 +57,8 @@ String _demoText(String hu, String en) => AppStrings.getCurrentLangCode() == 'hu
     Map<int, int> get gradeDistribution{
       final out = <int, int>{for(var i = 1; i <= 5; i++) i: 0};
       for(final s in subjects){
-        if(s.completed && s.grade >= 1 && s.grade <= 5){
+        // A failed subject is not "completed", but its 1 belongs in the chart.
+        if((s.completed || s.grade == 1) && s.grade >= 1 && s.grade <= 5){
           out[s.grade] = out[s.grade]! + 1;
         }
       }
