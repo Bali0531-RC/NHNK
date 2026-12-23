@@ -1,4 +1,5 @@
 import 'package:nhnk/platform_support.dart';
+import '../Misc/whats_new_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -65,7 +66,7 @@ class _SplitterState extends State<Splitter>{
       Future.delayed(Duration.zero,()async{
         await api.Coloring.getAllThemes();
       });
-    }).then((value) {
+    }).then((value) async {
       if (!mounted) return;
       FlutterNativeSplash.remove();
       // The web build exists only to let people try the app from the site. A real
@@ -118,6 +119,10 @@ class _SplitterState extends State<Splitter>{
       // Terms are the first step of onboarding rather than a wall in front of it.
       // Existing users who already accepted are not re-prompted.
       if (!DataCache.getHasAcceptedTerms()) {
+        try {
+          await WhatsNewService.recordFreshInstall();
+        } catch (_) {}
+        if (!context.mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (context) => const onboarding.OnboardingTermsPage()),
           (route) => false,

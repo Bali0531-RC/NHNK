@@ -194,6 +194,13 @@ class WhatsNewService {
     return (await getInt('UpdateCacheTime')) != null || (await getInt('ObsoleteAppVerUpdateCacheTime')) != null;
   }
 
+  /// Called before onboarding, whose update check leaves the markers above and
+  /// would make a fresh install look like an update.
+  static Future<void> recordFreshInstall() async {
+    if (await hadPriorData()) return;
+    await saveString(_lastSeenKey, releaseVersionOf((await PackageInfo.fromPlatform()).version));
+  }
+
   /// Call once per launch from the main page. Shows the notes the first time a
   /// new version starts, never on a fresh install, and stays quiet whenever the
   /// notes cannot be loaded.
