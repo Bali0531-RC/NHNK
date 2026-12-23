@@ -92,14 +92,14 @@ class AppDrawer extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 15),
-                    // The demo account has no institute to name.
-                    if (loggedInURL.isNotEmpty) EmojiRichText(
+                    EmojiRichText(
                       text: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topmenu_Greet, [loggedInUsername]),
                       defaultStyle: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18),
                       emojiStyle: TextStyle(color: theme.textColor, fontSize: 20, fontFamily: "Noto Color Emoji"),
                     ),
                     const SizedBox(height: 5),
-                    EmojiRichText(
+                    // The demo account has no institute to name.
+                    if (loggedInURL.isNotEmpty) EmojiRichText(
                       text: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topmenu_LoginPlace, [loggedInURL]),
                       defaultStyle: TextStyle(color: theme.textColor.withValues(alpha: 0.7), fontSize: 13),
                       emojiStyle: TextStyle(color: theme.textColor.withValues(alpha: 0.7), fontSize: 13, fontFamily: "Noto Color Emoji"),
