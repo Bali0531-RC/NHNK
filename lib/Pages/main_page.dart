@@ -781,12 +781,19 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
     final upcoming = await api.CalendarRequest.fetchUpcoming(onIncomplete: () => failed = true);
     // Rescheduling starts by cancelling; with a week missing that would drop
     // reminders which are already set.
-    if(failed) return;
-
-    _examNotificationList
-      ..clear()
-      ..addAll(upcoming.where((e) => e.isExam));
-    _setupExamNotifications(_examNotificationList);
+    // Switched off while the weeks were loading.
+    if(!(storage.DataCache.getNeedExamNotifications() ?? false)) return;
+    // With a week missing, keep to what an earlier load found (it may have been
+    // cancelled by switching the reminders off and on again).
+    if(!failed){
+      _examNotificationList
+        ..clear()
+        ..addAll(upcoming.where((e) => e.isExam));
+    }
+    else if(_examNotificationList.isEmpty){
+      return;
+    }
+    await _setupExamNotifications(_examNotificationList);
   }
   
   Future<void> _setupExamNotifications(List<api.CalendarEntry> items)async{

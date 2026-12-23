@@ -1411,7 +1411,7 @@ class CalendarRequest {
       if (resp.statusCode != 200) {
         // A regenerated link invalidates the old one; drop it so the next call re-fetches.
         // An outage says nothing about the link, and a new one needs a live session.
-        if (const [401, 403, 404, 410].contains(resp.statusCode)) {
+        if (resp.statusCode >= 400 && resp.statusCode < 500 && resp.statusCode != 408 && resp.statusCode != 429) {
           await storage.DataCache.setIcsExportUrl(null);
         }
         return null;
