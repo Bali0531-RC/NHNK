@@ -60,11 +60,9 @@ class AppDrawer extends StatelessWidget {
         color: glass ? theme.rootBackground : Colors.transparent,
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(AppRadius.large)),
         child: SafeArea( // this solves navbar overlap!
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // --- header (welcome) ---
-            InkWell(
+        child: _DrawerBody(
+          // --- header (welcome) ---
+          header: InkWell(
               onTap: () {
                 AppHaptics.lightImpact();
                 Navigator.pop(context);
@@ -113,12 +111,8 @@ class AppDrawer extends StatelessWidget {
                 ),
               ),
             ),
-
-            // --- menus ---
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
+          // --- menus ---
+          menu: [
                   const _TrainingSwitcherTile(),
                   ListTile(
                     leading: Icon(Icons.person_rounded, color: theme.textColor),
@@ -328,9 +322,7 @@ class AppDrawer extends StatelessWidget {
                     },
                   ),
                 ],
-              ),
-            ),
-
+          footer: [
             // --- bottom (accounts, logout) ---
             Divider(color: theme.textColor.withValues(alpha: 0.1)),
             if (AccountStore.isSupported)
@@ -615,5 +607,39 @@ class _TrainingSwitcherSheetState extends State<TrainingSwitcherSheet> {
         ),
       ),
     );
+  }
+}
+
+/// Header and account actions stay put around the scrolling menu. On a short
+/// screen, or with large text, that would leave a strip of two or three entries,
+/// so there everything scrolls together.
+class _DrawerBody extends StatelessWidget {
+  final Widget header;
+  final List<Widget> menu;
+  final List<Widget> footer;
+
+  const _DrawerBody({required this.header, required this.menu, required this.footer});
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxHeight < 700 * textScale) {
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 8),
+          children: [header, const SizedBox(height: 8), ...menu, ...footer],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(
+            child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: menu),
+          ),
+          ...footer,
+        ],
+      );
+    });
   }
 }
