@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nhnk/home_widgets.dart';
 import '../timetable_sync.dart';
 import 'package:nhnk/platform_support.dart';
@@ -418,6 +419,16 @@ Future<http.Response?> _tryGet(Uri url) async {
           }
         }
 
+        // The account can be switched by the other isolate while this one renews;
+        // its tokens must not be overwritten with the previous account's.
+        final prefs = await SharedPreferences.getInstance();
+        Future<bool> stillSignedIn() async {
+          await prefs.reload();
+          final stored = prefs.getString('Username');
+          return stored == null || stored == storage.DataCache.getUsername();
+        }
+        if (!await stillSignedIn()) return false;
+
         final refreshUrl = Uri.parse("$baseUrl/api/Account/GetNewTokens");
         final response = await postRequestRaw(refreshUrl, "{}", bearerToken: accessToken, cookie: cookieHeader);
 
@@ -425,7 +436,7 @@ Future<http.Response?> _tryGet(Uri url) async {
           final bodyJson = conv.jsonDecode(response.body);
           // The token sits at the root here, unlike Account/Authenticate which nests it under "data".
           final newAccessToken = bodyJson["accessToken"] ?? bodyJson["data"]?["accessToken"];
-          if (newAccessToken != null) {
+          if (newAccessToken != null && await stillSignedIn()) {
             await storage.DataCache.setAccessToken(newAccessToken);
             CalendarRequest.invalidateTrainingId();
 

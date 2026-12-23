@@ -325,6 +325,28 @@ void main() {
   });
 
   group('loading', () {
+    test('an empty next term gives way to the one with exams', () async {
+      ExamCenterApi.getData = (path) async {
+        if (path.startsWith('Exam/GetTerms')) {
+          return [
+            {'value': 'next', 'text': '2026/27/2'},
+            {'value': 'now', 'text': '2026/27/1'},
+          ];
+        }
+        if (path.startsWith('ExamRegistration/GetExamsList') && path.contains('termId=now')) {
+          return [
+            offeredSubject('b9f1', 'A programozás alapjai', [
+              offeredExam(examId: 'x1', from: '2026-12-21T10:00:00', to: '2026-12-21T12:00:00'),
+            ]),
+          ];
+        }
+        return path.startsWith('ExamOverview') ? null : [];
+      };
+
+      expect((await ExamCenterApi.load())!.termId, 'now');
+      expect((await ExamCenterApi.load(termId: 'next'))!.termId, 'next');
+    });
+
     test('pages through 100-row answers, caches, and falls back offline', () async {
       final calls = <String>[];
       ExamCenterApi.getData = (path) async {

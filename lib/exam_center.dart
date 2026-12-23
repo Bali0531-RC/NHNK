@@ -532,17 +532,31 @@ class ExamCenterApi {
     final cached = await readCache();
     try {
       final terms = ExamCenterParser.terms(await getData('Exam/GetTerms'));
-      final term = (termId != null ? terms.where((t) => t.id == termId).firstOrNull : null) ??
-          ExamCenterParser.newestTerm(terms);
+      final chosen = termId != null ? terms.where((t) => t.id == termId).firstOrNull : null;
+      var term = chosen ?? ExamCenterParser.newestTerm(terms);
       if (term == null) return cached;
 
-      final results = await Future.wait<dynamic>([
+      var results = await Future.wait<dynamic>([
         fetchOffered(term.id),
         fetchRegistered(term.id),
         getData('ExamOverview/GetAvailableExamsCount').catchError((_) => null),
       ]);
       var offered = results[0] as List<ExamSubject>?;
       var registered = results[1] as List<RegisteredExam>?;
+      // Next term can be listed while this one's exam period is still running.
+      if (chosen == null && (offered?.isEmpty ?? false) && (registered?.isEmpty ?? false)) {
+        final previous = ExamCenterParser.newestTerm(
+            [for (final t in terms) if (t.id != term!.id) t]);
+        if (previous != null) {
+          final olderOffered = await fetchOffered(previous.id);
+          final olderRegistered = await fetchRegistered(previous.id);
+          if ((olderOffered?.isNotEmpty ?? false) || (olderRegistered?.isNotEmpty ?? false)) {
+            term = previous;
+            offered = olderOffered;
+            registered = olderRegistered;
+          }
+        }
+      }
       if (offered == null && registered == null) return cached;
 
       // One failed request must not read as "nothing registered", and must not
