@@ -983,7 +983,13 @@ class SubjectGraphRepository {
                 ? SubjectStatus.completed
                 : (existing.baseStatus == SubjectStatus.completed
                     ? SubjectStatus.completed
-                    : taken.baseStatus);
+                    // Once next term is listed this one is no longer "latest",
+                    // which must not undo what the curriculum says is in progress.
+                    : (existing.baseStatus == SubjectStatus.enrolled &&
+                            taken.baseStatus == SubjectStatus.available &&
+                            taken.grade != 1
+                        ? SubjectStatus.enrolled
+                        : taken.baseStatus));
             byCode[taken.code] = existing.copyWith(
               baseStatus: upgradedStatus,
               grade: taken.grade > 0 ? taken.grade : existing.grade,
