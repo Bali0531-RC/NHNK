@@ -93,6 +93,7 @@ Future<http.Response?> _tryGet(Uri url) async {
   /// so a stalled request is the signal to move to another host.
   class InstituteFailover{
     static bool _switching = false;
+    static Future<bool>? _inFlight;
 
     static String? originOf(String? url){
       if(url == null || url.isEmpty) return null;
@@ -161,9 +162,20 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     /// Tokens and cookies are issued per host, so the saved credentials have to be
     /// replayed against the new one before anything else will work.
-    static Future<bool> trySwitch() async{
-      // Also stops the login inside a switch from recursing back into here.
-      if(_switching) return false;
+    static Future<bool> trySwitch(){
+      // The login inside a switch reaches back here and must not wait for itself.
+      if(Zone.current[#nhnkFailover] == true) return Future.value(false);
+      // Requests that fail together share one switch; separate ones would each log
+      // in, and a loser would restore the old session over the winner's.
+      if(_inFlight != null) return _inFlight!;
+      _switching = true;
+      return _inFlight = runZoned(_switch, zoneValues: {#nhnkFailover: true}).whenComplete((){
+        _inFlight = null;
+        _switching = false;
+      });
+    }
+
+    static Future<bool> _switch() async{
 
       final current = storage.DataCache.getInstituteUrl();
       final username = storage.DataCache.getUsername();
@@ -188,7 +200,6 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
       if(pool.isEmpty) return false;
 
-      _switching = true;
       try{
         for(final candidate in pool){
           final candidateOrigin = originOf(candidate);
@@ -231,9 +242,6 @@ Future<http.Response?> _tryGet(Uri url) async {
       }
       catch(e){
         debug.log('Endpoint switch failed: $e');
-      }
-      finally{
-        _switching = false;
       }
       return false;
     }
