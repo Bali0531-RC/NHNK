@@ -2010,7 +2010,7 @@ class MarkbookRequest{
           final t = slice[i];
           final termId = termIdAt(t);
           final termName = termNameAt(t);
-          var subjects = fetched[i];
+          var subjects = fetched[i].subjects;
           if(subjects.isEmpty){
             final fallbackTerm = await _readCachedTerm(termId);
             if(fallbackTerm != null && fallbackTerm.subjects.isNotEmpty){
@@ -2022,7 +2022,7 @@ class MarkbookRequest{
           }
           final result = SemesterResult(termId, termName, subjects);
           results[t] = result;
-          if(subjects.isNotEmpty) await _writeCachedTerm(result);
+          if(subjects.isNotEmpty && fetched[i].complete) await _writeCachedTerm(result);
         }
       }
 
@@ -2084,32 +2084,71 @@ class MarkbookRequest{
     return [];
   }
 
-  static Future<List<Subject>> _fetchTermSubjects(String baseUrl, String termId) async{
+  /// [complete] is false when some subject's detail request failed and an older
+  /// (or ungraded) stand-in took its place; such a list must not be cached as fresh.
+  static Future<({List<Subject> subjects, bool complete})> _fetchTermSubjects(String baseUrl, String termId) async{
     final token = await storage.DataCache.getAccessToken() ?? '';
     final subjectsUrl = Uri.parse("$baseUrl/api/TakenSubjects?request.termId=$termId&sortAndPage.firstRow=0&sortAndPage.lastRow=50");
     final subjectsResponse = await _APIRequest.getRequest(subjectsUrl, bearerToken: token);
     final subjectsDecoded = conv.json.decode(subjectsResponse);
-    if(subjectsDecoded['data'] == null) return [];
+    if(subjectsDecoded['data'] == null) return (subjects: <Subject>[], complete: true);
 
-    final entries = (subjectsDecoded['data'] as List<dynamic>);
+    return _fetchSubjects(baseUrl, token, termId, subjectsDecoded['data'] as List<dynamic>);
+  }
+
+  static Future<({List<Subject> subjects, bool complete})> _fetchSubjects(
+      String baseUrl, String token, String termId, List<dynamic> entries) async{
     final out = <Subject>[];
+    var complete = true;
+    Map<String, Subject>? previous;
 
+    // Fetched in small batches: firing every subject at once gets throttled by Neptun.
     const int batchSize = 6;
     for(int i = 0; i < entries.length; i += batchSize){
       final activeToken = await storage.DataCache.getAccessToken() ?? token;
-      final batch = entries.skip(i).take(batchSize).map((item){
-        return _fetchSubjectGrade(
-          baseUrl, activeToken, item['subjectId'], termId,
-          item['subjectName'] ?? 'Ismeretlen', item['subjectCredit'] ?? 0,
-          requirementType: (item['requirementType'] ?? '').toString(),
-          code: (item['subjectCode'] ?? '').toString(),
-        );
-      }).toList();
-      for(var res in await Future.wait(batch)){
-        if(res != null) out.add(res);
+      final slice = entries.skip(i).take(batchSize).toList();
+      final results = await Future.wait([
+        for(final item in slice)
+          _fetchSubjectGrade(
+            baseUrl, activeToken, item['subjectId'], termId,
+            item['subjectName'] ?? 'Ismeretlen', item['subjectCredit'] ?? 0,
+            requirementType: (item['requirementType'] ?? '').toString(),
+            code: (item['subjectCode'] ?? '').toString(),
+          ),
+      ]);
+      for(int j = 0; j < slice.length; j++){
+        var subject = results[j];
+        if(subject == null){
+          // Dropping the row would shrink the list and skew every average.
+          complete = false;
+          previous ??= await _previousSubjects(termId);
+          final item = slice[j];
+          subject = previous[item['subjectId']] ??
+              Subject(false, item['subjectCredit'] ?? 0, item['subjectName'] ?? 'Ismeretlen', 0, 0, 0,
+                  subjectId: item['subjectId'], termId: termId,
+                  requirementType: (item['requirementType'] ?? '').toString(),
+                  code: (item['subjectCode'] ?? '').toString());
+        }
+        out.add(subject);
       }
     }
-    return out;
+    return (subjects: out, complete: complete);
+  }
+
+  /// What was last stored for this term, however old, keyed by subject id.
+  static Future<Map<String, Subject>> _previousSubjects(String termId) async{
+    final known = <Subject>[...await _readCachedMarkbookSubjects()];
+    final raw = await storage.getString('TermCache_$termId');
+    if(raw != null){
+      try{
+        known.addAll(SemesterResult.fromJson(conv.json.decode(raw)).subjects);
+      }
+      catch(_){ }
+    }
+    return {
+      for(final s in known)
+        if(s.subjectId != null && s.termId == termId) s.subjectId!: s,
+    };
   }
 
   // Closed terms rarely change, but grades do get amended after the fact, so the
@@ -2257,25 +2296,7 @@ class MarkbookRequest{
 
         if (subjectsDecoded['data'] != null) {
           final entries = (subjectsDecoded['data'] as List<dynamic>);
-
-          // Fetched in small batches: firing every subject at once gets throttled by Neptun.
-          const int batchSize = 6;
-          for (int i = 0; i < entries.length; i += batchSize) {
-            final activeToken = await storage.DataCache.getAccessToken() ?? subjectsToken;
-            final batch = entries.skip(i).take(batchSize).map((item) {
-              String subjectId = item['subjectId'];
-              String subjectName = item['subjectName'] ?? 'Ismeretlen';
-              int credit = item['subjectCredit'] ?? 0;
-              return _fetchSubjectGrade(baseUrl, activeToken, subjectId, activeTermId, subjectName, credit,
-                  requirementType: (item['requirementType'] ?? '').toString(), code: (item['subjectCode'] ?? '').toString());
-            }).toList();
-
-            for (var res in await Future.wait(batch)) {
-              if (res != null) {
-                modernSubjects.add(res);
-              }
-            }
-          }
+          modernSubjects = (await _fetchSubjects(baseUrl, subjectsToken, activeTermId, entries)).subjects;
         }
         return modernSubjects;
       } catch (e) {
