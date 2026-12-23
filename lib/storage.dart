@@ -127,7 +127,6 @@ class DataCache{
     _sessionCookie = '';
     _icsExportUrl = '';
     _totpSecret = '';
-    _hasNetwork = false;
     for (final pref in _p.all) {
       await pref.afterClear();
     }
