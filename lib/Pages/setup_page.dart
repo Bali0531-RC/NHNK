@@ -456,9 +456,13 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
               return true;
             }
             Fluttertoast.showToast(
-              msg: AppStrings.getCurrentLangCode() == 'hu'
-                  ? "Hibás vagy lejárt kód, próbáld újra"
-                  : "Wrong or expired code, try again",
+              msg: api.InstitutesRequest.lastLoginThrottled
+                  ? (AppStrings.getCurrentLangCode() == 'hu'
+                      ? "A Neptun átmenetileg letiltotta a próbálkozást. Várj, mielőtt újra megadnál kódot."
+                      : "Neptun is blocking attempts for now. Wait before entering another code.")
+                  : (AppStrings.getCurrentLangCode() == 'hu'
+                      ? "Hibás vagy lejárt kód, próbáld újra"
+                      : "Wrong or expired code, try again"),
               toastLength: Toast.LENGTH_LONG,
               gravity: ToastGravity.SNACKBAR,
               backgroundColor: AppColors.getTheme().rootBackground,

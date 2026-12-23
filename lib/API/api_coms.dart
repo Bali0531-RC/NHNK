@@ -719,6 +719,8 @@ Future<http.Response?> _tryGet(Uri url) async {
 
     /// Set by the last login when Neptun throttled it.
     static bool lastLoginThrottled = false;
+    /// Neptun answered the last submitted code and did not accept it.
+    static bool lastCodeRefused = false;
 
     /// Whether automatic logins must stop after this answer. Yes for a refused
     /// password, and also for Neptun's escalation (captcha, too many attempts):
@@ -1003,6 +1005,8 @@ Future<http.Response?> _tryGet(Uri url) async {
 
 
     static Future<bool> submitTwoFactorCode(String username, String password, String code) async {
+      lastCodeRefused = false;
+      lastLoginThrottled = false;
       try {
         String baseUrl = storage.DataCache.getInstituteUrl() ?? '';
         if (ElteOuterLogin.isElteUrl(baseUrl)) {
@@ -1040,6 +1044,14 @@ Future<http.Response?> _tryGet(Uri url) async {
           CalendarRequest.invalidateTrainingId();
           unawaited(TrainingSwitcher.restorePreferredTrainingIfNeeded());
           return true;
+        }
+        lastCodeRefused = true;
+        final data = response is Map ? response["data"] : null;
+        lastLoginMessage = serverMessageFrom(response);
+        lastLoginThrottled = looksLikeThrottle(lastLoginMessage,
+            captchaRequired: data is Map && data["isCaptchaRequired"] == true);
+        if (lastLoginThrottled) {
+          await storage.DataCache.startLoginBackoff(const Duration(minutes: 45));
         }
       } catch (e) { }
       return false;
