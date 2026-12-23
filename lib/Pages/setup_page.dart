@@ -411,10 +411,10 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
       });
     });
 
-    api.InstitutesRequest.validateLoginCredentials(selected, _username.toUpperCase(), _password).then((value) async
+    api.InstitutesRequest.validateLoginCredentials(selected, _username.trim().toUpperCase(), _password).then((value) async
     {
       if(value == 1){ // 1: SIKERES BELÉPÉS
-        await storage.DataCache.setUsername(_username.toUpperCase());
+        await storage.DataCache.setUsername(_username.trim().toUpperCase());
         await storage.DataCache.setPassword(_password);
         if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
           await storage.DataCache.setInstituteUrl(selected.URL);
@@ -440,9 +440,9 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
           context,
           onSubmit: (answer) async {
             final isOk = await api.InstitutesRequest.submitTwoFactorCode(
-                _username.toUpperCase(), _password, answer.code);
+                _username.trim().toUpperCase(), _password, answer.code);
             if (isOk) {
-              await storage.DataCache.setUsername(_username.toUpperCase());
+              await storage.DataCache.setUsername(_username.trim().toUpperCase());
               await storage.DataCache.setPassword(_password);
               if ((storage.DataCache.getInstituteUrl() ?? '').isEmpty) {
                 await storage.DataCache.setInstituteUrl(selected.URL);
@@ -950,7 +950,9 @@ class PageDTO{
   }
 
   static String normalizeCustomNeptunUrl(String raw) {
-    var trimmed = raw.trim();
+    // A pasted browser address may carry "?returnUrl=…" or "#/login"; the API
+    // path is appended to this, so both have to go.
+    var trimmed = raw.trim().split('#').first.split('?').first;
     if (trimmed.endsWith('/')) {
       trimmed = trimmed.substring(0, trimmed.length - 1);
     }
