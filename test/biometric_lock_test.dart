@@ -141,6 +141,36 @@ void main() {
     expect(await blocker.didPopRoute(), isFalse);
   });
 
+  testWidgets('a back gesture does not pop the page hidden under the lock', (tester) async {
+    await DataCache.setHasLogin(1);
+    await DataCache.setIsDemoAccount(0);
+    await DataCache.setBiometricLockEnabled(true);
+    authResult = false;
+    final navigator = GlobalKey<NavigatorState>();
+    final blocker = LockBackBlocker();
+    tester.binding.addObserver(blocker);
+    addTearDown(() => tester.binding.removeObserver(blocker));
+
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      builder: (context, child) => BiometricRelock(after: Duration.zero, child: child!),
+      home: const Scaffold(body: Text('HOME')),
+    ));
+    navigator.currentState!.push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('PUSHED_PAGE'))));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    Future<void> send(String method, [Object? args]) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.backGesture.name, const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)), (_) {});
+    await send('startBackGesture', {'touchOffset': [5.0, 300.0], 'progress': 0.0, 'swipeEdge': 0});
+    await send('commitBackGesture');
+    await tester.pumpAndSettle();
+
+    expect(navigator.currentState!.canPop(), isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   test('stays locked when the lock plugin is unreachable', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(BiometricLock.channel, null);

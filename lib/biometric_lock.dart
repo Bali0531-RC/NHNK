@@ -240,7 +240,24 @@ class _BiometricRelockState extends State<BiometricRelock> with WidgetsBindingOb
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: _locked, child: ExcludeFocus(excluding: _locked, child: widget.child)),
+        Offstage(
+          offstage: _locked,
+          child: ExcludeFocus(
+            excluding: _locked,
+            // The predictive back transition takes the gesture itself and would
+            // pop the hidden page without asking [LockBackBlocker].
+            child: Theme(
+              data: _locked
+                  ? Theme.of(context).copyWith(
+                      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+                        TargetPlatform.android: ZoomPageTransitionsBuilder(),
+                      }),
+                    )
+                  : Theme.of(context),
+              child: widget.child,
+            ),
+          ),
+        ),
         if (_locked) _LockScreen(authenticating: _authenticating, onUnlock: _unlock),
       ],
     );
