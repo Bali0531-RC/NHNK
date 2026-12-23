@@ -1110,7 +1110,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 MaterialPageRoute(
                   builder: (_) => TimetableSharePage(
                     entries: entries,
-                    weekStart: CalendarRequest.weekStartFor(0),
+                    weekStart: CalendarRequest.weekStartFor(1),
                   ),
                 ),
               );

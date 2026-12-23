@@ -305,6 +305,7 @@ class TrainingSwitcher {
     final prefs = await SharedPreferences.getInstance();
     const keysToRemove = <String>[
       'CalendarCacheTime',
+      'HomeWidgetCumulativeCredits',
       'MarkbookCacheTime',
       'PaymentsCacheTime',
       'PeriodsCacheTime',

@@ -32,6 +32,8 @@ Future<void> onWidgetRefresh(Uri? uri) async {
   WidgetsFlutterBinding.ensureInitialized();
   api.InstitutesRequest.isBackgroundIsolate = true;
   await installBundledIntermediateCerts();
+  // Widget labels need the language; without it publishing fails silently.
+  AppStrings.initialize();
   await storage.DataCache.loadData();
   await BackgroundWorker.sync();
   await BackgroundWorker.refreshTimetable();
