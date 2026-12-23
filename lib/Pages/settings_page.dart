@@ -1,3 +1,4 @@
+import '../Misc/two_factor_prompt.dart' show usableTotpSecret;
 import 'package:nhnk/platform_support.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -236,7 +237,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     fillColor: AppColors.getTheme().textColor.withValues(alpha: 0.05),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.medium), borderSide: BorderSide.none),
                   ),
-                  onChanged: (val) => setDialogState(() => parsed = Totp.extractSecret(val)),
+                  onChanged: (val) => setDialogState(() => parsed = usableTotpSecret(val)),
                 ),
                 const SizedBox(height: 10),
                 // Showing the live code lets the user check it against their authenticator before saving.

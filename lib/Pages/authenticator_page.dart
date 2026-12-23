@@ -1,3 +1,4 @@
+import '../Misc/two_factor_prompt.dart' show usableTotpSecret;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -795,7 +796,7 @@ class _TotpKeyField extends StatelessWidget {
               borderSide: BorderSide.none,
             ),
           ),
-          onChanged: (val) => onChanged(Totp.extractSecret(val)),
+          onChanged: (val) => onChanged(usableTotpSecret(val)),
         ),
         if (hasInput) ...[
           const SizedBox(height: 10),
