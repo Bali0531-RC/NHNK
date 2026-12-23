@@ -223,11 +223,17 @@ class AppUpdater {
     if (!context.mounted) return;
 
     // 3. Letöltés folyamatjelzővel
-    showDialog(
+    // Closed by its own route: another dialog may open on top during the download.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final progress = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => const _DownloadProgressDialog(),
     );
+    navigator.push(progress);
+    void closeProgress() {
+      if (progress.isActive) navigator.removeRoute(progress);
+    }
 
     try {
       final dio = Dio(BaseOptions(
@@ -240,7 +246,7 @@ class AppUpdater {
       if (!verified) {
         if (File(savePath).existsSync()) File(savePath).deleteSync();
         if (!context.mounted) return;
-        Navigator.pop(context);
+        closeProgress();
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(_ut(
@@ -253,7 +259,7 @@ class AppUpdater {
       }
 
       if (!context.mounted) return;
-      Navigator.pop(context); // Töltés ablak bezárása
+      closeProgress(); // Töltés ablak bezárása
 
       // 4. Telepítés indítása
       var result = await OpenFilex.open(
@@ -269,7 +275,7 @@ class AppUpdater {
     } catch (e) {
       debugPrint("Hálózati hiba a letöltés során: $e");
       if (!context.mounted) return;
-      Navigator.pop(context);
+      closeProgress();
       final isHu = AppStrings.getCurrentLangCode() == 'hu';
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(

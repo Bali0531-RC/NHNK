@@ -543,21 +543,32 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                   onChanged: (String? value) {
                     if (value == null) return;
                     AppHaptics.lightImpact();
-                    DataCache.setPreferredAppTheme(value);
                     if(!AppColors.hasThemeDownloaded(value)){
                       // download logic from old popup
                       Future.delayed(Duration.zero, ()async{
-                        final pack = await Coloring.getAllThemes();
-                        await Coloring.getThemePackById(pack, value).then((val)async{
-                          if(val != null){
+                        // The choice is stored only once the theme is here.
+                        var downloaded = false;
+                        try {
+                          final pack = await Coloring.getAllThemes();
+                          final val = await Coloring.getThemePackById(pack, value);
+                          if (val != null) {
+                            await DataCache.setPreferredAppTheme(value);
                             AppColors.saveDownloadedPaletteData();
+                            if (!context.mounted) return;
                             AppColors.setUserThemeByName(val.paletteName, context);
                             AppColors.refreshThemeIndexing();
-                            setState(() { _themesCurrSelect = value; });
+                            downloaded = true;
+                            if (mounted) setState(() { _themesCurrSelect = value; });
                           }
-                        });
+                        } catch (_) {}
+                        if (!downloaded) {
+                          Fluttertoast.showToast(msg: AppStrings.getCurrentLangCode() == 'hu'
+                              ? 'A téma letöltése sikertelen.'
+                              : 'Could not download the theme.');
+                        }
                       });
                     } else {
+                      DataCache.setPreferredAppTheme(value);
                       setState(() {
                         _themesCurrSelect = value;
                         AppColors.setUserTheme(context);

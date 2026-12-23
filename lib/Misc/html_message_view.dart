@@ -110,7 +110,8 @@ class HtmlMessageView extends StatelessWidget {
   /// what a phishing link looks like: "neptun.elte.hu" pointing somewhere else.
   static bool labelMismatch(String label, Uri target) {
     if (!target.scheme.startsWith('http')) return false;
-    final text = label.trim();
+    // "neptun.elte.hu." is still shown as an address.
+    final text = trimLinkPunctuation(label.trim());
     if (text.contains(RegExp(r'\s'))) return false;
     final looksLikeAddress = RegExp(r'^(https?://|www\.)', caseSensitive: false).hasMatch(text) ||
         RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+(/.*)?$', caseSensitive: false).hasMatch(text);
@@ -224,18 +225,18 @@ class HtmlMessageView extends StatelessWidget {
     return spans;
   }
 
-  Widget _buildTable(String tableHtml, AppPalette theme) {
+  Widget _buildTable(BuildContext context, String tableHtml, AppPalette theme, Color linkColor) {
     final rowRe = RegExp(r'<tr\b[^>]*>([\s\S]*?)</tr>', caseSensitive: false);
     final cellRe = RegExp(r'<(t[hd])\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false);
-    final rows = <List<({bool isHeader, String text})>>[];
+    final rows = <List<({bool isHeader, String html})>>[];
     int maxCols = 0;
 
     for (final rm in rowRe.allMatches(tableHtml)) {
-      final rowCells = <({bool isHeader, String text})>[];
+      final rowCells = <({bool isHeader, String html})>[];
       for (final cm in cellRe.allMatches(rm.group(1)!)) {
         rowCells.add((
           isHeader: cm.group(1)!.toLowerCase() == 'th',
-          text: _stripTags(cm.group(2)!),
+          html: cm.group(2)!.trim(),
         ));
       }
       if (rowCells.isNotEmpty) {
@@ -262,14 +263,22 @@ class HtmlMessageView extends StatelessWidget {
                   for (int c = 0; c < maxCols; c++)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      child: Text(
-                        c < row.length ? row[c].text : '',
-                        style: baseStyle.copyWith(
-                          fontSize: (baseStyle.fontSize ?? 14) - 1,
-                          fontWeight: (c < row.length && row[c].isHeader)
-                              ? FontWeight.w700
-                              : baseStyle.fontWeight,
-                        ),
+                      // Capped so a paragraph in a cell wraps; links stay links.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        child: Text.rich(TextSpan(
+                          children: c < row.length
+                              ? _parseInline(
+                                  context,
+                                  row[c].html,
+                                  baseStyle.copyWith(
+                                    fontSize: (baseStyle.fontSize ?? 14) - 1,
+                                    fontWeight: row[c].isHeader ? FontWeight.w700 : baseStyle.fontWeight,
+                                  ),
+                                  linkColor,
+                                )
+                              : const [],
+                        )),
                       ),
                     ),
                 ],
@@ -320,7 +329,7 @@ class HtmlMessageView extends StatelessWidget {
       final whole = m.group(0)!;
       final lower = whole.toLowerCase();
       if (lower.startsWith('<table')) {
-        blocks.add(_buildTable(whole, theme));
+        blocks.add(_buildTable(context, whole, theme, linkColor));
       } else if (lower.startsWith('<hr')) {
         blocks.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),

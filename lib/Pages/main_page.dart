@@ -271,9 +271,19 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin{
         storage.saveInt('UpdateCacheTime', DateTime.now().millisecondsSinceEpoch); // save last checked update time
         if(appupdateInfo.updateAvailability == UpdateAvailability.updateAvailable){ // has new version
           AppHaptics.attentionImpact();
-          await InAppUpdate.startFlexibleUpdate().then((value) async { // install update
-            await InAppUpdate.completeFlexibleUpdate();
-          });
+          // Completing restarts the app, so that is the user's to choose.
+          if (await InAppUpdate.startFlexibleUpdate() != AppUpdateResult.success) return;
+          if (!mounted) return;
+          final hu = AppStrings.getCurrentLangCode() == 'hu';
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+            duration: const Duration(days: 1),
+            showCloseIcon: true,
+            content: Text(hu ? 'A frissítés letöltődött.' : 'The update is downloaded.'),
+            action: SnackBarAction(
+              label: hu ? 'Újraindítás' : 'Restart',
+              onPressed: InAppUpdate.completeFlexibleUpdate,
+            ),
+          ));
         }
       });
     }
