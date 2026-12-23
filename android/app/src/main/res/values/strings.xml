@@ -5,4 +5,10 @@
     <string name="widget_upcoming_label">Upcoming</string>
     <string name="widget_upcoming_description">Your next exams, deadlines and personal tests with a countdown.</string>
     <string name="next_class_tile_label">NHNK – Next class</string>
+    <string name="widget_today_label">Timetable</string>
+    <string name="widget_today_description">Today\’s classes with a countdown to the next one.</string>
+    <string name="widget_today_sample_title">Today</string>
+    <string name="widget_today_sample_1">08:00–09:30  Programming · E-101</string>
+    <string name="widget_today_sample_2">12:00–13:30  Technical English · N-12</string>
+    <string name="widget_today_sample_3">15:00–16:30  Calculus I · F-205</string>
 </resources>

@@ -8,4 +8,5 @@
     android:initialLayout="@layout/widget_today"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_today" />
+    android:description="@string/widget_today_description"
+    android:previewLayout="@layout/widget_today_preview" />

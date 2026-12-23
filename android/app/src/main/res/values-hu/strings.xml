@@ -5,4 +5,10 @@
     <string name="widget_upcoming_label">Közelgő</string>
     <string name="widget_upcoming_description">A következő vizsgáid, határidőid és saját ZH-id visszaszámlálóval.</string>
     <string name="next_class_tile_label">NHNK – Következő óra</string>
+    <string name="widget_today_label">Órarend</string>
+    <string name="widget_today_description">A mai óráid, visszaszámlálóval a következőig.</string>
+    <string name="widget_today_sample_title">Ma</string>
+    <string name="widget_today_sample_1">08:00–09:30  Programozás · E-101</string>
+    <string name="widget_today_sample_2">12:00–13:30  Szaknyelv · N-12</string>
+    <string name="widget_today_sample_3">15:00–16:30  Analízis I. · F-205</string>
 </resources>
