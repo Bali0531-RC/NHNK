@@ -38,7 +38,15 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppColors.getTheme();
     final glass = LiquidGlass.of(context);
-    return Drawer(
+    // With predictive back Android closes the whole app unless Flutter asks for
+    // the gesture, and an open drawer does not do that on its own. This content
+    // only exists while the drawer is open.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Scaffold.of(context).closeDrawer();
+      },
+      child: Drawer(
       backgroundColor: glass ? Colors.transparent : theme.rootBackground,
       elevation: glass ? 0 : null,
       shadowColor: glass ? Colors.transparent : null,
@@ -84,7 +92,8 @@ class AppDrawer extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 15),
-                    EmojiRichText(
+                    // The demo account has no institute to name.
+                    if (loggedInURL.isNotEmpty) EmojiRichText(
                       text: AppStrings.getStringWithParams(AppStrings.getLanguagePack().topmenu_Greet, [loggedInUsername]),
                       defaultStyle: TextStyle(color: theme.textColor, fontWeight: FontWeight.bold, fontSize: 18),
                       emojiStyle: TextStyle(color: theme.textColor, fontSize: 20, fontFamily: "Noto Color Emoji"),
@@ -360,6 +369,7 @@ class AppDrawer extends StatelessWidget {
         ),
       ),
       ),
+    ),
     );
   }
 }
