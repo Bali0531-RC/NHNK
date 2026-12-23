@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'API/training_switcher.dart';
+import 'teachers.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -105,13 +107,15 @@ class LocalBackupService {
   static bool isAccountPreference(String key) =>
       key == 'DegreeCreditTarget' ||
       key == 'ExamWatches_v1' ||
+      key == TeachersDirectory.prefsKey ||
+      key == TrainingSwitcher.preferredTrainingKeyPref ||
       key.startsWith(_plannerSelectionPrefix);
 
   static const String _plannerSelectionPrefix = 'SemesterPlanner_Selection_';
   static const int _maxStoredJson = 64 * 1024;
 
-  static bool _isJson(Object? value, bool Function(Object?) shape) {
-    if (value is! String || value.length > _maxStoredJson) return false;
+  static bool _isJson(Object? value, bool Function(Object?) shape, {int max = _maxStoredJson}) {
+    if (value is! String || value.length > max) return false;
     try {
       return shape(jsonDecode(value));
     } catch (_) {
@@ -123,6 +127,12 @@ class LocalBackupService {
     if (_forbiddenCredentialKeys.contains(key)) return null;
     if (key == 'ExamWatches_v1') {
       return _isJson(value, (v) => v is List && v.every((e) => e is Map)) ? value : null;
+    }
+    if (key == TeachersDirectory.prefsKey) {
+      return _isJson(value, (v) => v is List && v.every((e) => e is Map), max: 4 * _maxStoredJson) ? value : null;
+    }
+    if (key == TrainingSwitcher.preferredTrainingKeyPref) {
+      return value is String && value.length <= 200 ? value : null;
     }
     if (key.startsWith(_plannerSelectionPrefix)) {
       return _isJson(value, (v) => v is Map) ? value : null;

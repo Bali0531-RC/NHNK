@@ -211,6 +211,58 @@ class AccountStore {
     return updated;
   }
 
+  /// [settings] plus the account data parked in [file], when there is any.
+  static Future<LocalBackupPayload> _withParkedData(LocalBackupPayload settings, File? file) async {
+    LocalBackupPayload restore = settings;
+    if (file != null && await file.exists()) {
+      try {
+        final parsed = LocalBackupService.parseBackupJson(await file.readAsString());
+        if (parsed != null) {
+          // Its own data, but today's settings: those are shared between accounts.
+          restore = LocalBackupPayload(
+            schemaVersion: parsed.schemaVersion,
+            app: parsed.app,
+            exportedAt: parsed.exportedAt,
+            manualExams: parsed.manualExams,
+            photoPayloads: const {},
+            classEndOverrides: parsed.classEndOverrides,
+            hiddenTitles: parsed.hiddenTitles,
+            hiddenShowInWidget: parsed.hiddenShowInWidget,
+            downloadedThemes: settings.downloadedThemes,
+            preferences: {
+              ...settings.preferences,
+              for (final e in parsed.preferences.entries)
+                if (LocalBackupService.isAccountPreference(e.key)) e.key: e.value,
+            },
+          );
+        }
+      } catch (_) {}
+    }
+    return restore;
+  }
+
+  /// For signing in by hand to an account that is also saved: it gets its exams,
+  /// hidden classes and the rest back instead of having them overwritten at the
+  /// next switch.
+  static Future<void> adoptParked() async {
+    if (!isSupported) return;
+    try {
+      final active = await current();
+      if (active == null) return;
+      for (final saved in await load()) {
+        if (!saved.sameAs(active)) continue;
+        final file = await _dataFile(saved.id);
+        if (file == null || !await file.exists()) continue;
+        final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
+        await LocalBackupService.applyBackup(await _withParkedData(settings, file), reschedule: false);
+        await file.delete();
+        await ManualExams.rescheduleNotifications();
+      }
+    } catch (_) {
+      // Signing in must not fail over this; the file stays for a later switch.
+    }
+  }
+
   /// Settings only, for an account that has no data of its own yet.
   static LocalBackupPayload _settingsOnly(LocalBackupPayload from) => LocalBackupPayload(
         schemaVersion: from.schemaVersion,
@@ -275,32 +327,7 @@ class AccountStore {
     final settings = _settingsOnly(await LocalBackupService.collectCurrentData());
     final kept = await _parkCurrent();
 
-    LocalBackupPayload restore = settings;
-    final file = await _dataFile(target.id);
-    if (file != null && await file.exists()) {
-      try {
-        final parsed = LocalBackupService.parseBackupJson(await file.readAsString());
-        if (parsed != null) {
-          // Its own data, but today's settings: those are shared between accounts.
-          restore = LocalBackupPayload(
-            schemaVersion: parsed.schemaVersion,
-            app: parsed.app,
-            exportedAt: parsed.exportedAt,
-            manualExams: parsed.manualExams,
-            photoPayloads: const {},
-            classEndOverrides: parsed.classEndOverrides,
-            hiddenTitles: parsed.hiddenTitles,
-            hiddenShowInWidget: parsed.hiddenShowInWidget,
-            downloadedThemes: settings.downloadedThemes,
-            preferences: {
-              ...settings.preferences,
-              for (final e in parsed.preferences.entries)
-                if (LocalBackupService.isAccountPreference(e.key)) e.key: e.value,
-            },
-          );
-        }
-      } catch (_) {}
-    }
+    final restore = await _withParkedData(settings, await _dataFile(target.id));
 
     await _clearActive(kept, restore, identity: () async {
       await storage.DataCache.setUsername(target.username);

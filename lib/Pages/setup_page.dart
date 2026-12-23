@@ -420,6 +420,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
           await storage.DataCache.setInstituteUrl(selected.URL);
         }
         await storage.DataCache.setHasLogin(1);
+        await AccountStore.adoptParked();
         BiometricLock.markSessionUnlocked();
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
@@ -452,6 +453,7 @@ class _SetupPageLoginState extends State<SetupPageLogin>{
                 await storage.DataCache.setTotpSecret(answer.secretToSave);
               }
               await storage.DataCache.setHasLogin(1);
+              await AccountStore.adoptParked();
               BiometricLock.markSessionUnlocked();
               return true;
             }
