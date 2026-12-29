@@ -1,10 +1,26 @@
 {
   "version": "2.1.2",
   "headline": {
-    "hu": "Vizsgák egy helyen, félévtervező, megajánlott jegyek, élő óra értesítés, új widgetek és témák.",
-    "en": "Exams in one place, a semester planner, offered grades, a live class notification, new widgets and themes."
+    "hu": "Több Neptun-fiók, megújult felület, vizsgák egy helyen, félévtervező, megajánlott jegyek, új widgetek és témák.",
+    "en": "Several Neptun accounts, a refreshed design, exams in one place, a semester planner, offered grades, new widgets and themes."
   },
   "slides": [
+    {
+      "icon": "sparkle",
+      "title": { "hu": "Több Neptun-fiók", "en": "Several Neptun accounts" },
+      "body": {
+        "hu": "Több Neptun-fiókot is elmenthetsz, és kijelentkezés nélkül válthatsz köztük. A saját vizsgáid és az elrejtett óráid fiókonként megmaradnak.",
+        "en": "Save more than one Neptun account and switch between them without logging out. Your own exams and hidden classes are kept for each account."
+      }
+    },
+    {
+      "icon": "palette",
+      "title": { "hu": "Megújult felület", "en": "Refreshed design" },
+      "body": {
+        "hu": "Átláthatóbb órarend dátumozott napfülekkel, új órakártyák, csempéken az átlagaid, és egységesebb ablakok az egész appban.",
+        "en": "A clearer timetable with dated day tabs, new class cards, your averages as tiles, and more consistent dialogs across the app."
+      }
+    },
     {
       "icon": "calendar",
       "title": { "hu": "Vizsgák", "en": "Exams" },
@@ -83,6 +99,14 @@
       "body": {
         "hu": "A hetek számozása mostantól a Neptun szorgalmi időszakának első hétfőjétől indul, ugyanúgy, mint iOS-en. Eddig a vasárnapok a következő hétbe csúsztak.",
         "en": "Week numbers now start from the first Monday of Neptun's study period, the same as on iOS. Sundays used to slip into the next week."
+      }
+    },
+    {
+      "icon": "fix",
+      "title": { "hu": "Rengeteg javítás", "en": "Lots of fixes" },
+      "body": {
+        "hu": "Az alkalmazászár minden oldalt véd, a sikertelen betöltés nem látszik üres listának, és a nagy betűméret is jól elfér. Megbízhatóbb a csendes mód és a naptár-szinkron is.",
+        "en": "The app lock covers every page, a failed load no longer looks like an empty list, and large text fits. Silent mode and calendar sync are more reliable too."
       }
     },
     {
