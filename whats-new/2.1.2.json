@@ -79,26 +79,10 @@
     },
     {
       "icon": "speed",
-      "title": { "hu": "Ha a Neptun leáll", "en": "When Neptun is down" },
+      "title": { "hu": "Neptun-leállás és belépés", "en": "Neptun outages and sign-in" },
       "body": {
-        "hu": "Ha az egyik Neptun-szerver nem válaszol, az app magától átvált egy működőre, és nem próbál újra meg újra belépni a leállt szerverre. A figyelmeztető sáv most a valódi frissítési időt mutatja.",
-        "en": "If one Neptun server stops responding, the app switches to a working one by itself and no longer keeps logging in to the server that is down. The warning bar now shows when your data was really updated."
-      }
-    },
-    {
-      "icon": "lock",
-      "title": { "hu": "Megbízhatóbb belépés", "en": "More reliable sign-in" },
-      "body": {
-        "hu": "A kétlépcsős kód ablakát most már be lehet zárni. Az ELTE lejárt munkamenetét is felismeri az app, nem indít feleslegesen újabb belépést, és egy üzenet megnyitása hidegindítás után is sikerül.",
-        "en": "The two-factor code prompt can now be closed. The app also recognises ELTE's expired sessions, stops starting needless extra logins, and opening a message works after a cold start."
-      }
-    },
-    {
-      "icon": "calendar",
-      "title": { "hu": "Helyes hét száma", "en": "Correct week number" },
-      "body": {
-        "hu": "A hetek számozása mostantól a Neptun szorgalmi időszakának első hétfőjétől indul, ugyanúgy, mint iOS-en. Eddig a vasárnapok a következő hétbe csúsztak.",
-        "en": "Week numbers now start from the first Monday of Neptun's study period, the same as on iOS. Sundays used to slip into the next week."
+        "hu": "Ha az egyik Neptun-szerver nem válaszol, az app magától átvált egy működőre, és nem próbál újra meg újra belépni a leállt szerverre. A kétlépcsős kód ablakát be lehet zárni, és az ELTE lejárt munkamenetét is felismeri az app.",
+        "en": "If one Neptun server stops responding, the app switches to a working one by itself and no longer keeps logging in to the server that is down. The two-factor code prompt can be closed, and the app recognises ELTE's expired sessions."
       }
     },
     {
@@ -113,8 +97,8 @@
       "icon": "fix",
       "title": { "hu": "Apróságok", "en": "Small things" },
       "body": {
-        "hu": "A dátum- és időválasztók, gombok és súgók most magyarul jelennek meg. Az üzenetek, az oktatók és az egyetemválasztó keresője ékezetek nélkül is talál: a \"jegyzokonyv\" megtalálja a \"Jegyzőkönyv\"-et.",
-        "en": "Date and time pickers, buttons and tooltips now follow the app language. Search in messages, teachers and the university picker ignores accents: \"jegyzokonyv\" finds \"Jegyzőkönyv\"."
+        "hu": "A hetek számozása a szorgalmi időszak első hétfőjétől indul, így a vasárnapok már nem csúsznak a következő hétbe. A dátum- és időválasztók, gombok és súgók most magyarul jelennek meg. Az üzenetek, az oktatók és az egyetemválasztó keresője ékezetek nélkül is talál: a \"jegyzokonyv\" megtalálja a \"Jegyzőkönyv\"-et.",
+        "en": "Week numbers start from the first Monday of the study period, so Sundays no longer slip into the next week. Date and time pickers, buttons and tooltips now follow the app language. Search in messages, teachers and the university picker ignores accents: \"jegyzokonyv\" finds \"Jegyzőkönyv\"."
       }
     }
   ]
